@@ -1,0 +1,13 @@
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# Dependencies & logs
+node_modules/
+*.log
+
+# Local environment files
+.env
+.env.*
