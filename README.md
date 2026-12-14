@@ -112,6 +112,7 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 The **Voice Orb** and **Singularity** shaders are packaged as a Chrome Web Store–ready **Manifest V3 browser extension** in [`extension/`](./extension/) so you can take them into any browser video call (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi) as your personal outgoing video & audio avatar.
 
 - **Architecture & Setup Guide**: See [AVATAR_EXTENSION.md](./AVATAR_EXTENSION.md).
+- **Safari Web Extension & Xcode App**: See [SAFARI_EXTENSION.md](./SAFARI_EXTENSION.md).
 - **Store Listing & Privacy Policy**: See [store/STORE_LISTING.md](./store/STORE_LISTING.md) and [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md).
 - **Rebuild Extension Bundle**:
   ```bash
@@ -122,6 +123,11 @@ The **Voice Orb** and **Singularity** shaders are packaged as a Chrome Web Store
   deno run --allow-read --allow-write scripts/package-cws.js
   ```
   Generates store graphics in `store/assets/` and the audited upload archive [`dist/cws/shader-avatar-cws-v1.0.0.zip`](./dist/cws/shader-avatar-cws-v1.0.0.zip).
+- **Build Safari Web Extension & Xcode Project**:
+  ```bash
+  deno run --allow-read --allow-write --allow-run scripts/build-safari.js
+  ```
+  Generates `dist/safari/web-extension/` and the macOS/iOS Swift project in `safari/Shader Avatar/`.
 - **Install Unpacked**: Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `extension/` folder.
 
 ---

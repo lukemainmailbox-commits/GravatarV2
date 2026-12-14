@@ -1,19 +1,19 @@
 {
   "version": "1.0.0",
   "zipFile": "dist/cws/shader-avatar-cws-v1.0.0.zip",
-  "zipSizeBytes": 96502,
-  "zipSha256": "4c2e8acff53fbc28c0e900dd2b72d3ba758dd0de11362d4cd00b6fb35107ed90",
-  "entryCount": 21,
+  "zipSizeBytes": 98613,
+  "zipSha256": "433eb56aec14bb770eda055359659b9fe007f49a37afda0b9b52a52e2e24198d",
+  "entryCount": 22,
   "entries": [
     {
       "path": "background.js",
-      "sizeBytes": 2066,
-      "sha256": "9baa0bdb8c9d709b9bc6994fbaf34b28810781dd6b0db2812769b950e727b283"
+      "sizeBytes": 1449,
+      "sha256": "5245036bc866fa863b99d5bd9dc73c8c7751db3955b015a25e139739d3fb6c7e"
     },
     {
       "path": "content-script.js",
-      "sizeBytes": 2291,
-      "sha256": "47176531f2d34494a9326ad1ee64ef32d3c922dd1a1b2f139d21ca845b588f23"
+      "sizeBytes": 3523,
+      "sha256": "4c07eb2ea9817d936c8ac7752cf02493e502056eda7dce50b1ee2a23fdb1218d"
     },
     {
       "path": "icons/icon-128.png",
@@ -62,13 +62,18 @@
     },
     {
       "path": "lib/camera-capture.js",
-      "sizeBytes": 12539,
-      "sha256": "1bc67215017b2c53756c940bf79f7b104c3b92775784685a3933c8bee14a3ef1"
+      "sizeBytes": 12689,
+      "sha256": "a1c641970f145d65e9c9df70f3603be07dfb582abcb84c160d059d5405400883"
     },
     {
       "path": "lib/camera-gpu.js",
       "sizeBytes": 9875,
       "sha256": "b1a956dd6bef64549dd35e8cd157e475118b221058b711ab24a91db82467c670"
+    },
+    {
+      "path": "lib/extension/webext-api.js",
+      "sizeBytes": 5889,
+      "sha256": "6725478b416ac9eab24d3ef33a0997e1e0ea1f8e1c6a9bcc9f7103bf7674e934"
     },
     {
       "path": "lib/shaders/avatar-shaders.js",
@@ -87,18 +92,18 @@
     },
     {
       "path": "options.js",
-      "sizeBytes": 3602,
-      "sha256": "0b9620e3be53ff292e5cea42f2844d15d4453638d5e506c90cdd1cf471b7218d"
+      "sizeBytes": 2544,
+      "sha256": "7ef400737043f6edc16e0bfec847a33cbe032ca85ba1b3e43d8d8199b1b5e5b8"
     },
     {
       "path": "page-bridge.js",
-      "sizeBytes": 135009,
-      "sha256": "d84a7c4f1c0bb676c3f75abe712a75325716e4064db8903e590627dbd1e56fe4"
+      "sizeBytes": 137414,
+      "sha256": "81c1c9a10f4717d2bf9c4fa91af48093c9d7b6875674a147fd3e4cdffa4232fa"
     },
     {
       "path": "popup.css",
-      "sizeBytes": 5451,
-      "sha256": "4cbffed25bd0ae772e21eaf2573a5c41181f6882f3fab67f689bca79b1a9be30"
+      "sizeBytes": 5560,
+      "sha256": "f1764a2c4f48fa8f66267e0284e083844fd0e4c9437281112cac3d4152550123"
     },
     {
       "path": "popup.html",
@@ -107,8 +112,8 @@
     },
     {
       "path": "popup.js",
-      "sizeBytes": 20023,
-      "sha256": "ec2006d800c9ac39e28b5679706f13ad8d25da21b55c20ddc37d98170d93671d"
+      "sizeBytes": 18508,
+      "sha256": "00742cb4a733cc2fa43d8c97812e3265197e1cb197496e381779ac4eb4cf046a"
     }
   ],
   "storeAssets": [

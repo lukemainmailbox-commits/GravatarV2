@@ -41,6 +41,7 @@ const LIB_FILES = [
   ["src/shaders/avatar-shaders.js", "extension/lib/shaders/avatar-shaders.js"],
   ["src/avatar-settings.js", "extension/lib/avatar-settings.js"],
   ["src/avatar-engine.js", "extension/lib/avatar-engine.js"],
+  ["src/extension/webext-api.js", "extension/lib/extension/webext-api.js"],
 ];
 
 /**
@@ -445,6 +446,7 @@ export async function generateOrbIconPng(size) {
  */
 export async function buildExtension() {
   await Deno.mkdir(wsUrl("extension/lib/shaders"), { recursive: true });
+  await Deno.mkdir(wsUrl("extension/lib/extension"), { recursive: true });
   await Deno.mkdir(wsUrl("extension/icons"), { recursive: true });
 
   // 1. Bundle MAIN-world bridge

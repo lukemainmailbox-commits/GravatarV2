@@ -116,6 +116,12 @@ This builds `extension/`, generates CWS-compliant graphics in `store/assets/`, a
 
 See [store/STORE_LISTING.md](./store/STORE_LISTING.md) and [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md) for copy-paste CWS dashboard metadata, permission justifications, and reviewer test steps.
 
+### Build for Safari (macOS & iOS)
+```bash
+deno run --allow-read --allow-write --allow-run scripts/build-safari.js
+```
+See [SAFARI_EXTENSION.md](./SAFARI_EXTENSION.md) for Safari/WebKit compatibility architecture, Xcode project conversion, and unsigned Safari testing instructions.
+
 ### Run Automated Tests & Type Checks
 ```bash
 # Run all unit, contract, accessibility, and extension package tests

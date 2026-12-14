@@ -113,6 +113,7 @@ Deno.test("extension/lib/ modules stay synced with src/", async () => {
     ["src/shaders/avatar-shaders.js", "extension/lib/shaders/avatar-shaders.js"],
     ["src/avatar-settings.js", "extension/lib/avatar-settings.js"],
     ["src/avatar-engine.js", "extension/lib/avatar-engine.js"],
+    ["src/extension/webext-api.js", "extension/lib/extension/webext-api.js"],
   ];
 
   for (const [srcPath, libPath] of pairs) {

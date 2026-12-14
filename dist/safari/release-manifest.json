@@ -1,0 +1,128 @@
+{
+  "target": "safari-web-extension",
+  "version": "1.0.0",
+  "minSafariVersion": "16.4",
+  "entryCount": 24,
+  "entries": [
+    {
+      "path": "background.js",
+      "sizeBytes": 1449,
+      "sha256": "5245036bc866fa863b99d5bd9dc73c8c7751db3955b015a25e139739d3fb6c7e"
+    },
+    {
+      "path": "content-script.js",
+      "sizeBytes": 3523,
+      "sha256": "4c07eb2ea9817d936c8ac7752cf02493e502056eda7dce50b1ee2a23fdb1218d"
+    },
+    {
+      "path": "icons/icon-128.png",
+      "sizeBytes": 9856,
+      "sha256": "96952b5b6629b16618f0f280c8b543ca2c2d0c01976f19dc858b6f9e1a50b04b"
+    },
+    {
+      "path": "icons/icon-16.png",
+      "sizeBytes": 397,
+      "sha256": "056ce8bd3c5e5ee3f7eb8bedd8ff8c750d269434cbf48e8d8d062deec5cc5a35"
+    },
+    {
+      "path": "icons/icon-256.png",
+      "sizeBytes": 33330,
+      "sha256": "bd384df6cd448888f4719b11ba61e9cf5d3a5105a82832f9b84c9d758e816375"
+    },
+    {
+      "path": "icons/icon-32.png",
+      "sizeBytes": 1126,
+      "sha256": "9ae97badd31928effa45d765a7308428d002b61fbe1f397566f25c79a6932a4c"
+    },
+    {
+      "path": "icons/icon-48.png",
+      "sizeBytes": 2153,
+      "sha256": "5302a95265825f82b9b5cd41fb15e62a0443049a5484ed6b1f702fab38844916"
+    },
+    {
+      "path": "icons/icon-512.png",
+      "sizeBytes": 83095,
+      "sha256": "5d63911a24ba2569c2dca18bed86278670d7a5e433fd263df6a0339a28fb5a2e"
+    },
+    {
+      "path": "lib/audio-analysis.js",
+      "sizeBytes": 11060,
+      "sha256": "9857e02b3d3471687b03416a589f70b2d453b33f6c9dde9aabffe39a5d19d806"
+    },
+    {
+      "path": "lib/audio-capture.js",
+      "sizeBytes": 14740,
+      "sha256": "45057f160f63e9945e2215d38ff327b2cb77ddabfb90447247d4821f7c5c9026"
+    },
+    {
+      "path": "lib/audio-gpu.js",
+      "sizeBytes": 6660,
+      "sha256": "d32d3f5de290b1ed771a0ab217e880adbe41dd48ea832727f72f833c0e0bc4f2"
+    },
+    {
+      "path": "lib/avatar-engine.js",
+      "sizeBytes": 22125,
+      "sha256": "7113422f09cace2b609dc38c6752d040736676f2d4ad30f05b7fc9ef670096a7"
+    },
+    {
+      "path": "lib/avatar-settings.js",
+      "sizeBytes": 10466,
+      "sha256": "2863c2fd5146a77b5b6368487b26bf9d6eefff9d34dcedbf20c69c953ca85b84"
+    },
+    {
+      "path": "lib/camera-capture.js",
+      "sizeBytes": 12689,
+      "sha256": "a1c641970f145d65e9c9df70f3603be07dfb582abcb84c160d059d5405400883"
+    },
+    {
+      "path": "lib/camera-gpu.js",
+      "sizeBytes": 9875,
+      "sha256": "b1a956dd6bef64549dd35e8cd157e475118b221058b711ab24a91db82467c670"
+    },
+    {
+      "path": "lib/extension/webext-api.js",
+      "sizeBytes": 5889,
+      "sha256": "6725478b416ac9eab24d3ef33a0997e1e0ea1f8e1c6a9bcc9f7103bf7674e934"
+    },
+    {
+      "path": "lib/shaders/avatar-shaders.js",
+      "sizeBytes": 24870,
+      "sha256": "224dc6999c4d16314b29f310f9d5bfc53759c1b7adce410870cc6e699a0ba809"
+    },
+    {
+      "path": "manifest.json",
+      "sizeBytes": 1729,
+      "sha256": "b2257011833b9aedeb6a9fc0cf540662c6ad0f1cc3701a1f53e8e2ab5bdd24f9"
+    },
+    {
+      "path": "options.html",
+      "sizeBytes": 4352,
+      "sha256": "2c687be69f4d587f088e017a7f3a284e09ebfdeabeadb9e817421ead38b513a5"
+    },
+    {
+      "path": "options.js",
+      "sizeBytes": 2544,
+      "sha256": "7ef400737043f6edc16e0bfec847a33cbe032ca85ba1b3e43d8d8199b1b5e5b8"
+    },
+    {
+      "path": "page-bridge.js",
+      "sizeBytes": 137414,
+      "sha256": "81c1c9a10f4717d2bf9c4fa91af48093c9d7b6875674a147fd3e4cdffa4232fa"
+    },
+    {
+      "path": "popup.css",
+      "sizeBytes": 5560,
+      "sha256": "f1764a2c4f48fa8f66267e0284e083844fd0e4c9437281112cac3d4152550123"
+    },
+    {
+      "path": "popup.html",
+      "sizeBytes": 8888,
+      "sha256": "f744f702efbe3f7e2571969fe207e7b90d34d7116cf9983ccd6059dd520d939c"
+    },
+    {
+      "path": "popup.js",
+      "sizeBytes": 18508,
+      "sha256": "00742cb4a733cc2fa43d8c97812e3265197e1cb197496e381779ac4eb4cf046a"
+    }
+  ]
+}

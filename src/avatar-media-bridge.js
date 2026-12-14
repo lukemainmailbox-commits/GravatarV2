@@ -163,6 +163,7 @@ function teardownHardwareStream(stream, videoEl = null) {
     try {
       if (typeof videoEl.pause === "function") videoEl.pause();
       videoEl.srcObject = null;
+      if (typeof videoEl.remove === "function") videoEl.remove();
     } catch {
       // Ignore video cleanup errors
     }
@@ -228,11 +229,54 @@ export function createAvatarMediaBridge(options) {
   /** @type {AvatarAudioPipeline | null} */
   let primaryAudioPipeline = null;
 
+  /** @type {any | null} */
+  let hiddenHost = null;
+
+  /**
+   * Mounts offscreen `<canvas>` / `<video>` elements inside a tiny visually-hidden
+   * DOM container so WebKit/Safari does not throttle detached `captureStream()` or
+   * `<video>` decoding.
+   *
+   * @param {any} el
+   * @returns {void}
+   */
+  function mountHiddenElement(el) {
+    if (!doc || !el) return;
+    const root = doc.body || doc.documentElement;
+    if (!root || typeof root.appendChild !== "function") return;
+    try {
+      if (!hiddenHost && typeof doc.createElement === "function") {
+        hiddenHost = doc.createElement("div");
+        if (typeof hiddenHost.setAttribute === "function") {
+          hiddenHost.setAttribute("aria-hidden", "true");
+          hiddenHost.setAttribute("data-shader-avatar-host", "true");
+        }
+        if (hiddenHost.style) {
+          hiddenHost.style.position = "fixed";
+          hiddenHost.style.left = "-9999px";
+          hiddenHost.style.top = "-9999px";
+          hiddenHost.style.width = "1px";
+          hiddenHost.style.height = "1px";
+          hiddenHost.style.opacity = "0.001";
+          hiddenHost.style.pointerEvents = "none";
+          hiddenHost.style.overflow = "hidden";
+        }
+        root.appendChild(hiddenHost);
+      }
+      if (hiddenHost && typeof hiddenHost.appendChild === "function") {
+        hiddenHost.appendChild(el);
+      }
+    } catch {
+      // Ignore DOM mounting restrictions
+    }
+  }
+
   function createOffscreenCanvas(width, height) {
     if (options.createCanvasElement) {
       const c = options.createCanvasElement();
       c.width = width;
       c.height = height;
+      mountHiddenElement(c);
       return c;
     }
     if (!doc) {
@@ -241,20 +285,27 @@ export function createAvatarMediaBridge(options) {
     const c = doc.createElement("canvas");
     c.width = width;
     c.height = height;
+    mountHiddenElement(c);
     return c;
   }
 
   function createHiddenVideo() {
-    if (options.createVideoElement) {
-      return options.createVideoElement();
-    }
-    if (!doc) {
-      throw new Error("Document is unavailable to create camera video element.");
-    }
-    const v = doc.createElement("video");
+    const v = options.createVideoElement
+      ? options.createVideoElement()
+      : (() => {
+          if (!doc) {
+            throw new Error("Document is unavailable to create camera video element.");
+          }
+          return doc.createElement("video");
+        })();
     v.muted = true;
     v.playsInline = true;
     v.autoplay = true;
+    if (typeof v.setAttribute === "function") {
+      v.setAttribute("muted", "");
+      v.setAttribute("playsinline", "");
+    }
+    mountHiddenElement(v);
     return v;
   }
 
@@ -365,6 +416,10 @@ export function createAvatarMediaBridge(options) {
           videoEl.muted = true;
           videoEl.playsInline = true;
           videoEl.autoplay = true;
+          if (typeof videoEl.setAttribute === "function") {
+            videoEl.setAttribute("muted", "");
+            videoEl.setAttribute("playsinline", "");
+          }
           videoEl.srcObject = camStream;
           if (typeof videoEl.play === "function") {
             await videoEl.play();
@@ -393,6 +448,13 @@ export function createAvatarMediaBridge(options) {
         session.hardwareCamVideo = null;
         session.engine.setCameraVideo(null);
         session.engine.dispose();
+        if (session.canvas && typeof session.canvas.remove === "function") {
+          try {
+            session.canvas.remove();
+          } catch {
+            // Ignore DOM removal errors
+          }
+        }
         emitStatus();
       },
     };

@@ -1,54 +1,40 @@
 /**
- * @fileoverview Manifest V3 service worker for Shader Avatar.
- * Initializes default settings in `chrome.storage` and keeps the toolbar
- * action badge synchronized with avatar active state.
+ * @fileoverview Manifest V3 service worker / background script for Shader Avatar.
+ * Initializes default settings in extension storage and keeps the toolbar
+ * action badge synchronized with avatar active state across Chrome & Safari.
  */
 
-import { DEFAULT_AVATAR_SETTINGS, sanitizeAvatarSettings } from "./lib/avatar-settings.js";
+import { DEFAULT_AVATAR_SETTINGS } from "./lib/avatar-settings.js";
+import {
+  AVATAR_STORAGE_KEY,
+  getWebExtApi,
+  loadStoredAvatarSettings,
+  saveStoredAvatarSettings,
+  subscribeAvatarSettingsChanges,
+  updateExtensionBadge,
+} from "./lib/extension/webext-api.js";
 
-const STORAGE_KEY = "shaderAvatarSettings";
-const ext = /** @type {any} */ (globalThis).chrome;
-
-/**
- * Returns `chrome.storage.sync` when available, otherwise `chrome.storage.local`.
- */
-function getStorageArea() {
-  if (!ext?.storage) return null;
-  return ext.storage.sync ?? ext.storage.local ?? null;
-}
-
-/**
- * Updates the extension toolbar badge based on avatar enabled state.
- * @param {boolean} enabled
- */
-async function updateBadge(enabled) {
-  if (!ext?.action) return;
-  try {
-    await ext.action.setBadgeText({ text: enabled ? "ON" : "" });
-    if (enabled && typeof ext.action.setBadgeBackgroundColor === "function") {
-      await ext.action.setBadgeBackgroundColor({ color: "#22d3ee" });
-    }
-  } catch {
-    // Ignore badge errors if action API is unavailable
-  }
-}
+const ext = getWebExtApi();
 
 async function initDefaultsAndBadge() {
-  const area = getStorageArea();
-  if (!area) return;
-  try {
-    const res = await area.get(STORAGE_KEY);
-    const current = res?.[STORAGE_KEY];
-    const sanitized = current
-      ? sanitizeAvatarSettings(current)
-      : sanitizeAvatarSettings(DEFAULT_AVATAR_SETTINGS);
-    if (!current) {
-      await area.set({ [STORAGE_KEY]: sanitized });
+  if (!ext?.storage) return;
+  let existing = null;
+  for (const area of [ext.storage.sync, ext.storage.local].filter(Boolean)) {
+    try {
+      const res = await area.get(AVATAR_STORAGE_KEY);
+      if (res?.[AVATAR_STORAGE_KEY]) {
+        existing = res[AVATAR_STORAGE_KEY];
+        break;
+      }
+    } catch {
+      // Try next storage area
     }
-    await updateBadge(sanitized.enabled);
-  } catch {
-    // Ignore storage initialization errors
   }
+
+  const settings = existing
+    ? await loadStoredAvatarSettings()
+    : await saveStoredAvatarSettings(DEFAULT_AVATAR_SETTINGS);
+  await updateExtensionBadge(settings.enabled);
 }
 
 if (ext?.runtime?.onInstalled) {
@@ -63,11 +49,6 @@ if (ext?.runtime?.onStartup) {
   });
 }
 
-if (ext?.storage?.onChanged) {
-  ext.storage.onChanged.addListener((changes) => {
-    const change = changes?.[STORAGE_KEY];
-    if (!change) return;
-    const next = sanitizeAvatarSettings(change.newValue);
-    void updateBadge(next.enabled);
-  });
-}
+subscribeAvatarSettingsChanges((next) => {
+  void updateExtensionBadge(next.enabled);
+});

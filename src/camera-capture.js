@@ -287,6 +287,10 @@ export function createCameraCaptureController(options = {}) {
       video.muted = true;
       video.playsInline = true;
       video.autoplay = true;
+      if (typeof video.setAttribute === "function") {
+        video.setAttribute("muted", "");
+        video.setAttribute("playsinline", "");
+      }
       video.srcObject = nextStream;
 
       try {

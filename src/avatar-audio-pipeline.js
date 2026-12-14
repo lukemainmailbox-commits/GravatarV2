@@ -94,9 +94,13 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
   let disposed = false;
 
   const audioCtx = new Ctor();
-  if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
-    Promise.resolve(audioCtx.resume()).catch(() => {});
+
+  function ensureContextRunning() {
+    if (!disposed && audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
+      Promise.resolve(audioCtx.resume()).catch(() => {});
+    }
   }
+  ensureContextRunning();
 
   const source = audioCtx.createMediaStreamSource(inputStream);
   const analyser = audioCtx.createAnalyser();
@@ -186,6 +190,7 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
    */
   function setMode(nextMode) {
     if (disposed) return mode;
+    ensureContextRunning();
     return applyMode(nextMode);
   }
 
@@ -213,6 +218,7 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
    */
   function readSamples() {
     if (disposed) return null;
+    ensureContextRunning();
     if (mode === "mute") {
       freqData.fill(0);
       timeData.fill(128);

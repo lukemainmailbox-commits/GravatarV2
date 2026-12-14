@@ -15,9 +15,12 @@ import {
   sanitizeAvatarSettings,
   serializeAvatarSettings,
 } from "./lib/avatar-settings.js";
-
-const STORAGE_KEY = "shaderAvatarSettings";
-const ext = /** @type {any} */ (globalThis).chrome;
+import {
+  loadStoredAvatarSettings,
+  openExtensionOptions,
+  queryActiveTabStatus,
+  saveStoredAvatarSettings,
+} from "./lib/extension/webext-api.js";
 
 const el = {
   statusDot: /** @type {HTMLElement} */ (document.getElementById("status-dot")),
@@ -74,52 +77,6 @@ function showError(msg) {
   }
   el.errorBox.hidden = false;
   el.errorBox.textContent = msg;
-}
-
-function getChromeStorageArea() {
-  if (!ext?.storage) return null;
-  return ext.storage.sync ?? ext.storage.local ?? null;
-}
-
-async function loadStoredSettings() {
-  const area = getChromeStorageArea();
-  if (area) {
-    try {
-      const res = await area.get(STORAGE_KEY);
-      if (res?.[STORAGE_KEY]) {
-        return sanitizeAvatarSettings(res[STORAGE_KEY]);
-      }
-    } catch {
-      // Fallback below
-    }
-  }
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      return sanitizeAvatarSettings(JSON.parse(raw));
-    }
-  } catch {
-    // Ignore storage parse failure
-  }
-  return sanitizeAvatarSettings(DEFAULT_AVATAR_SETTINGS);
-}
-
-async function persistSettings(next) {
-  const clean = sanitizeAvatarSettings(next);
-  const area = getChromeStorageArea();
-  if (area) {
-    try {
-      await area.set({ [STORAGE_KEY]: clean });
-    } catch {
-      // Ignore chrome.storage write failure
-    }
-  }
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
-  } catch {
-    // Ignore localStorage quota failure
-  }
-  return clean;
 }
 
 let settings = sanitizeAvatarSettings(DEFAULT_AVATAR_SETTINGS);
@@ -218,7 +175,7 @@ function syncUI() {
 }
 
 async function applyPatch(patch) {
-  settings = await persistSettings(mergeAvatarSettings(settings, patch));
+  settings = await saveStoredAvatarSettings(mergeAvatarSettings(settings, patch));
   if (engine) {
     engine.setSettings(settings);
   }
@@ -226,35 +183,25 @@ async function applyPatch(patch) {
 }
 
 async function refreshTabStatus() {
-  if (!ext?.tabs?.query || !ext?.tabs?.sendMessage) {
+  const res = await queryActiveTabStatus();
+  if (!res.available) {
     el.statusLine.textContent = "Standalone preview — open on a call tab to inject avatar";
     return;
   }
-  try {
-    const tabs = await ext.tabs.query({ active: true, currentWindow: true });
-    const tab = tabs?.[0];
-    if (!tab?.id) {
-      el.statusLine.textContent = "Ready for browser video calls";
-      return;
-    }
-    const resp = await ext.tabs.sendMessage(tab.id, { type: "GET_TAB_STATUS" });
-    const s = resp?.status;
-    if (!s) {
-      el.statusLine.textContent = "Bridge ready on this tab (awaiting call stream)";
-    } else if (s.activeVideoSessions > 0 || s.activeAudioPipelines > 0) {
-      const parts = [
-        `Live in call (${s.shader === "voice" ? "Voice Orb" : "Singularity"})`,
-        s.activeVideoSessions > 0 ? `${s.activeVideoSessions} video` : null,
-        s.activeAudioPipelines > 0 ? `${s.activeAudioPipelines} audio` : null,
-      ].filter(Boolean);
-      el.statusLine.textContent = parts.join(" · ");
-    } else {
-      el.statusLine.textContent = s.enabled
-        ? "Avatar armed on active tab — join a call to stream"
-        : "Avatar paused on active tab";
-    }
-  } catch {
-    el.statusLine.textContent = "Ready — open a video call tab to stream avatar";
+  const s = res.status;
+  if (!s) {
+    el.statusLine.textContent = "Bridge ready on this tab (awaiting call stream)";
+  } else if (s.activeVideoSessions > 0 || s.activeAudioPipelines > 0) {
+    const parts = [
+      `Live in call (${s.shader === "voice" ? "Voice Orb" : "Singularity"})`,
+      s.activeVideoSessions > 0 ? `${s.activeVideoSessions} video` : null,
+      s.activeAudioPipelines > 0 ? `${s.activeAudioPipelines} audio` : null,
+    ].filter(Boolean);
+    el.statusLine.textContent = parts.join(" · ");
+  } else {
+    el.statusLine.textContent = s.enabled
+      ? "Avatar armed on active tab — join a call to stream"
+      : "Avatar paused on active tab";
   }
 }
 
@@ -460,7 +407,7 @@ function bindEvents() {
         return;
       }
       showError("");
-      settings = await persistSettings(parsed.settings);
+      settings = await saveStoredAvatarSettings(parsed.settings);
       if (engine) engine.setSettings(settings);
       syncUI();
       el.statusLine.textContent = "Imported avatar profile";
@@ -471,7 +418,7 @@ function bindEvents() {
 
   el.resetDefaultsBtn.addEventListener("click", async () => {
     showError("");
-    settings = await persistSettings(DEFAULT_AVATAR_SETTINGS);
+    settings = await saveStoredAvatarSettings(DEFAULT_AVATAR_SETTINGS);
     if (engine) {
       engine.setSettings(settings);
       engine.resetCamera();
@@ -481,11 +428,7 @@ function bindEvents() {
   });
 
   el.openOptionsBtn.addEventListener("click", () => {
-    if (ext?.runtime?.openOptionsPage) {
-      ext.runtime.openOptionsPage();
-    } else {
-      window.open("options.html", "_blank", "noopener");
-    }
+    void openExtensionOptions("options.html");
   });
 
   window.addEventListener("unload", () => {
@@ -496,7 +439,7 @@ function bindEvents() {
 }
 
 async function init() {
-  settings = await loadStoredSettings();
+  settings = await loadStoredAvatarSettings();
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     settings = mergeAvatarSettings(settings, { reducedMotion: true });
   }

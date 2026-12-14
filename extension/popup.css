@@ -23,6 +23,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
   font-size: 13px;
   line-height: 1.4;
 }
@@ -32,6 +33,11 @@ body {
   max-width: 100%;
   margin: 0 auto;
   padding: 12px;
+}
+
+body:not(.options-page) {
+  max-height: 600px;
+  overflow-y: auto;
 }
 
 body.options-page {

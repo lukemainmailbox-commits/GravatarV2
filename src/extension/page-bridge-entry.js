@@ -70,6 +70,8 @@ export function bootPageBridge(win = globalThis) {
       void bridge.updateSettings(data.payload);
     } else if (data.type === "STATUS_REQUEST") {
       postToContentScript("STATUS_UPDATE", bridge.getStatus());
+    } else if (data.type === "BRIDGE_PING") {
+      postToContentScript("BRIDGE_PONG", { installed: true });
     }
   }
 
