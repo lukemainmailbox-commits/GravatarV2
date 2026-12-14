@@ -44,15 +44,49 @@ Just like live audio input, the shared **Camera Layer Bar** is completely option
 
 ---
 
-## Quick Start
+## Running in Your Browser
 
-Because the app uses native browser ES modules (`<script type="module">`), serve the directory over HTTP rather than opening `index.html` via `file://`:
+Because the app uses native browser ES modules (`<script type="module">`), opening `index.html` directly with `file://` will be blocked by browser CORS restrictions. Serving the folder over `http://localhost` (or `http://127.0.0.1`) also provides the **secure context** browsers require for microphone, tab audio, and webcam permissions.
+
+### Prerequisites
+- Any modern **WebGL2-capable browser** (Chrome, Edge, Firefox, or Safari).
+- A local static HTTP server (such as Python 3, which is pre-installed on macOS and most Linux distributions).
+
+### Step 1 — Start a local web server
+From the repository root directory, start a static server on port `8123`:
 
 ```bash
+# macOS / Linux (Python 3)
 python3 -m http.server 8123
+
+# Windows (Python 3)
+py -m http.server 8123
 ```
 
-Then open **http://localhost:8123/** in any WebGL2-capable browser (Chrome, Firefox, Safari, Edge).
+If you prefer Node.js:
+
+```bash
+npx --yes serve -l 8123
+```
+
+### Step 2 — Open the page in your browser
+Navigate to:
+
+- **http://localhost:8123/** (or **http://127.0.0.1:8123/**)
+
+You can also open a specific shader directly via its URL hash (`#mandelbulb`, `#techno`, `#horizon`, `#singularity`, `#voice`):
+
+- **http://localhost:8123/#voice**
+
+### Step 3 — Enable optional Audio & Camera
+Microphone, tab/system audio, and camera inputs start **off** by default. To activate them:
+1. Click **Mic / Input** (or **Device / Tab** for browser/system audio) in the Audio Input Bar, or **Camera** in the Camera Layer Bar.
+2. Accept the browser's permission prompt when asked.
+
+### Stopping & Troubleshooting
+- Press `Ctrl + C` in your terminal to stop the local web server.
+- **Mic or camera permission blocked:** Make sure you opened `http://localhost:8123/` or `http://127.0.0.1:8123/` rather than a raw LAN IP over plain `http://` (browsers restrict `getUserMedia` on non-localhost HTTP origins).
+- **WebGL2 initialization error:** Ensure hardware acceleration is enabled in your browser settings and that your browser supports WebGL2.
 
 ---
 
