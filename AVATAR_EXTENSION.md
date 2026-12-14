@@ -105,6 +105,17 @@ This generates:
 - `extension/lib/*` (ES modules used by `extension/popup.js`)
 - `extension/icons/icon-{16,48,128}.png`
 
+### Package for Chrome Web Store Submission
+```bash
+deno run --allow-read --allow-write scripts/package-cws.js
+```
+
+This builds `extension/`, generates CWS-compliant graphics in `store/assets/`, audits `manifest.json` and all `.js`/`.html` files for MV3 security policies, and produces:
+- `dist/cws/shader-avatar-cws-v1.0.0.zip` (ready to upload to the Chrome Web Store Developer Dashboard)
+- `dist/cws/release-manifest.json` (SHA-256 checksums for the archive, every entry, and store graphics)
+
+See [store/STORE_LISTING.md](./store/STORE_LISTING.md) and [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md) for copy-paste CWS dashboard metadata, permission justifications, and reviewer test steps.
+
 ### Run Automated Tests & Type Checks
 ```bash
 # Run all unit, contract, accessibility, and extension package tests

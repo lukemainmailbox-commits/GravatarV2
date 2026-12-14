@@ -34,6 +34,25 @@ body {
   padding: 12px;
 }
 
+body.options-page {
+  width: 680px;
+  max-width: 100%;
+  padding: 20px;
+}
+
+.options-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.options-text {
+  margin: 0;
+  color: var(--muted);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

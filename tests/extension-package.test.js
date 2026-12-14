@@ -6,9 +6,13 @@ async function readText(relPath) {
   return await Deno.readTextFile(new URL(relPath, ROOT));
 }
 
-Deno.test("extension/manifest.json defines valid MV3 dual-world content scripts and storage permission", async () => {
+Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HTTPS content scripts, and storage permission", async () => {
   const manifest = JSON.parse(await readText("extension/manifest.json"));
   assert.equal(manifest.manifest_version, 3);
+  assert.equal(manifest.short_name, "ShaderAvatar");
+  assert.ok(Number(manifest.minimum_chrome_version) >= 111, "minimum_chrome_version >= 111 required for world: MAIN");
+  assert.match(manifest.content_security_policy?.extension_pages ?? "", /script-src\s+'self'/);
+  assert.equal(manifest.options_ui?.page, "options.html");
   assert.deepEqual(manifest.permissions, ["storage"]);
   assert.equal(manifest.action?.default_popup, "popup.html");
   assert.equal(manifest.background?.service_worker, "background.js");
@@ -19,6 +23,8 @@ Deno.test("extension/manifest.json defines valid MV3 dual-world content scripts 
   const isolatedScript = manifest.content_scripts.find((c) => c.world === "ISOLATED");
   assert.ok(mainScript, "Expected MAIN-world content script");
   assert.ok(isolatedScript, "Expected ISOLATED-world content script");
+  assert.deepEqual(mainScript.matches, ["https://*/*"]);
+  assert.deepEqual(isolatedScript.matches, ["https://*/*"]);
   assert.deepEqual(mainScript.js, ["page-bridge.js"]);
   assert.deepEqual(isolatedScript.js, ["content-script.js"]);
   assert.equal(mainScript.run_at, "document_start");
@@ -26,8 +32,10 @@ Deno.test("extension/manifest.json defines valid MV3 dual-world content scripts 
   assert.equal(mainScript.all_frames, true);
   assert.equal(isolatedScript.all_frames, true);
 
-  // Verify PNG signatures on icons
-  for (const size of [16, 48, 128]) {
+  // Verify PNG signatures on icons (16, 32, 48, 128)
+  for (const size of [16, 32, 48, 128]) {
+    assert.equal(manifest.icons?.[String(size)], `icons/icon-${size}.png`);
+    assert.equal(manifest.action?.default_icon?.[String(size)], `icons/icon-${size}.png`);
     const iconBytes = await Deno.readFile(new URL(`extension/icons/icon-${size}.png`, ROOT));
     assert.deepEqual(
       Array.from(iconBytes.slice(0, 8)),
@@ -147,4 +155,24 @@ Deno.test("extension/popup.html and popup.css satisfy WCAG 2.2 AA accessibility 
   assert.match(popupCss, /:focus-visible\s*\{[\s\S]*?outline:/);
   assert.match(popupCss, /@media\s*\(\s*forced-colors:\s*active\s*\)/);
   assert.match(popupCss, /@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/);
+});
+
+Deno.test("extension/options.html satisfies WCAG 2.2 AA structure and labels", async () => {
+  const optionsHtml = await readText("extension/options.html");
+  assert.match(optionsHtml, /<html\s+lang="en"/);
+  assert.match(optionsHtml, /<main[^>]*id="options-main"/);
+  assert.match(optionsHtml, /<h1\b/);
+  assert.match(optionsHtml, /id="options-error"[^>]*role="alert"/);
+  assert.match(optionsHtml, /id="options-status"[^>]*role="status"[^>]*aria-live="polite"/);
+
+  const controls = [...optionsHtml.matchAll(/<(input|select)\b([^>]*)>/g)];
+  assert.ok(controls.length > 0);
+  for (const [, tag, attrs] of controls) {
+    const idMatch = attrs.match(/\bid="([^"]+)"/);
+    assert.ok(idMatch, `Every <${tag}> in options.html must have an id`);
+    const id = idMatch[1];
+    const hasAria = /\baria-label="/.test(attrs) || /\baria-labelledby="/.test(attrs);
+    const hasLabel = new RegExp(`<label[^>]*\\bfor="${id}"`).test(optionsHtml);
+    assert.ok(hasAria || hasLabel, `<${tag} id="${id}"> in options.html is missing a label`);
+  }
 });

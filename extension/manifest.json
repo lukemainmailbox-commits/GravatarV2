@@ -1,13 +1,20 @@
 {
   "manifest_version": 3,
   "name": "Shader Avatar — Voice Orb & Singularity",
+  "short_name": "ShaderAvatar",
   "version": "1.0.0",
+  "version_name": "1.0.0",
   "description": "Apply live audio-reactive Voice Orb and Singularity GLSL shaders to your outgoing video and audio feeds on any browser video call.",
+  "minimum_chrome_version": "111",
   "permissions": [
     "storage"
   ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
+  },
   "icons": {
     "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
@@ -16,9 +23,14 @@
     "default_title": "Shader Avatar",
     "default_icon": {
       "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
       "48": "icons/icon-48.png",
       "128": "icons/icon-128.png"
     }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   },
   "background": {
     "service_worker": "background.js",
@@ -27,9 +39,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*"
+        "https://*/*"
       ],
       "js": [
         "page-bridge.js"
@@ -40,9 +50,7 @@
     },
     {
       "matches": [
-        "https://*/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*"
+        "https://*/*"
       ],
       "js": [
         "content-script.js"

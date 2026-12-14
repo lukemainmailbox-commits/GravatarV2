@@ -63,6 +63,7 @@ const el = {
   importBtn: /** @type {HTMLButtonElement} */ (document.getElementById("import-btn")),
   importFile: /** @type {HTMLInputElement} */ (document.getElementById("import-file")),
   resetDefaultsBtn: /** @type {HTMLButtonElement} */ (document.getElementById("reset-defaults-btn")),
+  openOptionsBtn: /** @type {HTMLButtonElement} */ (document.getElementById("open-options-btn")),
 };
 
 function showError(msg) {
@@ -477,6 +478,14 @@ function bindEvents() {
     }
     syncUI();
     el.statusLine.textContent = "Reset avatar settings to defaults";
+  });
+
+  el.openOptionsBtn.addEventListener("click", () => {
+    if (ext?.runtime?.openOptionsPage) {
+      ext.runtime.openOptionsPage();
+    } else {
+      window.open("options.html", "_blank", "noopener");
+    }
   });
 
   window.addEventListener("unload", () => {

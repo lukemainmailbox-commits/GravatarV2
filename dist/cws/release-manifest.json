@@ -1,0 +1,141 @@
+{
+  "version": "1.0.0",
+  "zipFile": "dist/cws/shader-avatar-cws-v1.0.0.zip",
+  "zipSizeBytes": 96502,
+  "zipSha256": "4c2e8acff53fbc28c0e900dd2b72d3ba758dd0de11362d4cd00b6fb35107ed90",
+  "entryCount": 21,
+  "entries": [
+    {
+      "path": "background.js",
+      "sizeBytes": 2066,
+      "sha256": "9baa0bdb8c9d709b9bc6994fbaf34b28810781dd6b0db2812769b950e727b283"
+    },
+    {
+      "path": "content-script.js",
+      "sizeBytes": 2291,
+      "sha256": "47176531f2d34494a9326ad1ee64ef32d3c922dd1a1b2f139d21ca845b588f23"
+    },
+    {
+      "path": "icons/icon-128.png",
+      "sizeBytes": 9856,
+      "sha256": "96952b5b6629b16618f0f280c8b543ca2c2d0c01976f19dc858b6f9e1a50b04b"
+    },
+    {
+      "path": "icons/icon-16.png",
+      "sizeBytes": 397,
+      "sha256": "056ce8bd3c5e5ee3f7eb8bedd8ff8c750d269434cbf48e8d8d062deec5cc5a35"
+    },
+    {
+      "path": "icons/icon-32.png",
+      "sizeBytes": 1126,
+      "sha256": "9ae97badd31928effa45d765a7308428d002b61fbe1f397566f25c79a6932a4c"
+    },
+    {
+      "path": "icons/icon-48.png",
+      "sizeBytes": 2153,
+      "sha256": "5302a95265825f82b9b5cd41fb15e62a0443049a5484ed6b1f702fab38844916"
+    },
+    {
+      "path": "lib/audio-analysis.js",
+      "sizeBytes": 11060,
+      "sha256": "9857e02b3d3471687b03416a589f70b2d453b33f6c9dde9aabffe39a5d19d806"
+    },
+    {
+      "path": "lib/audio-capture.js",
+      "sizeBytes": 14740,
+      "sha256": "45057f160f63e9945e2215d38ff327b2cb77ddabfb90447247d4821f7c5c9026"
+    },
+    {
+      "path": "lib/audio-gpu.js",
+      "sizeBytes": 6660,
+      "sha256": "d32d3f5de290b1ed771a0ab217e880adbe41dd48ea832727f72f833c0e0bc4f2"
+    },
+    {
+      "path": "lib/avatar-engine.js",
+      "sizeBytes": 22125,
+      "sha256": "7113422f09cace2b609dc38c6752d040736676f2d4ad30f05b7fc9ef670096a7"
+    },
+    {
+      "path": "lib/avatar-settings.js",
+      "sizeBytes": 10466,
+      "sha256": "2863c2fd5146a77b5b6368487b26bf9d6eefff9d34dcedbf20c69c953ca85b84"
+    },
+    {
+      "path": "lib/camera-capture.js",
+      "sizeBytes": 12539,
+      "sha256": "1bc67215017b2c53756c940bf79f7b104c3b92775784685a3933c8bee14a3ef1"
+    },
+    {
+      "path": "lib/camera-gpu.js",
+      "sizeBytes": 9875,
+      "sha256": "b1a956dd6bef64549dd35e8cd157e475118b221058b711ab24a91db82467c670"
+    },
+    {
+      "path": "lib/shaders/avatar-shaders.js",
+      "sizeBytes": 24870,
+      "sha256": "224dc6999c4d16314b29f310f9d5bfc53759c1b7adce410870cc6e699a0ba809"
+    },
+    {
+      "path": "manifest.json",
+      "sizeBytes": 1477,
+      "sha256": "088b699cebaff2c29beb6ce4df6a67d7dd2d96a85b90f3b2cca2e5afbad65a90"
+    },
+    {
+      "path": "options.html",
+      "sizeBytes": 4352,
+      "sha256": "2c687be69f4d587f088e017a7f3a284e09ebfdeabeadb9e817421ead38b513a5"
+    },
+    {
+      "path": "options.js",
+      "sizeBytes": 3602,
+      "sha256": "0b9620e3be53ff292e5cea42f2844d15d4453638d5e506c90cdd1cf471b7218d"
+    },
+    {
+      "path": "page-bridge.js",
+      "sizeBytes": 135009,
+      "sha256": "d84a7c4f1c0bb676c3f75abe712a75325716e4064db8903e590627dbd1e56fe4"
+    },
+    {
+      "path": "popup.css",
+      "sizeBytes": 5451,
+      "sha256": "4cbffed25bd0ae772e21eaf2573a5c41181f6882f3fab67f689bca79b1a9be30"
+    },
+    {
+      "path": "popup.html",
+      "sizeBytes": 8888,
+      "sha256": "f744f702efbe3f7e2571969fe207e7b90d34d7116cf9983ccd6059dd520d939c"
+    },
+    {
+      "path": "popup.js",
+      "sizeBytes": 20023,
+      "sha256": "ec2006d800c9ac39e28b5679706f13ad8d25da21b55c20ddc37d98170d93671d"
+    }
+  ],
+  "storeAssets": [
+    {
+      "path": "store/assets/store-icon-128x128.png",
+      "sizeBytes": 9856,
+      "sha256": "96952b5b6629b16618f0f280c8b543ca2c2d0c01976f19dc858b6f9e1a50b04b"
+    },
+    {
+      "path": "store/assets/promo-small-440x280.png",
+      "sizeBytes": 71904,
+      "sha256": "420112e2c3b94c97ef4b754a06904276f16d1d591477ed1b3401a775bd85db27"
+    },
+    {
+      "path": "store/assets/promo-marquee-1400x560.png",
+      "sizeBytes": 315220,
+      "sha256": "90b5640d4bf7fdc21ba07e12f6461865b654932ea81aa745f7a682239f64adc0"
+    },
+    {
+      "path": "store/assets/screenshot-1-voice-orb-1280x800.png",
+      "sizeBytes": 326832,
+      "sha256": "420227c113694c7b746a7ea92a0dba86f2cf28991087e9ca436ea023453fdc90"
+    },
+    {
+      "path": "store/assets/screenshot-2-singularity-1280x800.png",
+      "sizeBytes": 236598,
+      "sha256": "33df7fd5ee199923e39332a4a88e5150d05e1113f667d4256863bfac13c484be"
+    }
+  ]
+}

@@ -294,7 +294,7 @@ const CRC_TABLE = (() => {
  * @param {Uint8Array} bytes
  * @returns {number}
  */
-function crc32(bytes) {
+export function crc32(bytes) {
   let c = 0xffffffff;
   for (let i = 0; i < bytes.length; i++) {
     c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
@@ -308,7 +308,7 @@ function crc32(bytes) {
  * @param {Uint8Array} data
  * @returns {Uint8Array}
  */
-function pngChunk(type, data) {
+export function pngChunk(type, data) {
   const typeBytes = new TextEncoder().encode(type);
   const out = new Uint8Array(12 + data.length);
   const view = new DataView(out.buffer);
@@ -325,7 +325,7 @@ function pngChunk(type, data) {
  * @param {Uint8Array} raw
  * @returns {Promise<Uint8Array>}
  */
-async function deflateZlib(raw) {
+export async function deflateZlib(raw) {
   const cs = new CompressionStream("deflate");
   const writer = cs.writable.getWriter();
   const readPromise = new Response(cs.readable).arrayBuffer();
@@ -340,24 +340,70 @@ async function deflateZlib(raw) {
  * @param {number} size
  * @returns {Promise<Uint8Array>}
  */
+/**
+ * Encodes an RGBA or RGB pixel buffer (`colorType = 6` for RGBA, `2` for opaque 24-bit RGB)
+ * into a standard PNG byte array.
+ *
+ * @param {number} width
+ * @param {number} height
+ * @param {Uint8Array} rawScanlines - Scanlines (`height * (1 + width * channels)`), each row prefixed with filter byte `0`.
+ * @param {2 | 6} [colorType=6]
+ * @returns {Promise<Uint8Array>}
+ */
+export async function encodePng(width, height, rawScanlines, colorType = 6) {
+  const ihdr = new Uint8Array(13);
+  const ihdrView = new DataView(ihdr.buffer);
+  ihdrView.setUint32(0, width, false);
+  ihdrView.setUint32(4, height, false);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = colorType;
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const compressed = await deflateZlib(rawScanlines);
+  const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const cIHDR = pngChunk("IHDR", ihdr);
+  const cIDAT = pngChunk("IDAT", compressed);
+  const cIEND = pngChunk("IEND", new Uint8Array(0));
+
+  const png = new Uint8Array(sig.length + cIHDR.length + cIDAT.length + cIEND.length);
+  let offset = 0;
+  for (const part of [sig, cIHDR, cIDAT, cIEND]) {
+    png.set(part, offset);
+    offset += part.length;
+  }
+  return png;
+}
+
+/**
+ * Renders a cosmic cyan/violet glowing orb PNG icon at `size x size`.
+ * Uses Chrome Web Store `12.5%` (16px) transparent outer margin on `128x128`
+ * and a crisp `6%` margin on `16`/`32`/`48` toolbar icons.
+ *
+ * @param {number} size
+ * @returns {Promise<Uint8Array>}
+ */
 export async function generateOrbIconPng(size) {
   const stride = size * 4 + 1;
   const raw = new Uint8Array(stride * size);
-  const half = size * 0.5;
-  const cornerR = size * 0.22;
+  const paddingFraction = size >= 128 ? 0.125 : 0.06;
+  const artHalf = size * (0.5 - paddingFraction);
+  const center = size * 0.5;
+  const cornerR = artHalf * 0.44;
 
   for (let y = 0; y < size; y++) {
     const rowStart = y * stride;
     raw[rowStart] = 0; // filter type 0
     for (let x = 0; x < size; x++) {
-      // Signed distance to rounded icon square
-      const dx = Math.abs(x + 0.5 - half) - (half - cornerR);
-      const dy = Math.abs(y + 0.5 - half) - (half - cornerR);
+      // Signed distance to rounded icon square inside CWS safe padding
+      const dx = Math.abs(x + 0.5 - center) - (artHalf - cornerR);
+      const dy = Math.abs(y + 0.5 - center) - (artHalf - cornerR);
       const boxDist = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - cornerR;
       const alpha = Math.max(0, Math.min(1, 0.5 - boxDist));
 
-      const nx = (x + 0.5 - half) / half;
-      const ny = (y + 0.5 - half) / half;
+      const nx = (x + 0.5 - center) / artHalf;
+      const ny = (y + 0.5 - center) / artHalf;
       const r = Math.hypot(nx, ny);
 
       // Deep space background (#0b0d12)
@@ -389,29 +435,7 @@ export async function generateOrbIconPng(size) {
     }
   }
 
-  const ihdr = new Uint8Array(13);
-  const ihdrView = new DataView(ihdr.buffer);
-  ihdrView.setUint32(0, size, false);
-  ihdrView.setUint32(4, size, false);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
-  const compressed = await deflateZlib(raw);
-  const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-  const cIHDR = pngChunk("IHDR", ihdr);
-  const cIDAT = pngChunk("IDAT", compressed);
-  const cIEND = pngChunk("IEND", new Uint8Array(0));
-
-  const png = new Uint8Array(sig.length + cIHDR.length + cIDAT.length + cIEND.length);
-  let offset = 0;
-  for (const part of [sig, cIHDR, cIDAT, cIEND]) {
-    png.set(part, offset);
-    offset += part.length;
-  }
-  return png;
+  return await encodePng(size, size, raw, 6);
 }
 
 /**
@@ -433,14 +457,14 @@ export async function buildExtension() {
     await Deno.writeTextFile(wsUrl(dstRel), content);
   }
 
-  // 3. Generate PNG icons
-  for (const size of [16, 48, 128]) {
+  // 3. Generate PNG icons (16, 32, 48, 128)
+  for (const size of [16, 32, 48, 128]) {
     const png = await generateOrbIconPng(size);
     await Deno.writeFile(wsUrl(`extension/icons/icon-${size}.png`), png);
   }
 
   console.log(
-    `Built extension/page-bridge.js (${bundle.length} bytes), synced ${LIB_FILES.length} lib modules, and generated 3 PNG icons.`
+    `Built extension/page-bridge.js (${bundle.length} bytes), synced ${LIB_FILES.length} lib modules, and generated 4 PNG icons.`
   );
 }
 
