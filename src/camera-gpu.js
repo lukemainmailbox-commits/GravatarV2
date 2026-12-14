@@ -20,6 +20,16 @@ export const CAMERA_BLEND_MODES = Object.freeze({
   OVERLAY: 4,
 });
 
+/**
+ * Default video constraints used when requesting physical camera input.
+ * @type {Readonly<{ width: Readonly<{ ideal: number }>, height: Readonly<{ ideal: number }>, facingMode: string }>}
+ */
+export const DEFAULT_VIDEO_CONSTRAINTS = Object.freeze({
+  width: Object.freeze({ ideal: 1280 }),
+  height: Object.freeze({ ideal: 720 }),
+  facingMode: "user",
+});
+
 /** Maximum valid blend mode index. */
 const MAX_BLEND_MODE = CAMERA_BLEND_MODES.OVERLAY;
 

@@ -6,9 +6,8 @@
 
 import { DEFAULT_AVATAR_SETTINGS } from "./lib/avatar-settings.js";
 import {
-  AVATAR_STORAGE_KEY,
   getWebExtApi,
-  loadStoredAvatarSettings,
+  loadStoredAvatarSettingsWithMeta,
   saveStoredAvatarSettings,
   subscribeAvatarSettingsChanges,
   updateExtensionBadge,
@@ -18,21 +17,9 @@ const ext = getWebExtApi();
 
 async function initDefaultsAndBadge() {
   if (!ext?.storage) return;
-  let existing = null;
-  for (const area of [ext.storage.sync, ext.storage.local].filter(Boolean)) {
-    try {
-      const res = await area.get(AVATAR_STORAGE_KEY);
-      if (res?.[AVATAR_STORAGE_KEY]) {
-        existing = res[AVATAR_STORAGE_KEY];
-        break;
-      }
-    } catch {
-      // Try next storage area
-    }
-  }
-
-  const settings = existing
-    ? await loadStoredAvatarSettings()
+  const loaded = await loadStoredAvatarSettingsWithMeta();
+  const settings = loaded.found
+    ? loaded.settings
     : await saveStoredAvatarSettings(DEFAULT_AVATAR_SETTINGS);
   await updateExtensionBadge(settings.enabled);
 }

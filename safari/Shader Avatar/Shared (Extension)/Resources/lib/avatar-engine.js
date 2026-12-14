@@ -63,7 +63,7 @@ import {
  * @property {(width: number, height: number) => void} setSize
  * @property {(dx: number, dy: number) => void} orbitBy
  * @property {(factor: number) => void} zoomBy
- * @property {() => void} resetCamera
+ * @property {(allShaders?: boolean) => void} resetCamera
  * @property {(now?: number) => void} renderFrame
  * @property {() => void} start
  * @property {() => void} stop
@@ -233,6 +233,8 @@ export function createAvatarEngine(canvas, options = {}) {
   let fpsWindowFrames = 0;
   let measuredFps = 0;
   let userDragging = false;
+  /** @type {Set<any>} */
+  const capturedVideoTracks = new Set();
 
   /**
    * Resizes the canvas and offscreen shader layer target.
@@ -267,8 +269,15 @@ export function createAvatarEngine(canvas, options = {}) {
       const dims = resolveAvatarDimensions(settings.resolution);
       setSize(dims.width, dims.height);
     }
-    if (running && settings.fps !== prevFps && doc?.hidden) {
-      restartBackgroundTimer();
+    if (settings.fps !== prevFps) {
+      for (const track of capturedVideoTracks) {
+        if (typeof track.applyConstraints === "function") {
+          Promise.resolve(track.applyConstraints({ frameRate: settings.fps })).catch(() => {});
+        }
+      }
+      if (running && doc?.hidden) {
+        restartBackgroundTimer();
+      }
     }
     return getSettings();
   }
@@ -331,8 +340,17 @@ export function createAvatarEngine(canvas, options = {}) {
     }
   }
 
-  /** Resets the active shader's orbit camera to its default position. */
-  function resetCamera() {
+  /**
+   * Resets the active shader's orbit camera (or all shaders when `allShaders` is `true`)
+   * to its default position.
+   * @param {boolean} [allShaders=false]
+   */
+  function resetCamera(allShaders = false) {
+    if (allShaders) {
+      Object.assign(singTarget, DEFAULT_SINGULARITY_CAMERA);
+      Object.assign(voiceTarget, DEFAULT_VOICE_CAMERA);
+      return;
+    }
     if (settings.shader === "singularity") {
       Object.assign(singTarget, DEFAULT_SINGULARITY_CAMERA);
     } else {
@@ -356,28 +374,41 @@ export function createAvatarEngine(canvas, options = {}) {
     simTime += dt;
     const smooth = 1.0 - Math.exp(-10.0 * rawDt);
 
-    const samples = audioReader ? audioReader() : null;
-    const audioActive = samples !== null;
     const gain = settings.audio.gain;
     const audioReact = settings.audio.reactivity;
     const shaderAudioEnabled = settings.audio.reactive;
 
+    let samples = null;
+    if (shaderAudioEnabled && audioReader) {
+      try {
+        samples = audioReader();
+      } catch {
+        samples = null;
+      }
+    }
+    const audioActive = samples !== null;
+
     let liveAudio = null;
-    if (audioActive) {
+    if (audioActive && samples) {
       liveAudio = analyzer.update(
         samples.freqData,
         samples.timeData,
         samples.sampleRate,
         samples.fftSize,
         gain,
-        dt
+        rawDt
       );
       packAudioTextureData(samples.freqData, samples.timeData, gain, true, audioTexBuf);
     } else {
+      analyzer.reset();
       packAudioTextureData(null, null, gain, false, audioTexBuf);
     }
 
-    uploadAudioTexture(gl, audioTex, audioTexBuf, AUDIO_TEX_WIDTH);
+    try {
+      uploadAudioTexture(gl, audioTex, audioTexBuf, AUDIO_TEX_WIDTH);
+    } catch {
+      // Ignore transient WebGL audio texture upload errors
+    }
 
     const frameAudio = computeFrameAudioUniforms({
       activeShader: settings.shader,
@@ -395,9 +426,14 @@ export function createAvatarEngine(canvas, options = {}) {
 
     // Optional camera background layer
     const camEnabled = settings.camera.enabled && Boolean(cameraVideo);
-    const camUploaded = camEnabled
-      ? uploadCameraTexture(gl, cameraTex, cameraVideo, settings.camera.blur)
-      : false;
+    let camUploaded = false;
+    if (camEnabled) {
+      try {
+        camUploaded = uploadCameraTexture(gl, cameraTex, cameraVideo, settings.camera.blur);
+      } catch {
+        camUploaded = false;
+      }
+    }
     const frameCamera = computeFrameCameraUniforms({
       cameraActive: camEnabled,
       shaderCameraEnabled: settings.camera.enabled,
@@ -508,6 +544,16 @@ export function createAvatarEngine(canvas, options = {}) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
+    for (const track of capturedVideoTracks) {
+      if (typeof track.requestFrame === "function") {
+        try {
+          track.requestFrame();
+        } catch {
+          // Ignore manual frame push errors on ended tracks
+        }
+      }
+    }
+
     framesRendered++;
     fpsWindowFrames++;
     if (now - fpsWindowStart >= 500) {
@@ -533,7 +579,11 @@ export function createAvatarEngine(canvas, options = {}) {
     const intervalMs = Math.max(16, Math.round(1000 / Math.max(15, settings.fps)));
     intervalId = setInterval(() => {
       if (!running || disposed) return;
-      renderFrame(performance.now());
+      try {
+        renderFrame(performance.now());
+      } catch {
+        // Keep background timer alive across transient GPU/media exceptions
+      }
     }, intervalMs);
   }
 
@@ -550,9 +600,15 @@ export function createAvatarEngine(canvas, options = {}) {
     const minInterval = 1000 / Math.max(15, settings.fps);
     if (lastDrawNow === 0 || now - lastDrawNow >= minInterval * 0.9) {
       lastDrawNow = now;
-      renderFrame(now);
+      try {
+        renderFrame(now);
+      } catch {
+        // Keep RAF loop alive across transient GPU/media exceptions
+      }
     }
-    rafId = requestAnimationFrame(tickRaf);
+    if (running && !disposed) {
+      rafId = requestAnimationFrame(tickRaf);
+    }
   }
 
   function handleVisibilityChange() {
@@ -607,7 +663,20 @@ export function createAvatarEngine(canvas, options = {}) {
     if (typeof canvas.captureStream !== "function") {
       throw new Error("canvas.captureStream() is not supported in this browser.");
     }
-    return canvas.captureStream(fps);
+    const supportsManualFrame = typeof globalThis.CanvasCaptureMediaStreamTrack !== "undefined" &&
+      typeof globalThis.CanvasCaptureMediaStreamTrack?.prototype?.requestFrame === "function";
+    const stream = canvas.captureStream(supportsManualFrame ? 0 : fps);
+    if (stream && typeof stream.getVideoTracks === "function") {
+      for (const track of stream.getVideoTracks()) {
+        capturedVideoTracks.add(track);
+        if (typeof track.addEventListener === "function") {
+          track.addEventListener("ended", () => {
+            capturedVideoTracks.delete(track);
+          });
+        }
+      }
+    }
+    return stream;
   }
 
   /** @returns {{ running: boolean, fps: number, framesRendered: number, shader: string, width: number, height: number }} */
@@ -627,6 +696,7 @@ export function createAvatarEngine(canvas, options = {}) {
     if (disposed) return;
     stop();
     disposed = true;
+    capturedVideoTracks.clear();
     gl.deleteProgram(programs.voice);
     gl.deleteProgram(programs.singularity);
     gl.deleteProgram(programs.composite);

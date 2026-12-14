@@ -46,6 +46,8 @@ Just like live audio input, the shared **Camera Layer Bar** is completely option
 
 ## Running in Your Browser
 
+For a complete step-by-step setup guide covering local execution, test extension sideloading, and production extension installation, see [INSTALL.md](./INSTALL.md).
+
 Because the app uses native browser ES modules (`<script type="module">`), opening `index.html` directly with `file://` will be blocked by browser CORS restrictions. Serving the folder over `http://localhost` (or `http://127.0.0.1`) also provides the **secure context** browsers require for microphone, tab audio, and webcam permissions.
 
 ### Prerequisites

@@ -27,7 +27,7 @@ Deno.test("createSafariManifest strips Chrome-only keys and adds Safari 16.4+ se
   assert.equal(safari.icons["512"], "icons/icon-512.png");
   assert.equal(safari.browser_specific_settings?.safari?.strict_min_version, "16.4");
   assert.deepEqual(safari.web_accessible_resources, [
-    { resources: ["page-bridge.js"], matches: ["https://*/*"] },
+    { resources: ["page-bridge.js"], matches: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"] },
   ]);
 });
 

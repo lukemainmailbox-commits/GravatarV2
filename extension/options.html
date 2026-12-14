@@ -20,6 +20,49 @@
       All rendering and audio analysis run 100% locally on your device.
     </div>
 
+    <section id="permissions" class="panel" aria-labelledby="permissions-heading">
+      <h2 id="permissions-heading">Device Permissions &amp; Quick Controls</h2>
+      <p class="options-text">
+        Grant microphone or camera access here in a full extension tab so popup previews can test live inputs without browser permission prompts dismissing the popup.
+      </p>
+      <div class="profile-actions">
+        <button id="grant-mic-btn" type="button" class="action-btn">Grant Microphone Access</button>
+        <button id="grant-cam-btn" type="button" class="action-btn">Grant Camera Access</button>
+      </div>
+      <div class="check-grid">
+        <div class="check-row">
+          <input id="options-enabled" type="checkbox" checked />
+          <label for="options-enabled">Avatar Enabled</label>
+        </div>
+        <div class="check-row">
+          <input id="options-cam-enabled" type="checkbox" />
+          <label for="options-cam-enabled">Enable Camera Layer</label>
+        </div>
+      </div>
+      <div class="control-row">
+        <label for="options-shader">Active Shader</label>
+        <select id="options-shader">
+          <option value="voice">Voice Orb</option>
+          <option value="singularity">Singularity</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="options-intercept-mode">Call Mode</label>
+        <select id="options-intercept-mode">
+          <option value="replace">Replace Default Camera</option>
+          <option value="virtual-device">Virtual Device Only</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="options-audio-mode">Mic Mode</label>
+        <select id="options-audio-mode">
+          <option value="passthrough">Clean Passthrough</option>
+          <option value="studio">Studio Voice</option>
+          <option value="mute">Mute (Standby)</option>
+        </select>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="quick-start-heading">
       <h2 id="quick-start-heading">Quick Start for Video Calls</h2>
       <ol class="options-list">
@@ -50,7 +93,7 @@
       </ul>
     </section>
 
-    <section class="panel" aria-labelledby="profile-heading">
+    <section id="import" class="panel" aria-labelledby="profile-heading">
       <h2 id="profile-heading">Portable Avatar Profile</h2>
       <p class="options-text">
         Settings are stored locally and synced through your browser profile via <code>chrome.storage.sync</code>. Export or import a portable <code>.json</code> file to carry your exact avatar setup anywhere.

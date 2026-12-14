@@ -51,10 +51,18 @@ Deno.test("deviceId extraction, stripping, and interception predicates handle re
     ),
     false
   );
+  // CTL-4: when settings.enabled === false, virtual devices must NOT be intercepted
   assert.equal(
     shouldInterceptVideo(
       { video: { deviceId: { exact: VIRTUAL_CAMERA_ID } } },
       { ...DEFAULT_AVATAR_SETTINGS, enabled: false, interceptMode: "virtual-device" }
+    ),
+    false
+  );
+  assert.equal(
+    shouldInterceptVideo(
+      { video: { deviceId: { exact: VIRTUAL_CAMERA_ID } } },
+      { ...DEFAULT_AVATAR_SETTINGS, enabled: true, interceptMode: "virtual-device" }
     ),
     true
   );
@@ -71,6 +79,13 @@ Deno.test("deviceId extraction, stripping, and interception predicates handle re
     shouldInterceptAudio(
       { audio: { deviceId: VIRTUAL_MIC_ID } },
       { ...DEFAULT_AVATAR_SETTINGS, enabled: false }
+    ),
+    false
+  );
+  assert.equal(
+    shouldInterceptAudio(
+      { audio: { deviceId: VIRTUAL_MIC_ID } },
+      { ...DEFAULT_AVATAR_SETTINGS, enabled: true, interceptMode: "virtual-device" }
     ),
     true
   );
@@ -215,4 +230,1080 @@ Deno.test("createAvatarMediaBridge wraps enumerateDevices, shares audio bus acro
   await bridge.uninstall();
   const afterDevices = await mediaDevices.enumerateDevices();
   assert.equal(afterDevices.length, 1);
+});
+
+Deno.test("enumerateDevices omits virtual camera and mic when settings.enabled === false", async () => {
+  const mediaDevices = {
+    async enumerateDevices() {
+      return [
+        { deviceId: "hw-cam", kind: "videoinput", label: "FaceTime HD" },
+        { deviceId: "hw-mic", kind: "audioinput", label: "MacBook Mic" },
+      ];
+    },
+    async getUserMedia() {
+      throw new Error("unused");
+    },
+  };
+
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: { enabled: false },
+  });
+
+  const disabledDevices = await mediaDevices.enumerateDevices();
+  assert.equal(disabledDevices.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), false);
+  assert.equal(disabledDevices.some((d) => d.deviceId === VIRTUAL_MIC_ID), false);
+
+  await bridge.updateSettings({ enabled: true });
+  const enabledDevices = await mediaDevices.enumerateDevices();
+  assert.equal(enabledDevices.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), true);
+  assert.equal(enabledDevices.some((d) => d.deviceId === VIRTUAL_MIC_ID), true);
+
+  await bridge.uninstall();
+});
+
+Deno.test("shouldInterceptAudio respects interceptMode === 'virtual-device'", () => {
+  const vdSettings = {
+    ...DEFAULT_AVATAR_SETTINGS,
+    enabled: true,
+    interceptMode: /** @type {const} */ ("virtual-device"),
+    audio: { ...DEFAULT_AVATAR_SETTINGS.audio, reactive: true, mode: /** @type {const} */ ("studio") },
+  };
+  assert.equal(shouldInterceptAudio({ audio: true }, vdSettings), false);
+  assert.equal(shouldInterceptAudio({ audio: { deviceId: "hw-mic" } }, vdSettings), false);
+  assert.equal(shouldInterceptAudio({ audio: { deviceId: VIRTUAL_MIC_ID } }, vdSettings), true);
+});
+
+Deno.test("extractRequestedDeviceId and stripVirtualDeviceId handle groupId, sourceId, advanced, mandatory, and optional constraints", () => {
+  assert.equal(extractRequestedDeviceId({ sourceId: VIRTUAL_CAMERA_ID }), VIRTUAL_CAMERA_ID);
+  assert.equal(
+    extractRequestedDeviceId({ advanced: [{ width: 1280 }, { deviceId: VIRTUAL_MIC_ID }] }),
+    VIRTUAL_MIC_ID
+  );
+  assert.equal(
+    extractRequestedDeviceId({ mandatory: { sourceId: VIRTUAL_CAMERA_ID, minWidth: 1280 } }),
+    VIRTUAL_CAMERA_ID
+  );
+  assert.equal(
+    extractRequestedDeviceId({ optional: [{ sourceId: VIRTUAL_MIC_ID }] }),
+    VIRTUAL_MIC_ID
+  );
+
+  assert.equal(
+    stripVirtualDeviceId({ groupId: { exact: "shader-avatar-group" } }, VIRTUAL_CAMERA_ID),
+    true
+  );
+  assert.equal(
+    stripVirtualDeviceId({ sourceId: VIRTUAL_CAMERA_ID }, VIRTUAL_CAMERA_ID),
+    true
+  );
+  assert.deepEqual(
+    stripVirtualDeviceId(
+      { advanced: [{ deviceId: VIRTUAL_MIC_ID }, { echoCancellation: true }] },
+      VIRTUAL_MIC_ID
+    ),
+    { advanced: [{ echoCancellation: true }] }
+  );
+  assert.deepEqual(
+    stripVirtualDeviceId(
+      { mandatory: { sourceId: VIRTUAL_CAMERA_ID, minWidth: 1280 } },
+      VIRTUAL_CAMERA_ID
+    ),
+    { mandatory: { minWidth: 1280 } }
+  );
+  assert.equal(
+    stripVirtualDeviceId({ optional: [{ sourceId: VIRTUAL_MIC_ID }] }, VIRTUAL_MIC_ID),
+    true
+  );
+});
+
+Deno.test("getUserMedia falls back to DEFAULT_VIDEO_CONSTRAINTS / { audio: true } on OverconstrainedError without swallowing errors", async () => {
+  const rawCalls = [];
+  const hwMic = makeFakeTrack("audio", "hw-mic");
+  const hwCam = makeFakeTrack("video", "hw-cam");
+  let failAudioOverconstrained = true;
+  let failCamOverconstrained = true;
+  /** @type {Error | null} */
+  let nextCamError = null;
+
+  const mediaDevices = {
+    async enumerateDevices() {
+      return [];
+    },
+    async getUserMedia(constraints) {
+      rawCalls.push(constraints);
+      if (constraints.audio && failAudioOverconstrained) {
+        failAudioOverconstrained = false;
+        const err = new Error("Bad audio constraint");
+        err.name = "OverconstrainedError";
+        throw err;
+      }
+      if (constraints.video && nextCamError) {
+        throw nextCamError;
+      }
+      if (constraints.video && failCamOverconstrained) {
+        failCamOverconstrained = false;
+        const err = new Error("Bad video constraint");
+        err.name = "OverconstrainedError";
+        throw err;
+      }
+      const tracks = [];
+      if (constraints.audio) tracks.push(hwMic);
+      if (constraints.video) tracks.push(hwCam);
+      return makeFakeStream(tracks);
+    },
+  };
+
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: { camera: { enabled: true } },
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    createVideoElement: () => ({
+      muted: false,
+      playsInline: false,
+      autoplay: false,
+      readyState: 4,
+      videoWidth: 640,
+      videoHeight: 480,
+      srcObject: null,
+      play: async () => {},
+      pause: () => {},
+    }),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", "av-vid");
+      return /** @type {any} */ ({
+        settings: opts.initialSettings,
+        setSettings() {},
+        setAudioReader() {},
+        setCameraVideo() {},
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      });
+    },
+    createAudioPipeline(stream, opts) {
+      const outTrack = makeFakeTrack("audio", "av-aud");
+      return /** @type {any} */ ({
+        mode: opts.mode,
+        setMode: (m) => m,
+        isDisposed: () => false,
+        readSamples: () => null,
+        getOutputTrack: () => outTrack,
+        async dispose() {
+          for (const t of stream.getTracks()) t.stop();
+        },
+      });
+    },
+  });
+
+  // Audio OverconstrainedError falls back to { audio: true, video: false }
+  const audStream = await mediaDevices.getUserMedia({ audio: { sampleRate: { exact: 192000 } } });
+  assert.equal(audStream.getAudioTracks().length, 1);
+  assert.deepEqual(rawCalls[1], { audio: true, video: false });
+
+  // Camera OverconstrainedError falls back to DEFAULT_VIDEO_CONSTRAINTS
+  await mediaDevices.getUserMedia({ video: { width: { exact: 7680 } } });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(bridge.getStatus().cameraLayerRunning, true);
+
+  // Non-recoverable camera error populates lastCameraError
+  const permErr = new Error("Permission denied");
+  permErr.name = "NotAllowedError";
+  nextCamError = permErr;
+  await bridge.updateSettings({ camera: { enabled: false } });
+  await bridge.updateSettings({ camera: { enabled: true } });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.match(bridge.getStatus().lastCameraError ?? "", /permission|denied/i);
+
+  await bridge.uninstall();
+});
+
+Deno.test("createAudioSession stops micStream tracks when getAudioTracks is empty or pipelineFactory throws", async () => {
+  // 1. Empty audio tracks
+  {
+    const strayTrack = makeFakeTrack("video", "stray");
+    const mediaDevices = {
+      async getUserMedia() {
+        return makeFakeStream([strayTrack]);
+      },
+    };
+    const bridge = createAvatarMediaBridge({
+      mediaDevices: /** @type {any} */ (mediaDevices),
+      doc: null,
+    });
+    await assert.rejects(() => mediaDevices.getUserMedia({ audio: true }), /audio track/i);
+    assert.equal(strayTrack.stopped, true);
+    assert.match(bridge.getStatus().lastAudioError ?? "", /audio track/i);
+    await bridge.uninstall();
+  }
+
+  // 2. pipelineFactory throws -> micStream tracks must be stopped
+  {
+    const micTrack = makeFakeTrack("audio", "hw-mic");
+    const mediaDevices = {
+      async getUserMedia() {
+        return makeFakeStream([micTrack]);
+      },
+    };
+    const bridge = createAvatarMediaBridge({
+      mediaDevices: /** @type {any} */ (mediaDevices),
+      doc: null,
+      createAudioPipeline() {
+        throw new Error("AudioContext init failed");
+      },
+    });
+    await assert.rejects(() => mediaDevices.getUserMedia({ audio: true }), /AudioContext init failed/);
+    assert.equal(micTrack.stopped, true, "micStream tracks must be stopped when pipelineFactory throws");
+    assert.match(bridge.getStatus().lastAudioError ?? "", /AudioContext init failed/);
+    await bridge.uninstall();
+  }
+});
+
+Deno.test("getUserMedia preserves combined { audio, video } acquisition when physical cam and mic are both enabled", async () => {
+  const rawCalls = [];
+  const hwMic = makeFakeTrack("audio", "hw-mic");
+  const hwCam = makeFakeTrack("video", "hw-cam");
+
+  const mediaDevices = {
+    async getUserMedia(constraints) {
+      rawCalls.push(constraints);
+      const tracks = [];
+      if (constraints.audio) tracks.push(hwMic);
+      if (constraints.video) tracks.push(hwCam);
+      return makeFakeStream(tracks);
+    },
+  };
+
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: { camera: { enabled: true } },
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    createVideoElement: () => ({
+      muted: false,
+      playsInline: false,
+      autoplay: false,
+      readyState: 4,
+      videoWidth: 1280,
+      videoHeight: 720,
+      srcObject: null,
+      play: async () => {},
+      pause: () => {},
+    }),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", "av-vid");
+      return /** @type {any} */ ({
+        settings: opts.initialSettings,
+        setSettings() {},
+        setAudioReader() {},
+        setCameraVideo() {},
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      });
+    },
+    createAudioPipeline(stream, opts) {
+      const outTrack = makeFakeTrack("audio", "av-aud");
+      return /** @type {any} */ ({
+        mode: opts.mode,
+        setMode: (m) => m,
+        isDisposed: () => false,
+        readSamples: () => null,
+        getOutputTrack: () => outTrack,
+        async dispose() {
+          for (const t of stream.getTracks()) t.stop();
+        },
+      });
+    },
+  });
+
+  const combined = await mediaDevices.getUserMedia({ audio: true, video: true });
+  assert.equal(combined.getAudioTracks().length, 1);
+  assert.equal(combined.getVideoTracks().length, 1);
+  assert.equal(rawCalls.length, 1, "Combined { audio, video } should not split into two separate prompts");
+  assert.ok(rawCalls[0].audio && rawCalls[0].video);
+
+  await bridge.uninstall();
+});
+
+Deno.test("updateSettings tears down active sessions when enabled becomes false", async () => {
+  const hwMic = makeFakeTrack("audio", "hw-mic");
+  const mediaDevices = {
+    async enumerateDevices() {
+      return [{ deviceId: "hw-cam", kind: "videoinput", label: "FaceTime" }];
+    },
+    async getUserMedia(c) {
+      return makeFakeStream(c.audio ? [hwMic] : []);
+    },
+  };
+
+  let engineDisposed = false;
+  let pipelineDisposed = false;
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", "av-vid");
+      return /** @type {any} */ ({
+        settings: opts.initialSettings,
+        setSettings() {},
+        setAudioReader() {},
+        setCameraVideo() {},
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {
+          engineDisposed = true;
+        },
+      });
+    },
+    createAudioPipeline(stream, opts) {
+      const outTrack = makeFakeTrack("audio", "av-aud");
+      return /** @type {any} */ ({
+        mode: opts.mode,
+        setMode: (m) => m,
+        isDisposed: () => pipelineDisposed,
+        readSamples: () => null,
+        getOutputTrack: () => outTrack,
+        async dispose() {
+          pipelineDisposed = true;
+          for (const t of stream.getTracks()) t.stop();
+        },
+      });
+    },
+  });
+
+  await mediaDevices.getUserMedia({ audio: true, video: true });
+  assert.equal(bridge.getStatus().activeVideoSessions, 1);
+  assert.equal(bridge.getStatus().activeAudioPipelines, 1);
+
+  await bridge.updateSettings({ enabled: false });
+  assert.equal(bridge.getStatus().activeVideoSessions, 0);
+  assert.equal(bridge.getStatus().activeAudioPipelines, 0);
+  assert.equal(engineDisposed, true);
+  assert.equal(pipelineDisposed, true);
+  assert.equal(hwMic.stopped, true);
+
+  await bridge.uninstall();
+});
+
+Deno.test("primaryAudioPipeline fails over to next live session when temporary mic probe disposes or hardware track ends", async () => {
+  let micCount = 0;
+  const micTracks = [];
+  const mediaDevices = {
+    async getUserMedia(c) {
+      const tracks = [];
+      if (c.audio) {
+        micCount++;
+        const t = makeFakeTrack("audio", `hw-mic-${micCount}`);
+        t.addEventListener = () => {};
+        micTracks.push(t);
+        tracks.push(t);
+      }
+      return makeFakeStream(tracks);
+    },
+  };
+
+  const createdEngines = [];
+  const createdPipelines = [];
+
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", "av-vid");
+      const eng = {
+        settings: opts.initialSettings,
+        audioReader: opts.audioReader ?? null,
+        setSettings() {},
+        setAudioReader(fn) {
+          eng.audioReader = fn;
+        },
+        setCameraVideo() {},
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      };
+      createdEngines.push(eng);
+      return /** @type {any} */ (eng);
+    },
+    createAudioPipeline(stream, opts) {
+      const idx = createdPipelines.length + 1;
+      const outTrack = makeFakeTrack("audio", `av-aud-${idx}`);
+      const reader = () => ({ freqData: new Uint8Array(512), timeData: new Uint8Array(1024), sampleRate: 48000, fftSize: 1024 });
+      const pipe = {
+        id: idx,
+        mode: opts.mode,
+        disposed: false,
+        setMode: (m) => m,
+        isDisposed: () => pipe.disposed,
+        getContextState: () => "running",
+        readSamples: reader,
+        getOutputTrack: () => outTrack,
+        async dispose() {
+          if (pipe.disposed) return;
+          pipe.disposed = true;
+          for (const t of stream.getTracks()) t.stop();
+          opts.onDispose?.();
+        },
+      };
+      createdPipelines.push(pipe);
+      return /** @type {any} */ (pipe);
+    },
+  });
+
+  await mediaDevices.getUserMedia({ video: true });
+  const mainStream = await mediaDevices.getUserMedia({ audio: true });
+  assert.strictEqual(createdEngines[0].audioReader, createdPipelines[0].readSamples);
+
+  // Temporary mic probe opens; must NOT hijack primary audioReader from main call stream
+  const probeStream = await mediaDevices.getUserMedia({ audio: true });
+  assert.strictEqual(
+    createdEngines[0].audioReader,
+    createdPipelines[0].readSamples,
+    "Temporary mic probe must not hijack primaryAudioPipeline"
+  );
+
+  // When main call stream stops, primaryAudioPipeline fails over to remaining live session
+  mainStream.getAudioTracks()[0].stop();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.strictEqual(createdEngines[0].audioReader, createdPipelines[1].readSamples);
+
+  probeStream.getAudioTracks()[0].stop();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(createdEngines[0].audioReader, null);
+
+  await bridge.uninstall();
+});
+
+Deno.test("Mute (Standby) surfaces audioWarning when audioSessions is empty and syncAudio acquires reactive audio mid-call", async () => {
+  let micCount = 0;
+  const mediaDevices = {
+    async getUserMedia(c) {
+      const tracks = [];
+      if (c.audio) {
+        micCount++;
+        tracks.push(makeFakeTrack("audio", `hw-mic-${micCount}`));
+      }
+      return makeFakeStream(tracks);
+    },
+  };
+
+  const createdEngines = [];
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: { audio: { reactive: false, mode: "passthrough" } },
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", "av-vid");
+      const eng = {
+        settings: opts.initialSettings,
+        audioReader: opts.audioReader ?? null,
+        setSettings(s) {
+          eng.settings = s;
+        },
+        setAudioReader(fn) {
+          eng.audioReader = fn;
+        },
+        setCameraVideo() {},
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      };
+      createdEngines.push(eng);
+      return /** @type {any} */ (eng);
+    },
+    createAudioPipeline(stream, opts) {
+      const outTrack = makeFakeTrack("audio", "av-aud");
+      const reader = () => ({ freqData: new Uint8Array(512), timeData: new Uint8Array(1024), sampleRate: 48000, fftSize: 1024 });
+      const pipe = {
+        disposed: false,
+        setMode: (m) => m,
+        isDisposed: () => pipe.disposed,
+        getContextState: () => "running",
+        readSamples: reader,
+        getOutputTrack: () => outTrack,
+        async dispose() {
+          pipe.disposed = true;
+          for (const t of stream.getTracks()) t.stop();
+          opts.onDispose?.();
+        },
+      };
+      return /** @type {any} */ (pipe);
+    },
+  });
+
+  // Video-only call while audio.reactive === false
+  await mediaDevices.getUserMedia({ video: true });
+  assert.equal(bridge.getStatus().activeAudioPipelines, 0);
+
+  // Switching to Mute (Standby) with no intercepted audio session surfaces privacy warning
+  await bridge.updateSettings({ audio: { mode: "mute" } });
+  assert.match(bridge.getStatus().audioWarning ?? "", /mute|mic|audio/i);
+
+  // Restoring passthrough clears warning; toggling audio.reactive -> true acquires mic mid-call
+  await bridge.updateSettings({ audio: { mode: "passthrough", reactive: true } });
+  assert.equal(bridge.getStatus().audioWarning, null);
+  assert.equal(bridge.getStatus().activeAudioPipelines, 1);
+  assert.ok(createdEngines[0].audioReader !== null);
+
+  await bridge.uninstall();
+});
+
+Deno.test("mountHiddenElement places hiddenHost within viewport bounds and re-attaches when disconnected by SPA hydration", async () => {
+  const hosts = [];
+  const doc = {
+    body: {
+      children: [],
+      appendChild(node) {
+        node.isConnected = true;
+        this.children.push(node);
+      },
+    },
+    createElement(tag) {
+      const el = {
+        tagName: tag.toUpperCase(),
+        style: {},
+        attrs: {},
+        isConnected: false,
+        children: [],
+        width: 0,
+        height: 0,
+        setAttribute(k, v) {
+          this.attrs[k] = v;
+        },
+        appendChild(child) {
+          child.isConnected = true;
+          this.children.push(child);
+        },
+        remove() {
+          this.isConnected = false;
+        },
+      };
+      if (tag === "div") hosts.push(el);
+      return el;
+    },
+  };
+
+  const mediaDevices = {
+    async getUserMedia() {
+      return makeFakeStream([]);
+    },
+  };
+
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: /** @type {any} */ (doc),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", "av-vid");
+      return /** @type {any} */ ({
+        settings: opts.initialSettings,
+        setSettings() {},
+        setAudioReader() {},
+        setCameraVideo() {},
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      });
+    },
+  });
+
+  await mediaDevices.getUserMedia({ video: true });
+  assert.equal(hosts.length, 1);
+  const firstHost = hosts[0];
+  assert.equal(firstHost.style.position, "fixed");
+  assert.equal(firstHost.style.left, "0px");
+  assert.equal(firstHost.style.top, "0px");
+  assert.ok(parseInt(firstHost.style.width, 10) >= 2);
+  assert.ok(parseInt(firstHost.style.height, 10) >= 2);
+  assert.equal(firstHost.style.opacity, "0.001");
+  assert.equal(firstHost.style.pointerEvents, "none");
+  assert.equal(firstHost.style.zIndex, "-1");
+  assert.equal(firstHost.isConnected, true);
+
+  // Simulate SPA clearing document.body so firstHost becomes disconnected
+  firstHost.isConnected = false;
+  await mediaDevices.getUserMedia({ video: true });
+  assert.ok(hosts.some((h) => h.isConnected === true), "Disconnected hiddenHost must be recreated/re-attached");
+
+  await bridge.uninstall();
+});
+
+Deno.test("concurrent VideoSessions share one physical camera stream and release it only when last session stops", async () => {
+  let camOpenCount = 0;
+  const camTracks = [];
+  const mediaDevices = {
+    async getUserMedia(c) {
+      if (c.video) {
+        camOpenCount++;
+        const t = makeFakeTrack("video", `hw-cam-${camOpenCount}`);
+        t.readyState = "live";
+        t.addEventListener = () => {};
+        t.removeEventListener = () => {};
+        camTracks.push(t);
+        return makeFakeStream([t]);
+      }
+      return makeFakeStream([]);
+    },
+  };
+
+  const createdEngines = [];
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: { camera: { enabled: true } },
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    createVideoElement: () => ({
+      muted: false,
+      playsInline: false,
+      autoplay: false,
+      readyState: 4,
+      videoWidth: 1280,
+      videoHeight: 720,
+      srcObject: null,
+      play: async () => {},
+      pause: () => {},
+    }),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", `av-vid-${createdEngines.length + 1}`);
+      const eng = {
+        settings: opts.initialSettings,
+        cameraVideo: null,
+        setSettings() {},
+        setAudioReader() {},
+        setCameraVideo(v) {
+          eng.cameraVideo = v;
+        },
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      };
+      createdEngines.push(eng);
+      return /** @type {any} */ (eng);
+    },
+  });
+
+  const s1 = await mediaDevices.getUserMedia({ video: true });
+  const s2 = await mediaDevices.getUserMedia({ video: true });
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(camOpenCount, 1, "Concurrent VideoSessions must share a single physical camera stream");
+  assert.ok(createdEngines[0].cameraVideo !== null);
+  assert.strictEqual(createdEngines[0].cameraVideo, createdEngines[1].cameraVideo);
+
+  // Stopping session 1 keeps physical camera alive for session 2
+  s1.getVideoTracks()[0].stop();
+  assert.equal(camTracks[0].stopped, false);
+  assert.equal(bridge.getStatus().cameraLayerRunning, true);
+
+  // Stopping session 2 releases the physical camera
+  s2.getVideoTracks()[0].stop();
+  assert.equal(camTracks[0].stopped, true);
+  assert.equal(bridge.getStatus().cameraLayerRunning, false);
+
+  await bridge.uninstall();
+});
+
+Deno.test("hardware camera track ended event resets stream and allows re-acquisition", async () => {
+  let camOpenCount = 0;
+  const camTracks = [];
+  const mediaDevices = {
+    async getUserMedia(c) {
+      if (c.video) {
+        camOpenCount++;
+        const listeners = new Map();
+        const t = {
+          kind: "video",
+          id: `hw-cam-${camOpenCount}`,
+          stopped: false,
+          readyState: "live",
+          stop() {
+            this.stopped = true;
+            this.readyState = "ended";
+          },
+          addEventListener(type, fn) {
+            const set = listeners.get(type) ?? new Set();
+            set.add(fn);
+            listeners.set(type, set);
+          },
+          removeEventListener(type, fn) {
+            listeners.get(type)?.delete(fn);
+          },
+          emit(type) {
+            for (const fn of [...(listeners.get(type) ?? [])]) fn();
+          },
+        };
+        camTracks.push(t);
+        return makeFakeStream([t]);
+      }
+      return makeFakeStream([]);
+    },
+  };
+
+  const createdEngines = [];
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: { camera: { enabled: true } },
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    createVideoElement: () => ({
+      muted: false,
+      playsInline: false,
+      autoplay: false,
+      readyState: 4,
+      videoWidth: 1280,
+      videoHeight: 720,
+      srcObject: null,
+      play: async () => {},
+      pause: () => {},
+    }),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", "av-vid");
+      const eng = {
+        settings: opts.initialSettings,
+        cameraVideo: null,
+        setSettings(s) {
+          eng.settings = s;
+        },
+        setAudioReader() {},
+        setCameraVideo(v) {
+          eng.cameraVideo = v;
+        },
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      };
+      createdEngines.push(eng);
+      return /** @type {any} */ (eng);
+    },
+  });
+
+  await mediaDevices.getUserMedia({ video: true });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(bridge.getStatus().cameraLayerRunning, true);
+
+  // Unplug webcam -> ended event
+  camTracks[0].readyState = "ended";
+  camTracks[0].emit("ended");
+  await new Promise((r) => setTimeout(r, 5));
+
+  assert.equal(bridge.getStatus().cameraLayerRunning, false);
+  assert.equal(createdEngines[0].cameraVideo, null);
+
+  // Re-sync acquires a fresh physical camera stream
+  await bridge.updateSettings({ camera: { enabled: true } });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(camOpenCount, 2);
+  assert.equal(bridge.getStatus().cameraLayerRunning, true);
+
+  await bridge.uninstall();
+});
+
+Deno.test("createVideoSession does not block getUserMedia resolution on slow videoEl.play() and gates engine camera binding on frame readiness", async () => {
+  let resolvePlay;
+  const playPromise = new Promise((r) => {
+    resolvePlay = r;
+  });
+  const videoListeners = new Map();
+  const fakeVideo = {
+    muted: false,
+    playsInline: false,
+    autoplay: false,
+    readyState: 0,
+    videoWidth: 0,
+    videoHeight: 0,
+    srcObject: null,
+    addEventListener(type, fn) {
+      const set = videoListeners.get(type) ?? new Set();
+      set.add(fn);
+      videoListeners.set(type, set);
+    },
+    removeEventListener(type, fn) {
+      videoListeners.get(type)?.delete(fn);
+    },
+    emit(type) {
+      for (const fn of [...(videoListeners.get(type) ?? [])]) fn();
+    },
+    play: () => playPromise,
+    pause: () => {},
+  };
+
+  const mediaDevices = {
+    async getUserMedia() {
+      return makeFakeStream([makeFakeTrack("video", "hw-cam")]);
+    },
+  };
+
+  const boundVideos = [];
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: { camera: { enabled: true } },
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    createVideoElement: () => fakeVideo,
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", "av-vid");
+      return /** @type {any} */ ({
+        settings: opts.initialSettings,
+        setSettings() {},
+        setAudioReader() {},
+        setCameraVideo(v) {
+          boundVideos.push(v);
+        },
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      });
+    },
+  });
+
+  // getUserMedia must resolve immediately without waiting for slow videoEl.play()
+  const stream = await Promise.race([
+    mediaDevices.getUserMedia({ video: true }),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("getUserMedia hung on play()")), 30)),
+  ]);
+  assert.equal(stream.getVideoTracks().length, 1);
+
+  // Before play() finishes and before frame is decoded, engine must not receive an unready video
+  assert.equal(boundVideos.some((v) => v !== null), false);
+
+  // Resolve play(), still readyState=0 -> still not bound until decoded frame arrives
+  resolvePlay();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(boundVideos.some((v) => v !== null), false);
+
+  // Simulate decoded frame arriving -> loadeddata binds video immediately
+  fakeVideo.readyState = 2;
+  fakeVideo.videoWidth = 1280;
+  fakeVideo.videoHeight = 720;
+  fakeVideo.emit("loadeddata");
+  assert.strictEqual(boundVideos[boundVideos.length - 1], fakeVideo);
+
+  await bridge.uninstall();
+});
+
+Deno.test("rapid camera.enabled true -> false -> true toggle while hardwareCamPending is true performs follow-up sync instead of stranding camera OFF", async () => {
+  let resolveCam1;
+  let camCalls = 0;
+  const mediaDevices = {
+    async getUserMedia(c) {
+      if (c.video) {
+        camCalls++;
+        if (camCalls === 1) {
+          return await new Promise((r) => {
+            resolveCam1 = r;
+          });
+        }
+        return makeFakeStream([makeFakeTrack("video", `hw-cam-${camCalls}`)]);
+      }
+      return makeFakeStream([]);
+    },
+  };
+
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    createVideoElement: () => ({
+      muted: false,
+      playsInline: false,
+      autoplay: false,
+      readyState: 4,
+      videoWidth: 1280,
+      videoHeight: 720,
+      srcObject: null,
+      play: async () => {},
+      pause: () => {},
+    }),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", "av-vid");
+      return /** @type {any} */ ({
+        settings: opts.initialSettings,
+        setSettings() {},
+        setAudioReader() {},
+        setCameraVideo() {},
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      });
+    },
+  });
+
+  await mediaDevices.getUserMedia({ video: true });
+
+  // Start enabling camera (leaves rawGetUserMedia pending)
+  const p1 = bridge.updateSettings({ camera: { enabled: true } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(camCalls, 1);
+
+  // Rapidly toggle false -> true while camCalls === 1 is still pending
+  await bridge.updateSettings({ camera: { enabled: false } });
+  const p2 = bridge.updateSettings({ camera: { enabled: true } });
+
+  // First acquisition resolves -> sees dirty/re-sync needed -> ends up running!
+  const track1 = makeFakeTrack("video", "hw-cam-1");
+  resolveCam1(makeFakeStream([track1]));
+  await Promise.all([p1, p2]);
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(bridge.getStatus().cameraLayerRunning, true);
+
+  await bridge.uninstall();
+});
+
+Deno.test("respects settings.camera.deviceId when non-empty and exposes lastCameraError on delayed gesture failure", async () => {
+  const rawCalls = [];
+  let rejectNext = false;
+  const mediaDevices = {
+    async getUserMedia(c) {
+      rawCalls.push(c);
+      if (rejectNext) {
+        const err = new Error("User gesture required");
+        err.name = "NotAllowedError";
+        throw err;
+      }
+      return makeFakeStream([makeFakeTrack("video", "usb-cam")]);
+    },
+  };
+
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: { camera: { enabled: true, deviceId: "usb-brio-4k" } },
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    createVideoElement: () => ({
+      muted: false,
+      playsInline: false,
+      autoplay: false,
+      readyState: 4,
+      videoWidth: 1280,
+      videoHeight: 720,
+      srcObject: null,
+      play: async () => {},
+      pause: () => {},
+    }),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", "av-vid");
+      return /** @type {any} */ ({
+        settings: opts.initialSettings,
+        setSettings() {},
+        setAudioReader() {},
+        setCameraVideo() {},
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      });
+    },
+  });
+
+  await mediaDevices.getUserMedia({ video: true });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(rawCalls[0].video.deviceId, { exact: "usb-brio-4k" });
+
+  // Delayed syncCamera failure exposes actionable lastCameraError
+  rejectNext = true;
+  await bridge.updateSettings({ camera: { enabled: false } });
+  await bridge.updateSettings({ camera: { enabled: true } });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.match(bridge.getStatus().lastCameraError ?? "", /NotAllowedError|gesture|permission/i);
+
+  await bridge.uninstall();
+});
+
+Deno.test("getStatus exposes audioContextState, accurate audioReactiveRunning, and honors settings.audio.deviceId", async () => {
+  const rawCalls = [];
+  let ctxState = "suspended";
+  const mediaDevices = {
+    async getUserMedia(c) {
+      rawCalls.push(c);
+      return makeFakeStream([makeFakeTrack("audio", "scarlett-mic")]);
+    },
+  };
+
+  let currentMode = "passthrough";
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: { audio: { reactive: true, mode: "passthrough", deviceId: "scarlett-usb" } },
+    createAudioPipeline(stream, opts) {
+      const outTrack = makeFakeTrack("audio", "av-aud");
+      return /** @type {any} */ ({
+        disposed: false,
+        setMode(m) {
+          currentMode = m;
+          return m;
+        },
+        isMuted: () => currentMode === "mute",
+        isDisposed: () => false,
+        getContextState: () => ctxState,
+        readSamples: () => (ctxState === "running" ? { freqData: new Uint8Array(512), timeData: new Uint8Array(1024), sampleRate: 48000, fftSize: 1024 } : null),
+        getOutputTrack: () => outTrack,
+        async dispose() {
+          for (const t of stream.getTracks()) t.stop();
+          opts.onDispose?.();
+        },
+      });
+    },
+  });
+
+  // Before audio session starts
+  assert.equal(bridge.getStatus().audioContextState, "none");
+  assert.equal(bridge.getStatus().audioReactiveRunning, false);
+
+  await mediaDevices.getUserMedia({ audio: true });
+  assert.deepEqual(rawCalls[0].audio.deviceId, { exact: "scarlett-usb" });
+
+  // While AudioContext is suspended, audioReactiveRunning must be false
+  assert.equal(bridge.getStatus().audioContextState, "suspended");
+  assert.equal(bridge.getStatus().audioReactiveRunning, false);
+
+  // Once running, audioReactiveRunning is true
+  ctxState = "running";
+  assert.equal(bridge.getStatus().audioContextState, "running");
+  assert.equal(bridge.getStatus().audioReactiveRunning, true);
+
+  // When audio.reactive is false or mode is mute, audioReactiveRunning must be false
+  await bridge.updateSettings({ audio: { reactive: false } });
+  assert.equal(bridge.getStatus().audioReactiveRunning, false);
+  await bridge.updateSettings({ audio: { reactive: true, mode: "mute" } });
+  assert.equal(bridge.getStatus().audioReactiveRunning, false);
+
+  await bridge.uninstall();
 });

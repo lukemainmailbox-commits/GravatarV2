@@ -23,8 +23,8 @@ Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HT
   const isolatedScript = manifest.content_scripts.find((c) => c.world === "ISOLATED");
   assert.ok(mainScript, "Expected MAIN-world content script");
   assert.ok(isolatedScript, "Expected ISOLATED-world content script");
-  assert.deepEqual(mainScript.matches, ["https://*/*"]);
-  assert.deepEqual(isolatedScript.matches, ["https://*/*"]);
+  assert.deepEqual(mainScript.matches, ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]);
+  assert.deepEqual(isolatedScript.matches, ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]);
   assert.deepEqual(mainScript.js, ["page-bridge.js"]);
   assert.deepEqual(isolatedScript.js, ["content-script.js"]);
   assert.equal(mainScript.run_at, "document_start");
@@ -103,6 +103,15 @@ Deno.test("extension/page-bridge.js is valid JS and installs virtual mediaDevice
   assert.ok(devices.some((d) => d.deviceId === "shader-avatar-mic"));
 });
 
+Deno.test("extension/page-bridge.js does not bundle unused createAudioCaptureController from src/audio-capture.js", async () => {
+  const bundle = await readText("extension/page-bridge.js");
+  assert.equal(
+    bundle.includes("createAudioCaptureController"),
+    false,
+    "extension/page-bridge.js should not bundle dead code from src/audio-capture.js"
+  );
+});
+
 Deno.test("extension/lib/ modules stay synced with src/", async () => {
   const pairs = [
     ["src/audio-analysis.js", "extension/lib/audio-analysis.js"],
@@ -112,8 +121,10 @@ Deno.test("extension/lib/ modules stay synced with src/", async () => {
     ["src/camera-gpu.js", "extension/lib/camera-gpu.js"],
     ["src/shaders/avatar-shaders.js", "extension/lib/shaders/avatar-shaders.js"],
     ["src/avatar-settings.js", "extension/lib/avatar-settings.js"],
+    ["src/avatar-audio-pipeline.js", "extension/lib/avatar-audio-pipeline.js"],
     ["src/avatar-engine.js", "extension/lib/avatar-engine.js"],
     ["src/extension/webext-api.js", "extension/lib/extension/webext-api.js"],
+    ["src/extension/popup-controller.js", "extension/lib/extension/popup-controller.js"],
   ];
 
   for (const [srcPath, libPath] of pairs) {
@@ -176,4 +187,21 @@ Deno.test("extension/options.html satisfies WCAG 2.2 AA structure and labels", a
     const hasLabel = new RegExp(`<label[^>]*\\bfor="${id}"`).test(optionsHtml);
     assert.ok(hasAria || hasLabel, `<${tag} id="${id}"> in options.html is missing a label`);
   }
+});
+
+Deno.test("popup.html, popup.css, and options.html provide sticky preview/error, touch-action, Shader Gain, device pickers, level meter, and permissions UI", async () => {
+  const popupHtml = await readText("extension/popup.html");
+  const popupCss = await readText("extension/popup.css");
+  const optionsHtml = await readText("extension/options.html");
+
+  assert.match(popupHtml, /class="popup-sticky-top"/);
+  assert.match(popupCss, /\.popup-sticky-top\s*\{[\s\S]*?position:\s*sticky;/);
+  assert.match(popupCss, /#preview-canvas\s*\{[\s\S]*?touch-action:\s*none;/);
+  assert.match(popupHtml, /<label[^>]*for="audio-gain"[^>]*>Shader Gain<\/label>/);
+  assert.match(popupHtml, /id="audio-device"/);
+  assert.match(popupHtml, /id="cam-device"/);
+  assert.match(popupHtml, /id="audio-level-meter"/);
+  assert.match(popupHtml, /id="permission-setup-btn"/);
+  assert.match(optionsHtml, /id="grant-mic-btn"/);
+  assert.match(optionsHtml, /id="grant-cam-btn"/);
 });

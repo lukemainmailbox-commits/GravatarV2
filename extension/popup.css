@@ -138,6 +138,17 @@ body.options-page {
   gap: 10px;
 }
 
+.popup-sticky-top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
+  padding-bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .error-banner {
   padding: 8px 10px;
   border-radius: 7px;
@@ -145,6 +156,14 @@ body.options-page {
   background: rgba(127, 29, 29, 0.35);
   color: #fecaca;
   font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.permission-btn {
+  align-self: flex-start;
+  border-color: var(--danger);
 }
 
 .status-line {
@@ -177,6 +196,7 @@ body.options-page {
   width: 100%;
   height: 100%;
   cursor: grab;
+  touch-action: none;
 }
 
 #preview-canvas:active {
@@ -191,10 +211,12 @@ body.options-page {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   pointer-events: none;
 }
 
-#preview-fps {
+#preview-fps,
+.preview-note {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   padding: 2px 6px;
@@ -318,6 +340,32 @@ body.options-page {
 
 .control-row.compact label {
   min-width: auto;
+}
+
+.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.level-meter {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.level-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-strong));
+  transition: width 60ms linear;
+}
+
+.hint-line {
+  font-size: 11px;
+  color: var(--muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

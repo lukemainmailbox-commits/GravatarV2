@@ -69,6 +69,7 @@ export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @property {boolean} mirror
  * @property {number} blendMode
  * @property {number} opacity
+ * @property {string} deviceId
  */
 
 /**
@@ -77,6 +78,7 @@ export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @property {AvatarAudioMode} mode
  * @property {number} gain
  * @property {number} reactivity
+ * @property {string} deviceId
  */
 
 /**
@@ -122,12 +124,14 @@ export const DEFAULT_AVATAR_SETTINGS = Object.freeze({
     mirror: true,
     blendMode: 0,
     opacity: 0.8,
+    deviceId: "",
   }),
   audio: Object.freeze({
     reactive: true,
     mode: "passthrough",
     gain: 1.2,
     reactivity: 1.0,
+    deviceId: "",
   }),
 });
 
@@ -227,12 +231,14 @@ export function sanitizeAvatarSettings(raw) {
       mirror: typeof rawCam.mirror === "boolean" ? rawCam.mirror : d.camera.mirror,
       blendMode: clampInt(rawCam.blendMode, 0, 4, d.camera.blendMode),
       opacity: clampNumber(rawCam.opacity, 0, 1, d.camera.opacity),
+      deviceId: typeof rawCam.deviceId === "string" ? rawCam.deviceId.trim() : d.camera.deviceId,
     },
     audio: {
       reactive: typeof rawAud.reactive === "boolean" ? rawAud.reactive : d.audio.reactive,
       mode: audioMode,
       gain: clampNumber(rawAud.gain, 0.2, 3.0, d.audio.gain),
       reactivity: clampNumber(rawAud.reactivity, 0.0, 2.0, d.audio.reactivity),
+      deviceId: typeof rawAud.deviceId === "string" ? rawAud.deviceId.trim() : d.audio.deviceId,
     },
   };
 }

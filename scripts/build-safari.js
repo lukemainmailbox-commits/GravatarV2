@@ -60,7 +60,7 @@ export function createSafariManifest(chromeManifest) {
   safariManifest.web_accessible_resources = [
     {
       resources: ["page-bridge.js"],
-      matches: ["https://*/*"],
+      matches: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
     },
   ];
 

@@ -336,3 +336,66 @@ Deno.test("startTab falls back to basic { audio, video } if extended systemAudio
 
   await ctrl.destroy();
 });
+
+Deno.test("attachStream stops nextStream tracks and closes AudioContext when resume or createMediaStreamSource throws", async () => {
+  // 1. resume() rejects
+  {
+    const env = createMockEnv();
+    const leakedTrack = createFakeTrack("audio", "Suspended Mic");
+    env.mediaDevices.getUserMedia = async (c) => {
+      env.calls.getUserMedia.push(c);
+      return createFakeStream([leakedTrack]);
+    };
+    const origCtor = env.AudioContextClass;
+    env.AudioContextClass = class extends origCtor {
+      constructor() {
+        super();
+        this.state = "suspended";
+      }
+      async resume() {
+        throw new Error("Autoplay blocked");
+      }
+    };
+    const ctrl = createAudioCaptureController({
+      mediaDevices: env.mediaDevices,
+      AudioContextClass: env.AudioContextClass,
+    });
+    const res = await ctrl.startMic();
+    assert.equal(res.ok, false);
+    assert.equal(leakedTrack.stopped, true, "nextStream track must be stopped when resume rejects");
+    assert.equal(ctrl.getState().mode, "off");
+    assert.equal(ctrl.getState().active, false);
+    assert.equal(env.calls.audioContexts.length, 1);
+    assert.equal(env.calls.audioContexts[0].closed, true);
+    await ctrl.destroy();
+  }
+
+  // 2. createMediaStreamSource() throws + explicit track stop check
+  {
+    const env = createMockEnv();
+    const leakedTrack = createFakeTrack("audio", "USB Mic");
+    const origGetUserMedia = env.mediaDevices.getUserMedia;
+    env.mediaDevices.getUserMedia = async (c) => {
+      env.calls.getUserMedia.push(c);
+      return createFakeStream([leakedTrack]);
+    };
+    const origCtor = env.AudioContextClass;
+    env.AudioContextClass = class extends origCtor {
+      createMediaStreamSource() {
+        throw new Error("Source attach failed");
+      }
+    };
+    const ctrl = createAudioCaptureController({
+      mediaDevices: env.mediaDevices,
+      AudioContextClass: env.AudioContextClass,
+    });
+    const res = await ctrl.startMic();
+    assert.equal(res.ok, false);
+    assert.equal(leakedTrack.stopped, true, "nextStream track must be stopped when attachStream throws");
+    assert.equal(env.calls.audioContexts[0].closed, true, "AudioContext must be closed when attachStream throws");
+    assert.equal(ctrl.getState().mode, "off");
+    assert.equal(ctrl.getState().active, false);
+    env.mediaDevices.getUserMedia = origGetUserMedia;
+    await ctrl.destroy();
+  }
+});

@@ -17,7 +17,6 @@ const ROOT_URL = new URL("../", import.meta.url);
  */
 const PAGE_BRIDGE_GRAPH = [
   "src/audio-analysis.js",
-  "src/audio-capture.js",
   "src/audio-gpu.js",
   "src/camera-gpu.js",
   "src/shaders/avatar-shaders.js",
@@ -40,8 +39,10 @@ const LIB_FILES = [
   ["src/camera-gpu.js", "extension/lib/camera-gpu.js"],
   ["src/shaders/avatar-shaders.js", "extension/lib/shaders/avatar-shaders.js"],
   ["src/avatar-settings.js", "extension/lib/avatar-settings.js"],
+  ["src/avatar-audio-pipeline.js", "extension/lib/avatar-audio-pipeline.js"],
   ["src/avatar-engine.js", "extension/lib/avatar-engine.js"],
   ["src/extension/webext-api.js", "extension/lib/extension/webext-api.js"],
+  ["src/extension/popup-controller.js", "extension/lib/extension/popup-controller.js"],
 ];
 
 /**

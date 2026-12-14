@@ -10,6 +10,7 @@
 
 import { createAvatarAudioPipeline } from "./avatar-audio-pipeline.js";
 import { createAvatarEngine } from "./avatar-engine.js";
+import { DEFAULT_VIDEO_CONSTRAINTS } from "./camera-gpu.js";
 import {
   DEFAULT_AVATAR_SETTINGS,
   mergeAvatarSettings,
@@ -42,6 +43,12 @@ export const VIRTUAL_MIC_ID = "shader-avatar-mic";
 export const VIRTUAL_MIC_LABEL = "Shader Avatar Mic";
 
 /**
+ * Virtual device `groupId` exposed in `enumerateDevices()`.
+ * @type {string}
+ */
+export const VIRTUAL_GROUP_ID = "shader-avatar-group";
+
+/**
  * @typedef {import("./avatar-settings.js").AvatarSettings} AvatarSettings
  * @typedef {import("./avatar-audio-pipeline.js").AvatarAudioPipeline} AvatarAudioPipeline
  * @typedef {import("./avatar-engine.js").AvatarEngine} AvatarEngine
@@ -56,6 +63,10 @@ export const VIRTUAL_MIC_LABEL = "Shader Avatar Mic";
  * @property {number} activeAudioPipelines
  * @property {boolean} cameraLayerRunning
  * @property {boolean} audioReactiveRunning
+ * @property {string} audioContextState
+ * @property {string | null} lastCameraError
+ * @property {string | null} lastAudioError
+ * @property {string | null} audioWarning
  */
 
 /**
@@ -74,9 +85,29 @@ export const VIRTUAL_MIC_LABEL = "Shader Avatar Mic";
  */
 
 /**
- * Extracts a requested `deviceId` string from a `MediaTrackConstraints` or
- * boolean track constraint, handling string, `{ exact }`, `{ ideal }`, and
- * array forms.
+ * Extracts a constraint string from raw string, string[], or `{ exact, ideal }` forms.
+ * @param {unknown} raw
+ * @returns {string | null}
+ */
+function extractConstraintValue(raw) {
+  if (typeof raw === "string") return raw;
+  if (Array.isArray(raw)) {
+    return typeof raw[0] === "string" ? raw[0] : null;
+  }
+  if (raw && typeof raw === "object") {
+    const obj = /** @type {Record<string, unknown>} */ (raw);
+    if (typeof obj.exact === "string") return obj.exact;
+    if (typeof obj.ideal === "string") return obj.ideal;
+    if (Array.isArray(obj.exact) && typeof obj.exact[0] === "string") return obj.exact[0];
+    if (Array.isArray(obj.ideal) && typeof obj.ideal[0] === "string") return obj.ideal[0];
+  }
+  return null;
+}
+
+/**
+ * Extracts a requested `deviceId` / `sourceId` string from a `MediaTrackConstraints`
+ * or boolean track constraint, handling `deviceId`, `sourceId`, `mandatory`,
+ * `advanced`, and `optional` forms.
  *
  * @param {boolean | MediaTrackConstraints | undefined | null} trackConstraint
  * @returns {string | null}
@@ -85,24 +116,84 @@ export function extractRequestedDeviceId(trackConstraint) {
   if (!trackConstraint || typeof trackConstraint !== "object") {
     return null;
   }
-  const raw = /** @type {any} */ (trackConstraint.deviceId);
-  if (typeof raw === "string") return raw;
-  if (Array.isArray(raw)) {
-    return typeof raw[0] === "string" ? raw[0] : null;
+  const c = /** @type {Record<string, any>} */ (trackConstraint);
+  const direct = extractConstraintValue(c.deviceId) ?? extractConstraintValue(c.sourceId);
+  if (direct) return direct;
+
+  if (c.mandatory && typeof c.mandatory === "object") {
+    const mId = extractConstraintValue(c.mandatory.deviceId) ??
+      extractConstraintValue(c.mandatory.sourceId);
+    if (mId) return mId;
   }
-  if (raw && typeof raw === "object") {
-    if (typeof raw.exact === "string") return raw.exact;
-    if (typeof raw.ideal === "string") return raw.ideal;
-    if (Array.isArray(raw.exact) && typeof raw.exact[0] === "string") return raw.exact[0];
-    if (Array.isArray(raw.ideal) && typeof raw.ideal[0] === "string") return raw.ideal[0];
+
+  for (const listKey of ["advanced", "optional"]) {
+    if (Array.isArray(c[listKey])) {
+      for (const item of c[listKey]) {
+        if (item && typeof item === "object") {
+          const found = extractConstraintValue(item.deviceId) ??
+            extractConstraintValue(item.sourceId);
+          if (found) return found;
+        }
+      }
+    }
   }
+
   return null;
 }
 
 /**
- * Removes a virtual `deviceId` from a track constraint so forwarding the
- * constraint to the browser's real `getUserMedia` never throws
- * `OverconstrainedError`.
+ * Strips virtual `deviceId`, `sourceId`, and `groupId` fields from a plain
+ * constraint object recursively across `mandatory`, `advanced`, and `optional`.
+ *
+ * @param {Record<string, any>} obj
+ * @param {string} virtualId
+ * @returns {Record<string, any> | null} Cleaned object, or `null` if empty.
+ */
+function stripVirtualFieldsFromObject(obj, virtualId) {
+  /** @type {Record<string, any>} */
+  const clone = { ...obj };
+
+  const devVal = extractConstraintValue(clone.deviceId);
+  if (devVal === virtualId) delete clone.deviceId;
+
+  const srcVal = extractConstraintValue(clone.sourceId);
+  if (srcVal === virtualId) delete clone.sourceId;
+
+  const grpVal = extractConstraintValue(clone.groupId);
+  if (grpVal === VIRTUAL_GROUP_ID) delete clone.groupId;
+
+  if (clone.mandatory && typeof clone.mandatory === "object") {
+    const cleanedMandatory = stripVirtualFieldsFromObject(clone.mandatory, virtualId);
+    if (cleanedMandatory) {
+      clone.mandatory = cleanedMandatory;
+    } else {
+      delete clone.mandatory;
+    }
+  }
+
+  for (const listKey of ["advanced", "optional"]) {
+    if (Array.isArray(clone[listKey])) {
+      const cleanedList = clone[listKey]
+        .map((item) =>
+          item && typeof item === "object"
+            ? stripVirtualFieldsFromObject(item, virtualId)
+            : null
+        )
+        .filter(Boolean);
+      if (cleanedList.length > 0) {
+        clone[listKey] = cleanedList;
+      } else {
+        delete clone[listKey];
+      }
+    }
+  }
+
+  return Object.keys(clone).length > 0 ? clone : null;
+}
+
+/**
+ * Removes virtual `deviceId`, `sourceId`, and `groupId` constraints so forwarding
+ * the constraint to the browser's real `getUserMedia` never throws `OverconstrainedError`.
  *
  * @param {boolean | MediaTrackConstraints} trackConstraint
  * @param {string} virtualId
@@ -112,12 +203,11 @@ export function stripVirtualDeviceId(trackConstraint, virtualId) {
   if (!trackConstraint || typeof trackConstraint !== "object") {
     return trackConstraint;
   }
-  if (extractRequestedDeviceId(trackConstraint) !== virtualId) {
-    return trackConstraint;
-  }
-  const clone = { ...trackConstraint };
-  delete clone.deviceId;
-  return Object.keys(clone).length > 0 ? clone : true;
+  const cleaned = stripVirtualFieldsFromObject(
+    /** @type {Record<string, any>} */ (trackConstraint),
+    virtualId
+  );
+  return cleaned ?? true;
 }
 
 /**
@@ -129,10 +219,11 @@ export function stripVirtualDeviceId(trackConstraint, virtualId) {
  */
 export function shouldInterceptVideo(constraints, settings) {
   if (!constraints || !constraints.video) return false;
+  if (!settings.enabled) return false;
   if (extractRequestedDeviceId(constraints.video) === VIRTUAL_CAMERA_ID) {
     return true;
   }
-  return Boolean(settings.enabled && settings.interceptMode === "replace");
+  return settings.interceptMode === "replace";
 }
 
 /**
@@ -144,11 +235,47 @@ export function shouldInterceptVideo(constraints, settings) {
  */
 export function shouldInterceptAudio(constraints, settings) {
   if (!constraints || !constraints.audio) return false;
+  if (!settings.enabled) return false;
   if (extractRequestedDeviceId(constraints.audio) === VIRTUAL_MIC_ID) {
     return true;
   }
-  if (!settings.enabled) return false;
+  if (settings.interceptMode !== "replace") return false;
   return Boolean(settings.audio.reactive || settings.audio.mode !== "passthrough");
+}
+
+/**
+ * Returns true if a `getUserMedia` error is a constraint/device mismatch suitable
+ * for retrying with relaxed default constraints.
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+function isConstraintRetryError(err) {
+  if (err instanceof TypeError) return true;
+  if (!err || typeof err !== "object") return false;
+  const name = /** @type {{ name?: string }} */ (err).name || "";
+  return (
+    name === "OverconstrainedError" ||
+    name === "ConstraintNotSatisfiedError" ||
+    name === "NotFoundError" ||
+    name === "DevicesNotFoundError"
+  );
+}
+
+/**
+ * Converts an unknown error to a concise message string.
+ * @param {unknown} err
+ * @param {string} fallback
+ * @returns {string}
+ */
+function toErrorMessage(err, fallback) {
+  if (!err) return fallback;
+  if (typeof err === "string") return err;
+  if (typeof err === "object" && "message" in err && err.message) {
+    const name = "name" in err && err.name ? `${err.name}: ` : "";
+    return `${name}${err.message}`;
+  }
+  return fallback;
 }
 
 /**
@@ -180,6 +307,26 @@ function teardownHardwareStream(stream, videoEl = null) {
 }
 
 /**
+ * Wraps an array of tracks into a `MediaStream` using `StreamCtor` when available
+ * or a lightweight test-compatible stream object.
+ *
+ * @param {typeof MediaStream | undefined | null} StreamCtor
+ * @param {MediaStreamTrack[]} tracks
+ * @returns {MediaStream}
+ */
+function createTrackStream(StreamCtor, tracks) {
+  if (StreamCtor) {
+    return new StreamCtor(tracks);
+  }
+  return /** @type {MediaStream} */ (/** @type {unknown} */ ({
+    getTracks: () => [...tracks],
+    getVideoTracks: () => tracks.filter((t) => t.kind === "video"),
+    getAudioTracks: () => tracks.filter((t) => t.kind === "audio"),
+    addTrack: (t) => tracks.push(t),
+  }));
+}
+
+/**
  * Installs a virtual camera + microphone avatar bridge on `mediaDevices`.
  *
  * @param {AvatarMediaBridgeOptions} options
@@ -204,6 +351,12 @@ export function createAvatarMediaBridge(options) {
 
   let settings = sanitizeAvatarSettings(options.initialSettings ?? DEFAULT_AVATAR_SETTINGS);
   let installed = true;
+  /** @type {string | null} */
+  let lastCameraError = null;
+  /** @type {string | null} */
+  let lastAudioError = null;
+  /** @type {string | null} */
+  let audioWarning = null;
 
   /**
    * @typedef {Object} VideoSession
@@ -212,11 +365,7 @@ export function createAvatarMediaBridge(options) {
    * @property {MediaStream} outStream
    * @property {MediaStreamTrack | null} outTrack
    * @property {boolean | MediaTrackConstraints} originalVideoConstraint
-   * @property {MediaStream | null} hardwareCamStream
-   * @property {any | null} hardwareCamVideo
-   * @property {boolean} hardwareCamPending
    * @property {boolean} closed
-   * @property {() => Promise<void>} syncCamera
    * @property {() => void} dispose
    */
 
@@ -232,10 +381,24 @@ export function createAvatarMediaBridge(options) {
   /** @type {any | null} */
   let hiddenHost = null;
 
+  /** @type {MediaStream | null} */
+  let sharedCamStream = null;
+  /** @type {any | null} */
+  let sharedCamVideo = null;
+  /** @type {any | null} */
+  let sharedCamTrack = null;
+  let sharedCamDeviceId = "";
+  let sharedCamPending = false;
+  let sharedCamDirty = false;
+  let sharedCamReady = false;
+  /** @type {Array<() => void>} */
+  let sharedCamCleanupFns = [];
+
   /**
-   * Mounts offscreen `<canvas>` / `<video>` elements inside a tiny visually-hidden
-   * DOM container so WebKit/Safari does not throttle detached `captureStream()` or
-   * `<video>` decoding.
+   * Mounts offscreen `<canvas>` / `<video>` elements inside a tiny in-viewport
+   * visually-hidden DOM container so Chromium/WebKit do not cull or throttle
+   * `captureStream()` or `<video>` frame decoding, re-attaching if an SPA clears
+   * the document root.
    *
    * @param {any} el
    * @returns {void}
@@ -245,7 +408,8 @@ export function createAvatarMediaBridge(options) {
     const root = doc.body || doc.documentElement;
     if (!root || typeof root.appendChild !== "function") return;
     try {
-      if (!hiddenHost && typeof doc.createElement === "function") {
+      const hostDisconnected = Boolean(hiddenHost && hiddenHost.isConnected === false);
+      if ((!hiddenHost || hostDisconnected) && typeof doc.createElement === "function") {
         hiddenHost = doc.createElement("div");
         if (typeof hiddenHost.setAttribute === "function") {
           hiddenHost.setAttribute("aria-hidden", "true");
@@ -253,13 +417,14 @@ export function createAvatarMediaBridge(options) {
         }
         if (hiddenHost.style) {
           hiddenHost.style.position = "fixed";
-          hiddenHost.style.left = "-9999px";
-          hiddenHost.style.top = "-9999px";
-          hiddenHost.style.width = "1px";
-          hiddenHost.style.height = "1px";
+          hiddenHost.style.left = "0px";
+          hiddenHost.style.top = "0px";
+          hiddenHost.style.width = "2px";
+          hiddenHost.style.height = "2px";
           hiddenHost.style.opacity = "0.001";
           hiddenHost.style.pointerEvents = "none";
           hiddenHost.style.overflow = "hidden";
+          hiddenHost.style.zIndex = "-1";
         }
         root.appendChild(hiddenHost);
       }
@@ -309,15 +474,34 @@ export function createAvatarMediaBridge(options) {
     return v;
   }
 
+  function computeAudioWarning() {
+    if (settings.enabled && settings.audio.mode === "mute" && audioSessions.size === 0) {
+      return "Mute (Standby) is selected, but no microphone stream is intercepted on this call.";
+    }
+    return null;
+  }
+
   /** @returns {AvatarBridgeStatus} */
   function getStatus() {
-    let cameraLayerRunning = false;
-    for (const s of videoSessions) {
-      if (s.hardwareCamStream) {
-        cameraLayerRunning = true;
-        break;
-      }
-    }
+    const cameraLayerRunning = Boolean(
+      sharedCamStream &&
+      (!sharedCamTrack || sharedCamTrack.readyState !== "ended")
+    );
+    const hasLivePipeline = Boolean(primaryAudioPipeline && !primaryAudioPipeline.isDisposed());
+    const audioContextState = hasLivePipeline
+      ? String(primaryAudioPipeline?.getContextState?.() ?? "running")
+      : "none";
+    const pipelineMuted = hasLivePipeline && typeof primaryAudioPipeline?.isMuted === "function"
+      ? primaryAudioPipeline.isMuted()
+      : settings.audio.mode === "mute";
+    const audioReactiveRunning = Boolean(
+      settings.enabled &&
+      hasLivePipeline &&
+      settings.audio.reactive &&
+      !pipelineMuted &&
+      audioContextState === "running"
+    );
+    audioWarning = computeAudioWarning();
     return {
       installed,
       enabled: settings.enabled,
@@ -325,7 +509,11 @@ export function createAvatarMediaBridge(options) {
       activeVideoSessions: videoSessions.size,
       activeAudioPipelines: audioSessions.size,
       cameraLayerRunning,
-      audioReactiveRunning: Boolean(primaryAudioPipeline && !primaryAudioPipeline.isDisposed()),
+      audioReactiveRunning,
+      audioContextState,
+      lastCameraError,
+      lastAudioError,
+      audioWarning,
     };
   }
 
@@ -349,12 +537,336 @@ export function createAvatarMediaBridge(options) {
   }
 
   /**
-   * Starts a virtual video avatar session backed by an offscreen WebGL2 canvas.
+   * Acquires a physical camera stream with constraint sanitization and
+   * `OverconstrainedError` fallback to `DEFAULT_VIDEO_CONSTRAINTS` / `true`.
    *
    * @param {boolean | MediaTrackConstraints} videoConstraint
+   * @returns {Promise<MediaStream>}
+   */
+  async function acquirePhysicalCameraStream(videoConstraint) {
+    const cleanedVideo = stripVirtualDeviceId(videoConstraint, VIRTUAL_CAMERA_ID);
+    const primaryConstraint = cleanedVideo === true ? { ...DEFAULT_VIDEO_CONSTRAINTS } : cleanedVideo;
+    /** @type {MediaStream} */
+    let camStream;
+    try {
+      camStream = await rawGetUserMedia({
+        video: primaryConstraint || { ...DEFAULT_VIDEO_CONSTRAINTS },
+        audio: false,
+      });
+    } catch (err) {
+      if (!isConstraintRetryError(err)) {
+        throw err;
+      }
+      try {
+        camStream = await rawGetUserMedia({
+          video: { ...DEFAULT_VIDEO_CONSTRAINTS },
+          audio: false,
+        });
+      } catch (fallbackErr) {
+        if (!isConstraintRetryError(fallbackErr)) {
+          throw fallbackErr;
+        }
+        camStream = await rawGetUserMedia({ video: true, audio: false });
+      }
+    }
+
+    const tracks = typeof camStream?.getVideoTracks === "function" ? camStream.getVideoTracks() : [];
+    if (!tracks || tracks.length === 0) {
+      teardownHardwareStream(camStream);
+      throw new Error("No camera video track available.");
+    }
+    return camStream;
+  }
+
+  /**
+   * Acquires a physical microphone stream with constraint sanitization and
+   * `OverconstrainedError` fallback to `{ audio: true, video: false }`.
+   *
+   * @param {boolean | MediaTrackConstraints} audioConstraint
+   * @returns {Promise<MediaStream>}
+   */
+  async function acquirePhysicalMicStream(audioConstraint) {
+    const cleanedAudio = stripVirtualDeviceId(audioConstraint, VIRTUAL_MIC_ID);
+    const desiredAudioDeviceId = typeof settings.audio.deviceId === "string"
+      ? settings.audio.deviceId.trim()
+      : "";
+    /** @type {boolean | MediaTrackConstraints} */
+    let effectiveAudio = cleanedAudio || true;
+    if (desiredAudioDeviceId) {
+      effectiveAudio = typeof cleanedAudio === "object" && cleanedAudio !== null
+        ? { ...cleanedAudio, deviceId: { exact: desiredAudioDeviceId } }
+        : { deviceId: { exact: desiredAudioDeviceId } };
+    }
+    /** @type {MediaStream} */
+    let micStream;
+    try {
+      micStream = await rawGetUserMedia({
+        audio: effectiveAudio,
+        video: false,
+      });
+    } catch (err) {
+      if (!isConstraintRetryError(err)) {
+        throw err;
+      }
+      micStream = await rawGetUserMedia({ audio: true, video: false });
+    }
+
+    const tracks = typeof micStream?.getAudioTracks === "function" ? micStream.getAudioTracks() : [];
+    if (!tracks || tracks.length === 0) {
+      teardownHardwareStream(micStream);
+      throw new Error("No microphone audio track available.");
+    }
+    return micStream;
+  }
+
+  /**
+   * Returns true if `videoEl` has decoded video pixels ready for GPU upload.
+   * @param {any} videoEl
+   * @returns {boolean}
+   */
+  function isVideoFrameReady(videoEl) {
+    if (!videoEl) return false;
+    if (typeof videoEl.readyState === "number") {
+      return (
+        videoEl.readyState >= 2 &&
+        (videoEl.videoWidth ?? 0) > 0 &&
+        (videoEl.videoHeight ?? 0) > 0
+      );
+    }
+    return true;
+  }
+
+  function bindSharedCameraToSessions() {
+    const target = sharedCamStream && sharedCamVideo && sharedCamReady ? sharedCamVideo : null;
+    for (const session of videoSessions) {
+      session.engine.setCameraVideo(target);
+    }
+  }
+
+  function teardownSharedCamera() {
+    for (const cleanup of sharedCamCleanupFns) {
+      try {
+        cleanup();
+      } catch {
+        // Ignore listener cleanup errors
+      }
+    }
+    sharedCamCleanupFns = [];
+    teardownHardwareStream(sharedCamStream, sharedCamVideo);
+    sharedCamStream = null;
+    sharedCamVideo = null;
+    sharedCamTrack = null;
+    sharedCamDeviceId = "";
+    sharedCamReady = false;
+    bindSharedCameraToSessions();
+    emitStatus();
+  }
+
+  /**
+   * Coordinates a single shared physical webcam stream across all active
+   * `VideoSession`s, handling rapid toggles via `sharedCamDirty` re-sync,
+   * frame-readiness gating, and hardware track `ended`/`mute` events.
+   *
+   * @param {boolean | MediaTrackConstraints} [videoConstraintHint=true]
+   * @param {MediaStream | null} [preAcquiredCamStream=null]
+   * @returns {Promise<void>}
+   */
+  async function syncSharedCamera(videoConstraintHint = true, preAcquiredCamStream = null) {
+    const desiredDeviceId = typeof settings.camera.deviceId === "string"
+      ? settings.camera.deviceId.trim()
+      : "";
+    const wantsCamera = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+
+    if (!wantsCamera) {
+      if (preAcquiredCamStream) teardownHardwareStream(preAcquiredCamStream);
+      if (sharedCamPending) {
+        sharedCamDirty = true;
+      } else if (sharedCamStream || sharedCamVideo) {
+        teardownSharedCamera();
+      }
+      return;
+    }
+
+    if (sharedCamStream && sharedCamDeviceId !== desiredDeviceId) {
+      teardownSharedCamera();
+    }
+
+    if (sharedCamPending) {
+      sharedCamDirty = true;
+      if (preAcquiredCamStream && preAcquiredCamStream !== sharedCamStream) {
+        teardownHardwareStream(preAcquiredCamStream);
+      }
+      return;
+    }
+
+    if (sharedCamStream) {
+      if (preAcquiredCamStream && preAcquiredCamStream !== sharedCamStream) {
+        teardownHardwareStream(preAcquiredCamStream);
+      }
+      bindSharedCameraToSessions();
+      return;
+    }
+
+    sharedCamPending = true;
+    sharedCamDirty = false;
+    let localPreStream = preAcquiredCamStream;
+
+    try {
+      do {
+        sharedCamDirty = false;
+        const stillWants = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+        if (!stillWants) {
+          if (localPreStream) {
+            teardownHardwareStream(localPreStream);
+            localPreStream = null;
+          }
+          if (sharedCamStream || sharedCamVideo) {
+            teardownSharedCamera();
+          }
+          continue;
+        }
+
+        const targetDeviceId = typeof settings.camera.deviceId === "string"
+          ? settings.camera.deviceId.trim()
+          : "";
+        if (sharedCamStream) {
+          if (sharedCamDeviceId === targetDeviceId) {
+            if (localPreStream && localPreStream !== sharedCamStream) {
+              teardownHardwareStream(localPreStream);
+              localPreStream = null;
+            }
+            bindSharedCameraToSessions();
+            continue;
+          }
+          teardownSharedCamera();
+        }
+        /** @type {boolean | MediaTrackConstraints} */
+        const constraintToUse = targetDeviceId
+          ? {
+              width: DEFAULT_VIDEO_CONSTRAINTS.width,
+              height: DEFAULT_VIDEO_CONSTRAINTS.height,
+              deviceId: { exact: targetDeviceId },
+            }
+          : videoConstraintHint;
+
+        const camStream = localPreStream ?? await acquirePhysicalCameraStream(constraintToUse);
+        localPreStream = null;
+
+        const postAcquireWants = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+        const postAcquireDeviceId = typeof settings.camera.deviceId === "string"
+          ? settings.camera.deviceId.trim()
+          : "";
+        if (!postAcquireWants || postAcquireDeviceId !== targetDeviceId) {
+          teardownHardwareStream(camStream);
+          sharedCamDirty = true;
+          continue;
+        }
+
+        const videoEl = createHiddenVideo();
+        videoEl.muted = true;
+        videoEl.playsInline = true;
+        videoEl.autoplay = true;
+        if (typeof videoEl.setAttribute === "function") {
+          videoEl.setAttribute("muted", "");
+          videoEl.setAttribute("playsinline", "");
+        }
+        videoEl.srcObject = camStream;
+        if (typeof videoEl.play === "function") {
+          await videoEl.play();
+        }
+
+        const postPlayWants = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+        const postPlayDeviceId = typeof settings.camera.deviceId === "string"
+          ? settings.camera.deviceId.trim()
+          : "";
+        if (!postPlayWants || postPlayDeviceId !== targetDeviceId) {
+          teardownHardwareStream(camStream, videoEl);
+          sharedCamDirty = true;
+          continue;
+        }
+
+        const vTrack = camStream.getVideoTracks()[0] ?? null;
+        sharedCamStream = camStream;
+        sharedCamVideo = videoEl;
+        sharedCamTrack = vTrack;
+        sharedCamDeviceId = targetDeviceId;
+        lastCameraError = null;
+
+        if (vTrack && typeof vTrack.addEventListener === "function") {
+          const onTrackEnded = () => {
+            if (sharedCamStream === camStream) {
+              lastCameraError = "Camera source ended.";
+              teardownSharedCamera();
+            }
+          };
+          const onTrackMute = () => {
+            if (sharedCamStream === camStream) {
+              emitStatus();
+            }
+          };
+          vTrack.addEventListener("ended", onTrackEnded);
+          vTrack.addEventListener("mute", onTrackMute);
+          vTrack.addEventListener("unmute", onTrackMute);
+          sharedCamCleanupFns.push(() => {
+            vTrack.removeEventListener?.("ended", onTrackEnded);
+            vTrack.removeEventListener?.("mute", onTrackMute);
+            vTrack.removeEventListener?.("unmute", onTrackMute);
+          });
+        }
+
+        if (isVideoFrameReady(videoEl)) {
+          sharedCamReady = true;
+          bindSharedCameraToSessions();
+        } else {
+          sharedCamReady = false;
+          const onFrameReady = () => {
+            if (sharedCamVideo === videoEl && !sharedCamReady && isVideoFrameReady(videoEl)) {
+              sharedCamReady = true;
+              bindSharedCameraToSessions();
+              emitStatus();
+            }
+          };
+          if (typeof videoEl.addEventListener === "function") {
+            videoEl.addEventListener("loadeddata", onFrameReady);
+            videoEl.addEventListener("playing", onFrameReady);
+            videoEl.addEventListener("canplay", onFrameReady);
+            sharedCamCleanupFns.push(() => {
+              videoEl.removeEventListener?.("loadeddata", onFrameReady);
+              videoEl.removeEventListener?.("playing", onFrameReady);
+              videoEl.removeEventListener?.("canplay", onFrameReady);
+            });
+          } else {
+            sharedCamReady = true;
+            bindSharedCameraToSessions();
+          }
+        }
+        emitStatus();
+      } while (sharedCamDirty);
+    } catch (err) {
+      if (localPreStream) {
+        teardownHardwareStream(localPreStream);
+        localPreStream = null;
+      }
+      const errName = err && typeof err === "object" && "name" in err ? String(err.name) : "";
+      const baseMsg = toErrorMessage(err, "Camera capture failed.");
+      lastCameraError = errName === "NotAllowedError" || errName === "PermissionDeniedError"
+        ? `${baseMsg} (user gesture or camera permission required)`
+        : baseMsg;
+      teardownSharedCamera();
+    } finally {
+      sharedCamPending = false;
+    }
+  }
+
+  /**
+   * Starts a virtual video avatar session backed by an offscreen WebGL2 canvas.
+   * Does not block `getUserMedia()` on physical camera warm-up or `videoEl.play()`.
+   *
+   * @param {boolean | MediaTrackConstraints} videoConstraint
+   * @param {MediaStream | null} [preAcquiredCamStream=null]
    * @returns {Promise<VideoSession>}
    */
-  async function createVideoSession(videoConstraint) {
+  async function createVideoSession(videoConstraint, preAcquiredCamStream = null) {
     const dims = resolveAvatarDimensions(settings.resolution);
     const canvas = createOffscreenCanvas(dims.width, dims.height);
     const reader = primaryAudioPipeline && !primaryAudioPipeline.isDisposed()
@@ -375,77 +887,11 @@ export function createAvatarMediaBridge(options) {
       outStream: /** @type {MediaStream} */ (/** @type {unknown} */ (null)),
       outTrack: null,
       originalVideoConstraint: videoConstraint,
-      hardwareCamStream: null,
-      hardwareCamVideo: null,
-      hardwareCamPending: false,
       closed: false,
-      async syncCamera() {
-        if (session.closed) return;
-        const wantsCamera = Boolean(settings.camera.enabled);
-
-        if (!wantsCamera) {
-          if (session.hardwareCamStream || session.hardwareCamVideo) {
-            teardownHardwareStream(session.hardwareCamStream, session.hardwareCamVideo);
-            session.hardwareCamStream = null;
-            session.hardwareCamVideo = null;
-            session.engine.setCameraVideo(null);
-            emitStatus();
-          }
-          return;
-        }
-
-        if (session.hardwareCamStream || session.hardwareCamPending) {
-          return;
-        }
-
-        session.hardwareCamPending = true;
-        try {
-          const cleanedVideo = stripVirtualDeviceId(
-            session.originalVideoConstraint,
-            VIRTUAL_CAMERA_ID
-          );
-          const camStream = await rawGetUserMedia({
-            video: cleanedVideo || true,
-            audio: false,
-          });
-          if (session.closed || !settings.camera.enabled) {
-            teardownHardwareStream(camStream);
-            return;
-          }
-          const videoEl = createHiddenVideo();
-          videoEl.muted = true;
-          videoEl.playsInline = true;
-          videoEl.autoplay = true;
-          if (typeof videoEl.setAttribute === "function") {
-            videoEl.setAttribute("muted", "");
-            videoEl.setAttribute("playsinline", "");
-          }
-          videoEl.srcObject = camStream;
-          if (typeof videoEl.play === "function") {
-            await videoEl.play();
-          }
-          if (session.closed || !settings.camera.enabled) {
-            teardownHardwareStream(camStream, videoEl);
-            return;
-          }
-          session.hardwareCamStream = camStream;
-          session.hardwareCamVideo = videoEl;
-          session.engine.setCameraVideo(videoEl);
-          emitStatus();
-        } catch {
-          // If camera access is denied or unavailable, keep rendering pure shader avatar
-          session.engine.setCameraVideo(null);
-        } finally {
-          session.hardwareCamPending = false;
-        }
-      },
       dispose() {
         if (session.closed) return;
         session.closed = true;
         videoSessions.delete(session);
-        teardownHardwareStream(session.hardwareCamStream, session.hardwareCamVideo);
-        session.hardwareCamStream = null;
-        session.hardwareCamVideo = null;
         session.engine.setCameraVideo(null);
         session.engine.dispose();
         if (session.canvas && typeof session.canvas.remove === "function") {
@@ -455,12 +901,21 @@ export function createAvatarMediaBridge(options) {
             // Ignore DOM removal errors
           }
         }
-        emitStatus();
+        if (videoSessions.size === 0) {
+          teardownSharedCamera();
+        } else {
+          emitStatus();
+        }
       },
     };
 
     videoSessions.add(session);
-    await session.syncCamera();
+    if (sharedCamStream && sharedCamVideo && sharedCamReady) {
+      session.engine.setCameraVideo(sharedCamVideo);
+    }
+    // Kick off physical camera acquisition asynchronously so getUserMedia() never stalls
+    void syncSharedCamera(videoConstraint, preAcquiredCamStream);
+
     engine.start();
     const outStream = engine.captureStream(settings.fps);
     session.outStream = outStream;
@@ -487,42 +942,89 @@ export function createAvatarMediaBridge(options) {
    * Starts a virtual audio pipeline wrapping the real microphone stream.
    *
    * @param {boolean | MediaTrackConstraints} audioConstraint
+   * @param {MediaStream | null} [preAcquiredMicStream=null]
    */
-  async function createAudioSession(audioConstraint) {
-    const cleanedAudio = stripVirtualDeviceId(audioConstraint, VIRTUAL_MIC_ID);
-    const micStream = await rawGetUserMedia({
-      audio: cleanedAudio || true,
-      video: false,
-    });
+  async function createAudioSession(audioConstraint, preAcquiredMicStream = null) {
+    let micStream = preAcquiredMicStream;
+    try {
+      if (!micStream) {
+        micStream = await acquirePhysicalMicStream(audioConstraint);
+      } else {
+        const tracks = typeof micStream.getAudioTracks === "function" ? micStream.getAudioTracks() : [];
+        if (!tracks || tracks.length === 0) {
+          teardownHardwareStream(micStream);
+          throw new Error("No microphone audio track available.");
+        }
+      }
+    } catch (err) {
+      lastAudioError = toErrorMessage(err, "Microphone capture failed.");
+      emitStatus();
+      throw err;
+    }
 
-    const pipeline = pipelineFactory(micStream, {
-      AudioContextClass: options.AudioContextClass,
-      mode: settings.audio.mode,
-      ownsInputTracks: true,
-    });
-
-    const outTrack = pipeline.getOutputTrack();
+    /** @type {AvatarAudioPipeline} */
+    let pipeline;
+    let entryDisposed = false;
+    /** @type {{ pipeline: AvatarAudioPipeline, outTrack: MediaStreamTrack | null, dispose: () => Promise<void> }} */
     const entry = {
-      pipeline,
-      outTrack,
+      get pipeline() {
+        return pipeline;
+      },
+      outTrack: null,
       async dispose() {
-        if (!audioSessions.has(entry)) return;
+        if (entryDisposed) return;
+        entryDisposed = true;
         audioSessions.delete(entry);
         await pipeline.dispose();
         if (primaryAudioPipeline === pipeline) {
-          const nextEntry = audioSessions.values().next().value ?? null;
-          primaryAudioPipeline = nextEntry ? nextEntry.pipeline : null;
+          let nextLive = null;
+          for (const candidate of audioSessions) {
+            if (!candidate.pipeline.isDisposed()) {
+              nextLive = candidate.pipeline;
+              break;
+            }
+          }
+          primaryAudioPipeline = nextLive;
           syncAudioReaderAcrossVideos();
         }
         emitStatus();
       },
     };
 
-    audioSessions.add(entry);
-    primaryAudioPipeline = pipeline;
-    syncAudioReaderAcrossVideos();
+    try {
+      pipeline = pipelineFactory(micStream, {
+        AudioContextClass: options.AudioContextClass,
+        MediaStreamClass: StreamCtor,
+        mode: settings.audio.mode,
+        ownsInputTracks: true,
+        onStateChange() {
+          emitStatus();
+        },
+        onEnded() {
+          void entry.dispose();
+        },
+        onDispose() {
+          void entry.dispose();
+        },
+      });
+    } catch (err) {
+      teardownHardwareStream(micStream);
+      lastAudioError = toErrorMessage(err, "Audio pipeline initialization failed.");
+      emitStatus();
+      throw err;
+    }
 
-    if (outTrack && typeof outTrack.stop === "function") {
+    lastAudioError = null;
+    const outTrack = pipeline.getOutputTrack();
+    entry.outTrack = outTrack;
+
+    audioSessions.add(entry);
+    if (!primaryAudioPipeline || primaryAudioPipeline.isDisposed()) {
+      primaryAudioPipeline = pipeline;
+      syncAudioReaderAcrossVideos();
+    }
+
+    if (options.createAudioPipeline && outTrack && typeof outTrack.stop === "function") {
       const origStop = outTrack.stop.bind(outTrack);
       outTrack.stop = () => {
         try {
@@ -539,13 +1041,17 @@ export function createAvatarMediaBridge(options) {
 
   /**
    * Wrapped `navigator.mediaDevices.enumerateDevices()` appending the virtual
-   * avatar camera and microphone entries.
+   * avatar camera and microphone entries when the avatar bridge is enabled.
    *
    * @returns {Promise<MediaDeviceInfo[]>}
    */
   async function enumerateDevices() {
     const baseDevices = rawEnumerateDevices ? await rawEnumerateDevices() : [];
     const list = Array.isArray(baseDevices) ? [...baseDevices] : [];
+
+    if (!settings.enabled) {
+      return list;
+    }
 
     const hasVirtualCam = list.some((d) => d && d.deviceId === VIRTUAL_CAMERA_ID);
     const hasVirtualMic = list.some((d) => d && d.deviceId === VIRTUAL_MIC_ID);
@@ -554,7 +1060,7 @@ export function createAvatarMediaBridge(options) {
       list.push(
         /** @type {MediaDeviceInfo} */ ({
           deviceId: VIRTUAL_CAMERA_ID,
-          groupId: "shader-avatar-group",
+          groupId: VIRTUAL_GROUP_ID,
           kind: "videoinput",
           label: VIRTUAL_CAMERA_LABEL,
           toJSON() {
@@ -573,7 +1079,7 @@ export function createAvatarMediaBridge(options) {
       list.push(
         /** @type {MediaDeviceInfo} */ ({
           deviceId: VIRTUAL_MIC_ID,
-          groupId: "shader-avatar-group",
+          groupId: VIRTUAL_GROUP_ID,
           kind: "audioinput",
           label: VIRTUAL_MIC_LABEL,
           toJSON() {
@@ -614,8 +1120,57 @@ export function createAvatarMediaBridge(options) {
     let createdAudio = null;
     /** @type {VideoSession | null} */
     let createdVideo = null;
+    /** @type {MediaStream | null} */
+    let preCamStream = null;
+    /** @type {MediaStream | null} */
+    let preMicStream = null;
 
     try {
+      // Acquire combined { audio, video } in a single prompt when both physical mic
+      // and physical camera are needed simultaneously (and no shared cam is already active).
+      if (
+        interceptAudio &&
+        interceptVideo &&
+        constraints.audio &&
+        constraints.video &&
+        settings.camera.enabled &&
+        !sharedCamStream
+      ) {
+        const cleanedAudio = stripVirtualDeviceId(constraints.audio, VIRTUAL_MIC_ID);
+        const cleanedVideo = stripVirtualDeviceId(constraints.video, VIRTUAL_CAMERA_ID);
+        const desiredAudioDeviceId = typeof settings.audio.deviceId === "string"
+          ? settings.audio.deviceId.trim()
+          : "";
+        const audioReq = desiredAudioDeviceId
+          ? (typeof cleanedAudio === "object" && cleanedAudio !== null
+              ? { ...cleanedAudio, deviceId: { exact: desiredAudioDeviceId } }
+              : { deviceId: { exact: desiredAudioDeviceId } })
+          : (cleanedAudio || true);
+        const devId = typeof settings.camera.deviceId === "string" ? settings.camera.deviceId.trim() : "";
+        const videoReq = devId
+          ? {
+              width: DEFAULT_VIDEO_CONSTRAINTS.width,
+              height: DEFAULT_VIDEO_CONSTRAINTS.height,
+              deviceId: { exact: devId },
+            }
+          : (cleanedVideo === true ? { ...DEFAULT_VIDEO_CONSTRAINTS } : (cleanedVideo || { ...DEFAULT_VIDEO_CONSTRAINTS }));
+        try {
+          const combinedPhysical = await rawGetUserMedia({
+            audio: audioReq,
+            video: videoReq,
+          });
+          const aTracks = typeof combinedPhysical.getAudioTracks === "function" ? combinedPhysical.getAudioTracks() : [];
+          const vTracks = typeof combinedPhysical.getVideoTracks === "function" ? combinedPhysical.getVideoTracks() : [];
+          if (aTracks.length > 0) preMicStream = createTrackStream(StreamCtor, aTracks);
+          if (vTracks.length > 0) preCamStream = createTrackStream(StreamCtor, vTracks);
+        } catch (combinedErr) {
+          if (!isConstraintRetryError(combinedErr)) {
+            throw combinedErr;
+          }
+          // Fall back to independent audio/video fallback acquisition below
+        }
+      }
+
       // Handle non-intercepted side if a combined { video, audio } request only intercepts one
       if (constraints.audio && !interceptAudio) {
         const passthroughAudioStream = await rawGetUserMedia({
@@ -626,7 +1181,8 @@ export function createAvatarMediaBridge(options) {
           combinedTracks.push(t);
         }
       } else if (interceptAudio && constraints.audio) {
-        createdAudio = await createAudioSession(constraints.audio);
+        createdAudio = await createAudioSession(constraints.audio, preMicStream);
+        preMicStream = null;
         if (createdAudio.outTrack) {
           combinedTracks.push(createdAudio.outTrack);
         }
@@ -641,24 +1197,17 @@ export function createAvatarMediaBridge(options) {
           combinedTracks.push(t);
         }
       } else if (interceptVideo && constraints.video) {
-        createdVideo = await createVideoSession(constraints.video);
+        createdVideo = await createVideoSession(constraints.video, preCamStream);
+        preCamStream = null;
         if (createdVideo.outTrack) {
           combinedTracks.push(createdVideo.outTrack);
         }
       }
 
-      if (StreamCtor) {
-        return new StreamCtor(combinedTracks);
-      }
-
-      // Fallback minimal stream when MediaStream constructor is unavailable in unit tests
-      return /** @type {MediaStream} */ (/** @type {unknown} */ ({
-        getTracks: () => [...combinedTracks],
-        getVideoTracks: () => combinedTracks.filter((t) => t.kind === "video"),
-        getAudioTracks: () => combinedTracks.filter((t) => t.kind === "audio"),
-        addTrack: (t) => combinedTracks.push(t),
-      }));
+      return createTrackStream(StreamCtor, combinedTracks);
     } catch (err) {
+      if (preMicStream) teardownHardwareStream(preMicStream);
+      if (preCamStream) teardownHardwareStream(preCamStream);
       if (createdVideo) createdVideo.dispose();
       if (createdAudio) await createdAudio.dispose();
       for (const t of combinedTracks) {
@@ -674,7 +1223,8 @@ export function createAvatarMediaBridge(options) {
 
   /**
    * Updates avatar settings live (including mid-call shader switching, palette
-   * changes, audio mode changes, and lazy hardware camera start/stop).
+   * changes, audio mode changes, disabling active sessions, and lazy hardware
+   * camera start/stop).
    *
    * @param {unknown} patch
    * @returns {Promise<AvatarSettings>}
@@ -682,17 +1232,43 @@ export function createAvatarMediaBridge(options) {
   async function updateSettings(patch) {
     settings = mergeAvatarSettings(settings, patch);
 
+    if (!settings.enabled) {
+      for (const session of [...videoSessions]) {
+        session.dispose();
+      }
+      for (const entry of [...audioSessions]) {
+        await entry.dispose();
+      }
+      primaryAudioPipeline = null;
+      syncAudioReaderAcrossVideos();
+      emitStatus();
+      return getSettings();
+    }
+
     for (const entry of audioSessions) {
       entry.pipeline.setMode(settings.audio.mode);
     }
+    if (
+      settings.audio.reactive &&
+      settings.interceptMode === "replace" &&
+      videoSessions.size > 0 &&
+      audioSessions.size === 0
+    ) {
+      try {
+        await createAudioSession(true);
+      } catch {
+        // Error recorded in lastAudioError; keep video avatar active
+      }
+    }
     syncAudioReaderAcrossVideos();
 
-    const camSyncPromises = [];
     for (const session of videoSessions) {
       session.engine.setSettings(settings);
-      camSyncPromises.push(session.syncCamera());
     }
-    await Promise.all(camSyncPromises);
+    if (videoSessions.size > 0) {
+      const firstSession = videoSessions.values().next().value;
+      await syncSharedCamera(firstSession?.originalVideoConstraint ?? true);
+    }
 
     emitStatus();
     return getSettings();

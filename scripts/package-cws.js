@@ -442,8 +442,9 @@ export async function auditExtensionForCws(relFiles) {
         throw new Error("CWS Audit: content_scripts entry is missing matches.");
       }
       for (const pattern of cs.matches) {
-        if (!pattern.startsWith("https://")) {
-          throw new Error(`CWS Audit: insecure content_scripts match pattern "${pattern}" (HTTPS only).`);
+        const isAllowedLocalhost = pattern === "http://localhost/*" || pattern === "http://127.0.0.1/*";
+        if (!pattern.startsWith("https://") && !isAllowedLocalhost) {
+          throw new Error(`CWS Audit: insecure content_scripts match pattern "${pattern}" (HTTPS or localhost only).`);
         }
       }
       if (Array.isArray(cs.js)) referenced.push(...cs.js);

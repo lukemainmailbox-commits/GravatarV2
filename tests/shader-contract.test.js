@@ -265,3 +265,12 @@ Deno.test("fs-composite shader has valid GLSL ES 3.00 structure and every unifor
     assert.match(js, lookupRe, `Missing uniform binding for ${u} on programs.composite`);
   }
 });
+
+Deno.test("index.html passes rawDt (not reduced-motion-scaled dt) to analyzer.update()", () => {
+  const js = extractModuleScript(html);
+  assert.match(
+    js,
+    /analyzer\.update\([\s\S]*?,\s*rawDt\s*\)/,
+    "index.html should pass rawDt to analyzer.update() so reducedMotion does not slow audio envelopes"
+  );
+});

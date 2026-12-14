@@ -2629,7 +2629,7 @@ void main() {
           samples.sampleRate,
           samples.fftSize,
           gain,
-          dt
+          rawDt
         );
         packAudioTextureData(samples.freqData, samples.timeData, gain, true, audioTexBuf);
       } else {

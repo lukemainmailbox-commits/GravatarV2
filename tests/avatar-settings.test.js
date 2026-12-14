@@ -96,3 +96,29 @@ Deno.test("serializeAvatarSettings and parseAvatarSettings roundtrip cleanly and
   assert.equal(parseAvatarSettings("{not json").ok, false);
   assert.equal(parseAvatarSettings("[1, 2, 3]").ok, false);
 });
+
+Deno.test("DEFAULT_AVATAR_SETTINGS and sanitizeAvatarSettings preserve optional camera.deviceId and audio.deviceId strings", () => {
+  assert.equal(DEFAULT_AVATAR_SETTINGS.camera.deviceId, "");
+  assert.equal(DEFAULT_AVATAR_SETTINGS.audio.deviceId, "");
+
+  const sanitized = sanitizeAvatarSettings({
+    camera: { deviceId: "  cam-usb-4k  " },
+    audio: { deviceId: "  mic-scarlett  " },
+  });
+  assert.equal(sanitized.camera.deviceId, "cam-usb-4k");
+  assert.equal(sanitized.audio.deviceId, "mic-scarlett");
+
+  const invalid = sanitizeAvatarSettings({
+    camera: { deviceId: 123 },
+    audio: { deviceId: null },
+  });
+  assert.equal(invalid.camera.deviceId, "");
+  assert.equal(invalid.audio.deviceId, "");
+
+  const parsed = parseAvatarSettings(serializeAvatarSettings(sanitized));
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.settings.camera.deviceId, "cam-usb-4k");
+    assert.equal(parsed.settings.audio.deviceId, "mic-scarlett");
+  }
+});

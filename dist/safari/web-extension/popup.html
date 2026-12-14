@@ -18,39 +18,47 @@
   </header>
 
   <main id="popup-main" class="popup-main">
-    <div id="popup-error" class="error-banner" role="alert" hidden></div>
-    <div id="popup-status" class="status-line" role="status" aria-live="polite">
-      Ready for browser video calls
-    </div>
+    <div class="popup-sticky-top">
+      <div id="popup-error" class="error-banner" role="alert" hidden>
+        <span id="popup-error-text"></span>
+        <button id="permission-setup-btn" type="button" class="action-btn permission-btn" hidden>
+          Open Setup Tab to Grant Access
+        </button>
+      </div>
+      <div id="popup-status" class="status-line" role="status" aria-live="polite">
+        Ready for browser video calls
+      </div>
 
-    <section class="preview-section" aria-label="Live Avatar Preview">
-      <div class="preview-frame">
-        <canvas
-          id="preview-canvas"
-          width="348"
-          height="196"
-          tabindex="0"
-          role="img"
-          aria-label="Voice Orb WebGL2 live preview. Drag or use arrow keys to orbit, scroll or plus/minus to zoom, R to reset."
-        ></canvas>
-        <div class="preview-hud">
-          <span id="preview-fps" aria-hidden="true">-- FPS</span>
-          <button id="reset-view-btn" type="button" class="hud-btn">Reset View</button>
+      <section class="preview-section" aria-label="Live Avatar Preview">
+        <div class="preview-frame">
+          <canvas
+            id="preview-canvas"
+            width="348"
+            height="196"
+            tabindex="0"
+            role="img"
+            aria-label="Voice Orb WebGL2 live preview. Drag or use arrow keys to orbit, scroll or plus/minus to zoom, R to reset."
+          ></canvas>
+          <div class="preview-hud">
+            <span id="preview-fps" aria-hidden="true">-- FPS</span>
+            <span class="preview-note" aria-hidden="true">Preview view only</span>
+            <button id="reset-view-btn" type="button" class="hud-btn">Reset View</button>
+          </div>
         </div>
-      </div>
 
-      <div class="preview-actions">
-        <button id="test-mic-btn" type="button" class="action-btn" aria-pressed="false">
-          Test Mic
-        </button>
-        <button id="test-cam-btn" type="button" class="action-btn" aria-pressed="false">
-          Test Camera
-        </button>
-        <button id="motion-btn" type="button" class="action-btn" aria-pressed="false">
-          Reduce Motion
-        </button>
-      </div>
-    </section>
+        <div class="preview-actions">
+          <button id="test-mic-btn" type="button" class="action-btn" aria-pressed="false">
+            Test Mic
+          </button>
+          <button id="test-cam-btn" type="button" class="action-btn" aria-pressed="false">
+            Test Camera
+          </button>
+          <button id="motion-btn" type="button" class="action-btn" aria-pressed="false">
+            Reduce Motion
+          </button>
+        </div>
+      </section>
+    </div>
 
     <div class="control-row">
       <label for="intercept-mode">Call Mode</label>
@@ -107,12 +115,12 @@
       <div class="control-row">
         <label for="voice-fluid">Fluidity</label>
         <input id="voice-fluid" type="range" min="0.3" max="2.0" step="0.05" value="1.0" />
-        <span id="voice-fluid-val" class="val" aria-hidden="true">1.0</span>
+        <span id="voice-fluid-val" class="val" aria-hidden="true">1.00</span>
       </div>
       <div class="control-row">
         <label for="voice-glow">Glow</label>
         <input id="voice-glow" type="range" min="0.3" max="2.0" step="0.05" value="1.0" />
-        <span id="voice-glow-val" class="val" aria-hidden="true">1.0</span>
+        <span id="voice-glow-val" class="val" aria-hidden="true">1.00</span>
       </div>
     </section>
 
@@ -137,18 +145,18 @@
       <div class="control-row">
         <label for="singularity-spin">Spin</label>
         <input id="singularity-spin" type="range" min="0.2" max="2.5" step="0.05" value="1.0" />
-        <span id="singularity-spin-val" class="val" aria-hidden="true">1.0</span>
+        <span id="singularity-spin-val" class="val" aria-hidden="true">1.00</span>
       </div>
       <div class="control-row">
         <label for="singularity-gravity">Gravity</label>
         <input id="singularity-gravity" type="range" min="0.5" max="1.8" step="0.05" value="1.0" />
-        <span id="singularity-gravity-val" class="val" aria-hidden="true">1.0</span>
+        <span id="singularity-gravity-val" class="val" aria-hidden="true">1.00</span>
       </div>
     </section>
 
     <!-- Outgoing Audio -->
     <fieldset class="group-box">
-      <legend>Outgoing Audio</legend>
+      <legend>Outgoing Audio &amp; Reactivity</legend>
       <div class="check-row">
         <input id="audio-reactive" type="checkbox" checked />
         <label for="audio-reactive">Audio Reactive Shader</label>
@@ -162,15 +170,33 @@
         </select>
       </div>
       <div class="control-row">
-        <label for="audio-gain">Gain</label>
+        <label for="audio-device">Microphone</label>
+        <select id="audio-device">
+          <option value="">System Default</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="audio-gain">Shader Gain</label>
         <input id="audio-gain" type="range" min="0.2" max="3.0" step="0.1" value="1.2" />
         <span id="audio-gain-val" class="val" aria-hidden="true">1.2x</span>
       </div>
       <div class="control-row">
         <label for="audio-react">Reactivity</label>
         <input id="audio-react" type="range" min="0.0" max="2.0" step="0.05" value="1.0" />
-        <span id="audio-react-val" class="val" aria-hidden="true">1.0</span>
+        <span id="audio-react-val" class="val" aria-hidden="true">1.00</span>
       </div>
+      <div
+        id="audio-level-meter"
+        class="level-meter"
+        role="progressbar"
+        aria-label="Test microphone input level"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+      >
+        <div id="audio-level-fill" class="level-fill"></div>
+      </div>
+      <div id="audio-hint" class="hint-line" hidden></div>
     </fieldset>
 
     <!-- Optional Camera Layer -->
@@ -191,6 +217,12 @@
         </div>
       </div>
       <div class="control-row">
+        <label for="cam-device">Camera</label>
+        <select id="cam-device">
+          <option value="">System Default</option>
+        </select>
+      </div>
+      <div class="control-row">
         <label for="cam-blend">Blend</label>
         <select id="cam-blend">
           <option value="0">Screen (Glow)</option>
@@ -205,6 +237,7 @@
         <input id="cam-opacity" type="range" min="0.0" max="1.0" step="0.05" value="0.8" />
         <span id="cam-opacity-val" class="val" aria-hidden="true">80%</span>
       </div>
+      <div id="cam-hint" class="hint-line" hidden></div>
     </fieldset>
 
     <!-- Output Quality -->

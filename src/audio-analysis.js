@@ -30,6 +30,17 @@ export const HIGH_RANGE = [1400, 8000];
  */
 export const AUDIO_TEX_WIDTH = 512;
 
+/**
+ * Default Web Audio `AnalyserNode` configuration tuned for music reactivity.
+ * @type {Readonly<{ fftSize: number, smoothingTimeConstant: number, minDecibels: number, maxDecibels: number }>}
+ */
+export const ANALYSER_CONFIG = Object.freeze({
+  fftSize: 1024,
+  smoothingTimeConstant: 0.76,
+  minDecibels: -85,
+  maxDecibels: -15,
+});
+
 /** Exponential attack rate (1/s) for rising audio band envelopes. */
 const ATTACK_RATE = 48.0;
 
