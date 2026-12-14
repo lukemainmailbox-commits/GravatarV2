@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+
+const ROOT = new URL("../", import.meta.url);
+
+async function readText(relPath) {
+  return await Deno.readTextFile(new URL(relPath, ROOT));
+}
+
+Deno.test("extension/manifest.json defines valid MV3 dual-world content scripts and storage permission", async () => {
+  const manifest = JSON.parse(await readText("extension/manifest.json"));
+  assert.equal(manifest.manifest_version, 3);
+  assert.deepEqual(manifest.permissions, ["storage"]);
+  assert.equal(manifest.action?.default_popup, "popup.html");
+  assert.equal(manifest.background?.service_worker, "background.js");
+  assert.equal(manifest.background?.type, "module");
+
+  assert.equal(manifest.content_scripts.length, 2);
+  const mainScript = manifest.content_scripts.find((c) => c.world === "MAIN");
+  const isolatedScript = manifest.content_scripts.find((c) => c.world === "ISOLATED");
+  assert.ok(mainScript, "Expected MAIN-world content script");
+  assert.ok(isolatedScript, "Expected ISOLATED-world content script");
+  assert.deepEqual(mainScript.js, ["page-bridge.js"]);
+  assert.deepEqual(isolatedScript.js, ["content-script.js"]);
+  assert.equal(mainScript.run_at, "document_start");
+  assert.equal(isolatedScript.run_at, "document_start");
+  assert.equal(mainScript.all_frames, true);
+  assert.equal(isolatedScript.all_frames, true);
+
+  // Verify PNG signatures on icons
+  for (const size of [16, 48, 128]) {
+    const iconBytes = await Deno.readFile(new URL(`extension/icons/icon-${size}.png`, ROOT));
+    assert.deepEqual(
+      Array.from(iconBytes.slice(0, 8)),
+      [137, 80, 78, 71, 13, 10, 26, 10],
+      `icon-${size}.png must start with valid PNG signature`
+    );
+  }
+});
+
+Deno.test("extension/page-bridge.js is valid JS and installs virtual mediaDevices bridge on window", async () => {
+  const bundle = await readText("extension/page-bridge.js");
+  // Syntax check
+  new Function(bundle);
+
+  // Execute in an isolated sandboxed global/window mock
+  const posted = [];
+  const listeners = new Map();
+  const fakeMediaDevices = {
+    async enumerateDevices() {
+      return [{ deviceId: "default", kind: "videoinput", label: "Built-in Cam" }];
+    },
+    async getUserMedia() {
+      throw new Error("not expected in boot check");
+    },
+  };
+
+  const fakeWindow = {
+    __SHADER_AVATAR_BRIDGE_INSTALLED__: false,
+    navigator: { mediaDevices: fakeMediaDevices },
+    document: null,
+    postMessage(msg) {
+      posted.push(msg);
+    },
+    addEventListener(type, fn) {
+      listeners.set(type, fn);
+    },
+    removeEventListener(type) {
+      listeners.delete(type);
+    },
+  };
+
+  const prevWindow = /** @type {any} */ (globalThis).window;
+  const prevNav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  try {
+    Object.defineProperty(globalThis, "window", { value: fakeWindow, configurable: true, writable: true });
+    Object.defineProperty(globalThis, "navigator", { value: fakeWindow.navigator, configurable: true, writable: true });
+    (0, eval)(bundle);
+  } finally {
+    if (prevWindow === undefined) {
+      delete /** @type {any} */ (globalThis).window;
+    } else {
+      Object.defineProperty(globalThis, "window", { value: prevWindow, configurable: true, writable: true });
+    }
+    if (prevNav) {
+      Object.defineProperty(globalThis, "navigator", prevNav);
+    }
+  }
+
+  assert.equal(fakeWindow.__SHADER_AVATAR_BRIDGE_INSTALLED__, true);
+  assert.ok(posted.some((m) => m.type === "SETTINGS_REQUEST"));
+  assert.ok(posted.some((m) => m.type === "STATUS_UPDATE" && m.payload.installed === true));
+
+  const devices = await fakeMediaDevices.enumerateDevices();
+  assert.ok(devices.some((d) => d.deviceId === "shader-avatar-cam"));
+  assert.ok(devices.some((d) => d.deviceId === "shader-avatar-mic"));
+});
+
+Deno.test("extension/lib/ modules stay synced with src/", async () => {
+  const pairs = [
+    ["src/audio-analysis.js", "extension/lib/audio-analysis.js"],
+    ["src/audio-capture.js", "extension/lib/audio-capture.js"],
+    ["src/audio-gpu.js", "extension/lib/audio-gpu.js"],
+    ["src/camera-capture.js", "extension/lib/camera-capture.js"],
+    ["src/camera-gpu.js", "extension/lib/camera-gpu.js"],
+    ["src/shaders/avatar-shaders.js", "extension/lib/shaders/avatar-shaders.js"],
+    ["src/avatar-settings.js", "extension/lib/avatar-settings.js"],
+    ["src/avatar-engine.js", "extension/lib/avatar-engine.js"],
+  ];
+
+  for (const [srcPath, libPath] of pairs) {
+    const srcText = await readText(srcPath);
+    const libText = await readText(libPath);
+    assert.equal(libText, srcText, `${libPath} is out of sync with ${srcPath}; re-run scripts/build-extension.js`);
+  }
+});
+
+Deno.test("extension/popup.html and popup.css satisfy WCAG 2.2 AA accessibility structure", async () => {
+  const popupHtml = await readText("extension/popup.html");
+  const popupCss = await readText("extension/popup.css");
+
+  assert.match(popupHtml, /<html\s+lang="en"/);
+  assert.match(popupHtml, /<main[^>]*id="popup-main"/);
+  assert.match(popupHtml, /<h1\b/);
+  assert.match(popupHtml, /id="popup-error"[^>]*role="alert"/);
+  assert.match(popupHtml, /id="popup-status"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(popupHtml, /role="tablist"/);
+  assert.match(popupHtml, /id="tab-voice"[^>]*role="tab"[^>]*aria-controls="panel-voice"/);
+  assert.match(popupHtml, /id="tab-singularity"[^>]*role="tab"[^>]*aria-controls="panel-singularity"/);
+  assert.match(popupHtml, /id="panel-voice"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-voice"/);
+  assert.match(popupHtml, /id="panel-singularity"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-singularity"/);
+
+  for (const id of ["enabled-btn", "test-mic-btn", "test-cam-btn", "motion-btn"]) {
+    assert.match(popupHtml, new RegExp(`id="${id}"[^>]*aria-pressed=`));
+  }
+
+  const controls = [...popupHtml.matchAll(/<(input|select)\b([^>]*)>/g)];
+  assert.ok(controls.length > 0);
+  for (const [, tag, attrs] of controls) {
+    const idMatch = attrs.match(/\bid="([^"]+)"/);
+    assert.ok(idMatch, `Every <${tag}> in popup.html must have an id`);
+    const id = idMatch[1];
+    const hasAria = /\baria-label="/.test(attrs) || /\baria-labelledby="/.test(attrs);
+    const hasLabel = new RegExp(`<label[^>]*\\bfor="${id}"`).test(popupHtml);
+    assert.ok(hasAria || hasLabel, `<${tag} id="${id}"> in popup.html is missing a label`);
+  }
+
+  assert.match(popupCss, /:focus-visible\s*\{[\s\S]*?outline:/);
+  assert.match(popupCss, /@media\s*\(\s*forced-colors:\s*active\s*\)/);
+  assert.match(popupCss, /@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/);
+});

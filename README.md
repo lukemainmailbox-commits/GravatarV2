@@ -107,6 +107,19 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 
 ---
 
+## Browser Extension (Personal Video Call Avatar)
+
+The **Voice Orb** and **Singularity** shaders are also packaged as a self-contained **Manifest V3 browser extension** in [`extension/`](./extension/) so you can take them into any browser video call (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi) as your personal outgoing video & audio avatar.
+
+- **Architecture & Setup Guide**: See [AVATAR_EXTENSION.md](./AVATAR_EXTENSION.md).
+- **Rebuild Extension Bundle**:
+  ```bash
+  deno run --allow-read --allow-write scripts/build-extension.js
+  ```
+- **Install Unpacked**: Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `extension/` folder.
+
+---
+
 ## Testing & Documentation
 
 Requires [Deno](https://deno.com/) (zero external dependencies or build steps):

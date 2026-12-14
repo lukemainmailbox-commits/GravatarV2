@@ -1,0 +1,322 @@
+/**
+ * @fileoverview Versioned settings schema, clamping/sanitization, nested merge,
+ * resolution helpers, and portable JSON serialization for the Voice Orb and
+ * Singularity video-call avatar extension.
+ * @module avatar-settings
+ */
+
+import { AVATAR_SHADER_IDS, AVATAR_SHADER_META } from "./shaders/avatar-shaders.js";
+
+/**
+ * Current portable avatar settings schema version.
+ * @type {number}
+ */
+export const AVATAR_SETTINGS_VERSION = 1;
+
+/**
+ * Supported outgoing avatar video resolutions.
+ * @type {Readonly<Record<"720p" | "480p" | "360p", Readonly<{ width: number, height: number }>>>}
+ */
+export const AVATAR_RESOLUTIONS = Object.freeze({
+  "720p": Object.freeze({ width: 1280, height: 720 }),
+  "480p": Object.freeze({ width: 854, height: 480 }),
+  "360p": Object.freeze({ width: 640, height: 360 }),
+});
+
+/**
+ * Supported outgoing microphone processing modes.
+ * @type {readonly ["passthrough", "studio", "mute"]}
+ */
+export const AVATAR_AUDIO_MODES = Object.freeze(["passthrough", "studio", "mute"]);
+
+/**
+ * Supported `getUserMedia` interception modes.
+ * @type {readonly ["replace", "virtual-device"]}
+ */
+export const AVATAR_INTERCEPT_MODES = Object.freeze(["replace", "virtual-device"]);
+
+/**
+ * Supported outgoing frame rates.
+ * @type {readonly [24, 30, 60]}
+ */
+export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
+
+/**
+ * @typedef {"voice" | "singularity"} AvatarShaderId
+ * @typedef {"720p" | "480p" | "360p"} AvatarResolutionId
+ * @typedef {"passthrough" | "studio" | "mute"} AvatarAudioMode
+ * @typedef {"replace" | "virtual-device"} AvatarInterceptMode
+ */
+
+/**
+ * @typedef {Object} VoiceOrbSettings
+ * @property {number} fluid
+ * @property {number} glow
+ * @property {number} palette
+ */
+
+/**
+ * @typedef {Object} SingularitySettings
+ * @property {number} spin
+ * @property {number} gravity
+ * @property {number} palette
+ */
+
+/**
+ * @typedef {Object} AvatarCameraSettings
+ * @property {boolean} enabled
+ * @property {boolean} blur
+ * @property {boolean} mirror
+ * @property {number} blendMode
+ * @property {number} opacity
+ */
+
+/**
+ * @typedef {Object} AvatarAudioSettings
+ * @property {boolean} reactive
+ * @property {AvatarAudioMode} mode
+ * @property {number} gain
+ * @property {number} reactivity
+ */
+
+/**
+ * @typedef {Object} AvatarSettings
+ * @property {number} version
+ * @property {boolean} enabled
+ * @property {AvatarInterceptMode} interceptMode
+ * @property {AvatarShaderId} shader
+ * @property {AvatarResolutionId} resolution
+ * @property {number} fps
+ * @property {boolean} reducedMotion
+ * @property {VoiceOrbSettings} voice
+ * @property {SingularitySettings} singularity
+ * @property {AvatarCameraSettings} camera
+ * @property {AvatarAudioSettings} audio
+ */
+
+/**
+ * Default avatar configuration (Voice Orb active, privacy-safe camera off with blur on).
+ * @type {Readonly<AvatarSettings>}
+ */
+export const DEFAULT_AVATAR_SETTINGS = Object.freeze({
+  version: AVATAR_SETTINGS_VERSION,
+  enabled: true,
+  interceptMode: "replace",
+  shader: "voice",
+  resolution: "720p",
+  fps: 30,
+  reducedMotion: false,
+  voice: Object.freeze({
+    fluid: 1.0,
+    glow: 1.0,
+    palette: 0,
+  }),
+  singularity: Object.freeze({
+    spin: 1.0,
+    gravity: 1.0,
+    palette: 0,
+  }),
+  camera: Object.freeze({
+    enabled: false,
+    blur: true,
+    mirror: true,
+    blendMode: 0,
+    opacity: 0.8,
+  }),
+  audio: Object.freeze({
+    reactive: true,
+    mode: "passthrough",
+    gain: 1.2,
+    reactivity: 1.0,
+  }),
+});
+
+/**
+ * Clamps a numeric value to `[min, max]`, returning `fallback` when non-finite.
+ *
+ * @param {unknown} value
+ * @param {number} min
+ * @param {number} max
+ * @param {number} fallback
+ * @returns {number}
+ */
+function clampNumber(value, min, max, fallback) {
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return num < min ? min : num > max ? max : num;
+}
+
+/**
+ * Clamps an integer value to `[min, max]`, returning `fallback` when non-finite.
+ *
+ * @param {unknown} value
+ * @param {number} min
+ * @param {number} max
+ * @param {number} fallback
+ * @returns {number}
+ */
+function clampInt(value, min, max, fallback) {
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  const i = Math.trunc(num);
+  return i < min ? min : i > max ? max : i;
+}
+
+/**
+ * Normalizes and validates an arbitrary partial or untrusted settings object into
+ * a complete, clamped {@link AvatarSettings} object.
+ *
+ * @param {unknown} raw - Untrusted settings object.
+ * @returns {AvatarSettings} Sanitized settings snapshot.
+ */
+export function sanitizeAvatarSettings(raw) {
+  const src = raw && typeof raw === "object" ? /** @type {Record<string, any>} */ (raw) : {};
+  const d = DEFAULT_AVATAR_SETTINGS;
+  const vMeta = AVATAR_SHADER_META.voice.params;
+  const sMeta = AVATAR_SHADER_META.singularity.params;
+
+  const rawVoice = src.voice && typeof src.voice === "object" ? src.voice : {};
+  const rawSing = src.singularity && typeof src.singularity === "object" ? src.singularity : {};
+  const rawCam = src.camera && typeof src.camera === "object" ? src.camera : {};
+  const rawAud = src.audio && typeof src.audio === "object" ? src.audio : {};
+
+  /** @type {AvatarShaderId} */
+  const shader = AVATAR_SHADER_IDS.includes(src.shader) ? src.shader : d.shader;
+
+  /** @type {AvatarResolutionId} */
+  const resolution = Object.hasOwn(AVATAR_RESOLUTIONS, src.resolution)
+    ? src.resolution
+    : d.resolution;
+
+  /** @type {AvatarInterceptMode} */
+  const interceptMode = AVATAR_INTERCEPT_MODES.includes(src.interceptMode)
+    ? src.interceptMode
+    : d.interceptMode;
+
+  /** @type {AvatarAudioMode} */
+  const audioMode = AVATAR_AUDIO_MODES.includes(rawAud.mode)
+    ? rawAud.mode
+    : d.audio.mode;
+
+  const requestedFps = clampInt(src.fps, 15, 60, d.fps);
+  const fps = AVATAR_FPS_OPTIONS.includes(/** @type {24 | 30 | 60} */ (requestedFps))
+    ? requestedFps
+    : d.fps;
+
+  return {
+    version: AVATAR_SETTINGS_VERSION,
+    enabled: typeof src.enabled === "boolean" ? src.enabled : d.enabled,
+    interceptMode,
+    shader,
+    resolution,
+    fps,
+    reducedMotion: typeof src.reducedMotion === "boolean" ? src.reducedMotion : d.reducedMotion,
+    voice: {
+      fluid: clampNumber(rawVoice.fluid, vMeta.fluid.min, vMeta.fluid.max, d.voice.fluid),
+      glow: clampNumber(rawVoice.glow, vMeta.glow.min, vMeta.glow.max, d.voice.glow),
+      palette: clampInt(rawVoice.palette, vMeta.palette.min, vMeta.palette.max, d.voice.palette),
+    },
+    singularity: {
+      spin: clampNumber(rawSing.spin, sMeta.spin.min, sMeta.spin.max, d.singularity.spin),
+      gravity: clampNumber(rawSing.gravity, sMeta.gravity.min, sMeta.gravity.max, d.singularity.gravity),
+      palette: clampInt(rawSing.palette, sMeta.palette.min, sMeta.palette.max, d.singularity.palette),
+    },
+    camera: {
+      enabled: typeof rawCam.enabled === "boolean" ? rawCam.enabled : d.camera.enabled,
+      blur: typeof rawCam.blur === "boolean" ? rawCam.blur : d.camera.blur,
+      mirror: typeof rawCam.mirror === "boolean" ? rawCam.mirror : d.camera.mirror,
+      blendMode: clampInt(rawCam.blendMode, 0, 4, d.camera.blendMode),
+      opacity: clampNumber(rawCam.opacity, 0, 1, d.camera.opacity),
+    },
+    audio: {
+      reactive: typeof rawAud.reactive === "boolean" ? rawAud.reactive : d.audio.reactive,
+      mode: audioMode,
+      gain: clampNumber(rawAud.gain, 0.2, 3.0, d.audio.gain),
+      reactivity: clampNumber(rawAud.reactivity, 0.0, 2.0, d.audio.reactivity),
+    },
+  };
+}
+
+/**
+ * Deeply merges a partial patch into a base {@link AvatarSettings} object and
+ * returns a newly sanitized {@link AvatarSettings} instance.
+ *
+ * @param {unknown} base - Existing settings object.
+ * @param {unknown} patch - Partial update object (may contain nested `voice`, `singularity`, `camera`, `audio`).
+ * @returns {AvatarSettings} Merged and sanitized settings.
+ */
+export function mergeAvatarSettings(base, patch) {
+  const safeBase = sanitizeAvatarSettings(base);
+  if (!patch || typeof patch !== "object") {
+    return safeBase;
+  }
+  const p = /** @type {Record<string, any>} */ (patch);
+  return sanitizeAvatarSettings({
+    ...safeBase,
+    ...p,
+    voice: {
+      ...safeBase.voice,
+      ...(p.voice && typeof p.voice === "object" ? p.voice : {}),
+    },
+    singularity: {
+      ...safeBase.singularity,
+      ...(p.singularity && typeof p.singularity === "object" ? p.singularity : {}),
+    },
+    camera: {
+      ...safeBase.camera,
+      ...(p.camera && typeof p.camera === "object" ? p.camera : {}),
+    },
+    audio: {
+      ...safeBase.audio,
+      ...(p.audio && typeof p.audio === "object" ? p.audio : {}),
+    },
+  });
+}
+
+/**
+ * Resolves pixel dimensions (`{ width, height }`) for a resolution preset.
+ *
+ * @param {unknown} resolution - Resolution identifier (`"720p"`, `"480p"`, or `"360p"`).
+ * @returns {{ width: number, height: number }} Resolved pixel dimensions.
+ */
+export function resolveAvatarDimensions(resolution) {
+  const key = typeof resolution === "string" && Object.hasOwn(AVATAR_RESOLUTIONS, resolution)
+    ? /** @type {AvatarResolutionId} */ (resolution)
+    : DEFAULT_AVATAR_SETTINGS.resolution;
+  const dims = AVATAR_RESOLUTIONS[key];
+  return { width: dims.width, height: dims.height };
+}
+
+/**
+ * Serializes sanitized avatar settings to formatted JSON for portable export.
+ *
+ * @param {unknown} settings - Avatar settings to serialize.
+ * @returns {string} Pretty-printed JSON string.
+ */
+export function serializeAvatarSettings(settings) {
+  return JSON.stringify(sanitizeAvatarSettings(settings), null, 2);
+}
+
+/**
+ * Parses and validates an exported JSON avatar settings string.
+ *
+ * @param {string} jsonText - JSON profile text.
+ * @returns {{ ok: true, settings: AvatarSettings } | { ok: false, error: string }}
+ */
+export function parseAvatarSettings(jsonText) {
+  if (typeof jsonText !== "string" || jsonText.trim().length === 0) {
+    return { ok: false, error: "Profile JSON is empty." };
+  }
+  try {
+    const parsed = JSON.parse(jsonText);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ok: false, error: "Profile JSON must be an object." };
+    }
+    return { ok: true, settings: sanitizeAvatarSettings(parsed) };
+  } catch (err) {
+    const msg = err && typeof err === "object" && "message" in err
+      ? String(err.message)
+      : "Invalid JSON";
+    return { ok: false, error: `Invalid profile JSON: ${msg}` };
+  }
+}
