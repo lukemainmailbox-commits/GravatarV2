@@ -5,16 +5,8 @@
  * @module audio-capture
  */
 
-/**
- * Default Web Audio `AnalyserNode` configuration tuned for music reactivity.
- * @type {Readonly<{ fftSize: number, smoothingTimeConstant: number, minDecibels: number, maxDecibels: number }>}
- */
-export const ANALYSER_CONFIG = {
-  fftSize: 1024,
-  smoothingTimeConstant: 0.76,
-  minDecibels: -85,
-  maxDecibels: -15,
-};
+import { ANALYSER_CONFIG } from "./audio-analysis.js";
+export { ANALYSER_CONFIG };
 
 /**
  * Active audio capture source mode.
@@ -237,41 +229,61 @@ export function createAudioCaptureController(options = {}) {
       throw new Error("Web Audio API is not supported in this browser.");
     }
 
-    const ctx = new AudioContextClass();
-    if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-      await ctx.resume();
-    }
+    /** @type {AudioContext | null} */
+    let ctx = null;
+    try {
+      ctx = new AudioContextClass();
+      if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+        await ctx.resume();
+      }
 
-    const source = ctx.createMediaStreamSource(nextStream);
-    const node = ctx.createAnalyser();
-    node.fftSize = ANALYSER_CONFIG.fftSize;
-    node.smoothingTimeConstant = ANALYSER_CONFIG.smoothingTimeConstant;
-    node.minDecibels = ANALYSER_CONFIG.minDecibels;
-    node.maxDecibels = ANALYSER_CONFIG.maxDecibels;
-    source.connect(node);
+      const source = ctx.createMediaStreamSource(nextStream);
+      const node = ctx.createAnalyser();
+      node.fftSize = ANALYSER_CONFIG.fftSize;
+      node.smoothingTimeConstant = ANALYSER_CONFIG.smoothingTimeConstant;
+      node.minDecibels = ANALYSER_CONFIG.minDecibels;
+      node.maxDecibels = ANALYSER_CONFIG.maxDecibels;
+      source.connect(node);
 
-    const audioTrack = nextStream.getAudioTracks()[0];
-    const trackLabel = audioTrack?.label || (nextMode === "tab" ? "Tab / System Audio" : "Microphone");
+      const audioTrack = nextStream.getAudioTracks()[0];
+      const trackLabel = audioTrack?.label || (nextMode === "tab" ? "Tab / System Audio" : "Microphone");
 
-    stream = nextStream;
-    audioCtx = ctx;
-    analyser = node;
-    freqData = new Uint8Array(node.frequencyBinCount);
-    timeData = new Uint8Array(node.fftSize);
-    mode = nextMode;
-    activeDeviceId = deviceId;
-    label = trackLabel;
-    status = nextMode === "tab" ? `Tab: ${trackLabel}` : `Input: ${trackLabel}`;
+      stream = nextStream;
+      audioCtx = ctx;
+      analyser = node;
+      freqData = new Uint8Array(node.frequencyBinCount);
+      timeData = new Uint8Array(node.fftSize);
+      mode = nextMode;
+      activeDeviceId = deviceId;
+      label = trackLabel;
+      status = nextMode === "tab" ? `Tab: ${trackLabel}` : `Input: ${trackLabel}`;
 
-    if (audioTrack && typeof audioTrack.addEventListener === "function") {
-      audioTrack.addEventListener("ended", () => {
-        if (stream === nextStream) {
-          stop("Audio source ended");
+      if (audioTrack && typeof audioTrack.addEventListener === "function") {
+        audioTrack.addEventListener("ended", () => {
+          if (stream === nextStream) {
+            stop("Audio source ended");
+          }
+        });
+      }
+
+      emitState();
+    } catch (err) {
+      for (const t of nextStream.getTracks()) {
+        try {
+          t.stop();
+        } catch {
+          // Ignore track stop errors
         }
-      });
+      }
+      if (ctx && typeof ctx.close === "function" && ctx.state !== "closed") {
+        try {
+          await ctx.close();
+        } catch {
+          // Ignore close errors
+        }
+      }
+      throw err;
     }
-
-    emitState();
   }
 
   /**

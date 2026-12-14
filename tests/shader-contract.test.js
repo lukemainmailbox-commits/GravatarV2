@@ -1,9 +1,25 @@
 import assert from "node:assert/strict";
+import {
+  VERTEX_SHADER,
+  SINGULARITY_FRAGMENT_SHADER,
+  VOICE_ORB_FRAGMENT_SHADER,
+  COMPOSITE_FRAGMENT_SHADER,
+} from "../src/shaders/avatar-shaders.js";
 
 const htmlPath = new URL("../index.html", import.meta.url);
 const html = await Deno.readTextFile(htmlPath);
 
+const EXTRACTED_SHADERS = {
+  "vs": VERTEX_SHADER,
+  "fs-singularity": SINGULARITY_FRAGMENT_SHADER,
+  "fs-voice": VOICE_ORB_FRAGMENT_SHADER,
+  "fs-composite": COMPOSITE_FRAGMENT_SHADER,
+};
+
 function extractScriptById(source, id) {
+  if (Object.hasOwn(EXTRACTED_SHADERS, id)) {
+    return EXTRACTED_SHADERS[id];
+  }
   const re = new RegExp(`<script[^>]*id="${id}"[^>]*>([\\s\\S]*?)<\\/script>`);
   const m = source.match(re);
   assert.ok(m, `Expected <script id="${id}"> in index.html`);
@@ -111,6 +127,7 @@ Deno.test("module script imports tested audio modules and binds every declared u
   assert.match(js, /from\s+["']\.\/src\/audio-analysis\.js["']/);
   assert.match(js, /from\s+["']\.\/src\/audio-capture\.js["']/);
   assert.match(js, /from\s+["']\.\/src\/audio-gpu\.js["']/);
+  assert.match(js, /from\s+["']\.\/src\/shaders\/avatar-shaders\.js["']/);
 
   for (const [id, progName] of [
     ["fs-mandelbulb", "programs.mandelbulb"],
@@ -247,4 +264,13 @@ Deno.test("fs-composite shader has valid GLSL ES 3.00 structure and every unifor
     const lookupRe = new RegExp(`getUniformLocation\\(\\s*programs\\.composite\\s*,\\s*["']${u}["']\\s*\\)`);
     assert.match(js, lookupRe, `Missing uniform binding for ${u} on programs.composite`);
   }
+});
+
+Deno.test("index.html passes rawDt (not reduced-motion-scaled dt) to analyzer.update()", () => {
+  const js = extractModuleScript(html);
+  assert.match(
+    js,
+    /analyzer\.update\([\s\S]*?,\s*rawDt\s*\)/,
+    "index.html should pass rawDt to analyzer.update() so reducedMotion does not slow audio envelopes"
+  );
 });

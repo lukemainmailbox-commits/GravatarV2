@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shader Avatar — Setup &amp; Privacy</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body class="options-page">
+  <header class="popup-header">
+    <div class="brand">
+      <span class="status-dot active" aria-hidden="true"></span>
+      <h1>Shader Avatar — Setup &amp; Privacy</h1>
+    </div>
+  </header>
+
+  <main id="options-main" class="popup-main">
+    <div id="options-error" class="error-banner" role="alert" hidden></div>
+    <div id="options-status" class="status-line" role="status" aria-live="polite">
+      All rendering and audio analysis run 100% locally on your device.
+    </div>
+
+    <section id="permissions" class="panel" aria-labelledby="permissions-heading">
+      <h2 id="permissions-heading">Device Permissions &amp; Quick Controls</h2>
+      <p class="options-text">
+        Grant microphone or camera access here in a full extension tab so popup previews can test live inputs without browser permission prompts dismissing the popup.
+      </p>
+      <div class="profile-actions">
+        <button id="grant-mic-btn" type="button" class="action-btn">Grant Microphone Access</button>
+        <button id="grant-cam-btn" type="button" class="action-btn">Grant Camera Access</button>
+      </div>
+      <div class="check-grid">
+        <div class="check-row">
+          <input id="options-enabled" type="checkbox" checked />
+          <label for="options-enabled">Avatar Enabled</label>
+        </div>
+        <div class="check-row">
+          <input id="options-cam-enabled" type="checkbox" />
+          <label for="options-cam-enabled">Enable Camera Layer</label>
+        </div>
+      </div>
+      <div class="control-row">
+        <label for="options-shader">Active Shader</label>
+        <select id="options-shader">
+          <option value="voice">Voice Orb</option>
+          <option value="singularity">Singularity</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="options-intercept-mode">Call Mode</label>
+        <select id="options-intercept-mode">
+          <option value="replace">Replace Default Camera</option>
+          <option value="virtual-device">Virtual Device Only</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="options-audio-mode">Mic Mode</label>
+        <select id="options-audio-mode">
+          <option value="passthrough">Clean Passthrough</option>
+          <option value="studio">Studio Voice</option>
+          <option value="mute">Mute (Standby)</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="quick-start-heading">
+      <h2 id="quick-start-heading">Quick Start for Video Calls</h2>
+      <ol class="options-list">
+        <li>Install or enable <strong>Shader Avatar</strong> and reload any already-open call tab (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, or Jitsi).</li>
+        <li>Click the <strong>Shader Avatar</strong> toolbar icon to pick <strong>Voice Orb</strong> or <strong>Singularity</strong>, adjust palettes or mic mode, and verify the live preview.</li>
+        <li>Join your call: in <strong>Replace Default Camera</strong> mode your avatar streams automatically; in <strong>Virtual Device Only</strong> mode pick <em>Shader Avatar Camera (Voice Orb / Singularity)</em> and <em>Shader Avatar Mic</em> in your call settings.</li>
+      </ol>
+    </section>
+
+    <section class="panel" aria-labelledby="call-modes-heading">
+      <h2 id="call-modes-heading">Call Modes</h2>
+      <p class="options-text">
+        <strong>Replace Default Camera:</strong> Intercepts outgoing <code>getUserMedia</code> camera requests so any browser call app receives your live WebGL2 shader feed without manual device switching.
+      </p>
+      <p class="options-text">
+        <strong>Virtual Device Only:</strong> Leaves your physical webcam untouched by default and exposes <em>Shader Avatar Camera</em> and <em>Shader Avatar Mic</em> as selectable virtual devices in your call&rsquo;s device menu.
+      </p>
+    </section>
+
+    <section class="panel" aria-labelledby="privacy-heading">
+      <h2 id="privacy-heading">Privacy &amp; Security Guarantee</h2>
+      <ul class="options-list">
+        <li><strong>Zero remote servers:</strong> All WebGL2 shaders, FFT/waveform analysis, and camera compositing execute strictly inside your browser tab on your local GPU.</li>
+        <li><strong>Zero data collection:</strong> No audio, video frames, call metadata, cookies, DOM content, or analytics ever leave your device.</li>
+        <li><strong>Camera off by default:</strong> Your physical webcam is never opened unless you explicitly check <em>Enable Camera</em>.</li>
+        <li><strong>Privacy Blur on by default:</strong> When the optional camera layer is enabled, <em>Privacy Blur</em> downsamples your feed through WebGL2 mipmaps and a wide-radius Gaussian disc into an ambient color wash.</li>
+        <li><strong>Immediate hardware teardown:</strong> Turning off the camera layer or ending your call immediately stops all underlying webcam and microphone hardware tracks.</li>
+      </ul>
+    </section>
+
+    <section id="import" class="panel" aria-labelledby="profile-heading">
+      <h2 id="profile-heading">Portable Avatar Profile</h2>
+      <p class="options-text">
+        Settings are stored locally and synced through your browser profile via <code>chrome.storage.sync</code>. Export or import a portable <code>.json</code> file to carry your exact avatar setup anywhere.
+      </p>
+      <div class="profile-actions">
+        <button id="options-export-btn" type="button" class="action-btn">Export JSON</button>
+        <button id="options-import-btn" type="button" class="action-btn">Import JSON</button>
+        <label for="options-import-file" class="sr-only">Import profile JSON file</label>
+        <input id="options-import-file" type="file" accept=".json,application/json" class="sr-only" />
+        <button id="options-reset-btn" type="button" class="action-btn">Reset Defaults</button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

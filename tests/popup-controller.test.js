@@ -1,0 +1,694 @@
+import assert from "node:assert/strict";
+import { AVATAR_STORAGE_KEY } from "../src/extension/webext-api.js";
+import { DEFAULT_AVATAR_SETTINGS } from "../src/avatar-settings.js";
+import { createPopupController } from "../src/extension/popup-controller.js";
+
+function makeElement(id, tag = "div") {
+  const listeners = new Map();
+  const classSet = new Set();
+  const attrs = new Map();
+  const el = {
+    id,
+    tagName: tag.toUpperCase(),
+    value: "",
+    checked: false,
+    disabled: false,
+    hidden: false,
+    textContent: "",
+    innerHTML: "",
+    width: 348,
+    height: 196,
+    tabIndex: 0,
+    files: [],
+    style: {},
+    dataset: {},
+    children: [],
+    isConnected: true,
+    scrollIntoViewCalls: 0,
+    capturedPointers: new Set(),
+    classList: {
+      add: (c) => classSet.add(c),
+      remove: (c) => classSet.delete(c),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (classSet.has(c)) classSet.delete(c);
+          else classSet.add(c);
+        } else if (force) classSet.add(c);
+        else classSet.delete(c);
+      },
+      contains: (c) => classSet.has(c),
+    },
+    setAttribute(k, v) {
+      attrs.set(k, String(v));
+    },
+    getAttribute(k) {
+      return attrs.get(k) ?? null;
+    },
+    addEventListener(type, fn) {
+      const set = listeners.get(type) ?? new Set();
+      set.add(fn);
+      listeners.set(type, set);
+    },
+    removeEventListener(type, fn) {
+      listeners.get(type)?.delete(fn);
+    },
+    dispatchEvent(type, ev = {}) {
+      const eventObj = {
+        type,
+        target: el,
+        defaultPrevented: false,
+        preventDefault() {
+          this.defaultPrevented = true;
+        },
+        ...ev,
+      };
+      for (const fn of [...(listeners.get(type) ?? [])]) {
+        fn(eventObj);
+      }
+      return eventObj;
+    },
+    focus() {},
+    click() {
+      this.clicked = true;
+    },
+    appendChild(child) {
+      this.children.push(child);
+    },
+    remove() {
+      this.isConnected = false;
+    },
+    scrollIntoView() {
+      this.scrollIntoViewCalls++;
+    },
+    setPointerCapture(id) {
+      this.capturedPointers.add(id);
+    },
+    hasPointerCapture(id) {
+      return this.capturedPointers.has(id);
+    },
+    releasePointerCapture(id) {
+      if (!this.capturedPointers.has(id)) {
+        const err = new Error("Pointer not captured");
+        err.name = "NotFoundError";
+        throw err;
+      }
+      this.capturedPointers.delete(id);
+    },
+  };
+  return el;
+}
+
+function createPopupEnv(options = {}) {
+  const ids = [
+    "status-dot",
+    "enabled-btn",
+    "popup-error",
+    "popup-error-text",
+    "permission-setup-btn",
+    "popup-status",
+    "preview-canvas",
+    "preview-fps",
+    "reset-view-btn",
+    "test-mic-btn",
+    "test-cam-btn",
+    "motion-btn",
+    "intercept-mode",
+    "tab-voice",
+    "tab-singularity",
+    "panel-voice",
+    "panel-singularity",
+    "voice-palette",
+    "voice-fluid",
+    "voice-fluid-val",
+    "voice-glow",
+    "voice-glow-val",
+    "singularity-palette",
+    "singularity-spin",
+    "singularity-spin-val",
+    "singularity-gravity",
+    "singularity-gravity-val",
+    "audio-reactive",
+    "audio-mode",
+    "audio-device",
+    "audio-gain",
+    "audio-gain-val",
+    "audio-react",
+    "audio-react-val",
+    "audio-level-meter",
+    "audio-level-fill",
+    "audio-hint",
+    "cam-enabled",
+    "cam-device",
+    "cam-blur",
+    "cam-mirror",
+    "cam-blend",
+    "cam-opacity",
+    "cam-opacity-val",
+    "cam-hint",
+    "out-resolution",
+    "out-fps",
+    "export-btn",
+    "import-btn",
+    "import-file",
+    "reset-defaults-btn",
+    "open-options-btn",
+  ];
+
+  const elements = new Map();
+  for (const id of ids) {
+    const tag = id.includes("btn") || id.startsWith("tab-")
+      ? "button"
+      : id === "preview-canvas"
+      ? "canvas"
+      : id.includes("palette") || id.includes("mode") || id.includes("blend") || id.includes("resolution") || id.includes("fps") || id.includes("device")
+      ? "select"
+      : "input";
+    elements.set(id, makeElement(id, tag));
+  }
+  elements.get("tab-voice").dataset.shader = "voice";
+  elements.get("tab-singularity").dataset.shader = "singularity";
+
+  const body = makeElement("body", "body");
+  const createdAnchors = [];
+  const doc = {
+    body,
+    documentElement: body,
+    getElementById(id) {
+      return elements.get(id) ?? null;
+    },
+    createElement(tag) {
+      const el = makeElement(`created-${tag}`, tag);
+      if (tag === "a") createdAnchors.push(el);
+      return el;
+    },
+  };
+
+  const winListeners = new Map();
+  const win = {
+    matchMedia() {
+      return { matches: Boolean(options.prefersReducedMotion) };
+    },
+    addEventListener(type, fn) {
+      const set = winListeners.get(type) ?? new Set();
+      set.add(fn);
+      winListeners.set(type, set);
+    },
+    removeEventListener(type, fn) {
+      listenersCleanup: {
+        winListeners.get(type)?.delete(fn);
+        break listenersCleanup;
+      }
+    },
+    dispatchEvent(type) {
+      for (const fn of [...(winListeners.get(type) ?? [])]) fn({ type });
+    },
+  };
+
+  const syncMem = new Map();
+  const localMem = new Map();
+  if (options.initialStored) {
+    syncMem.set(AVATAR_STORAGE_KEY, { ...options.initialStored, _updatedAt: 10 });
+  }
+  const storageSetCalls = [];
+  const storageChangedListeners = new Set();
+  const openedUrls = [];
+  let openedOptionsCount = 0;
+
+  const root = {
+    browser: {
+      storage: {
+        sync: {
+          async get(k) {
+            return syncMem.has(k) ? { [k]: syncMem.get(k) } : {};
+          },
+          async set(obj) {
+            storageSetCalls.push(structuredClone(obj));
+            for (const [k, v] of Object.entries(obj)) syncMem.set(k, v);
+          },
+        },
+        local: {
+          async get(k) {
+            return localMem.has(k) ? { [k]: localMem.get(k) } : {};
+          },
+          async set(obj) {
+            for (const [k, v] of Object.entries(obj)) localMem.set(k, v);
+          },
+        },
+        onChanged: {
+          addListener: (fn) => storageChangedListeners.add(fn),
+          removeListener: (fn) => storageChangedListeners.delete(fn),
+        },
+      },
+      runtime: {
+        async openOptionsPage() {
+          openedOptionsCount++;
+        },
+        getURL: (p) => `chrome-extension://test/${p}`,
+      },
+      tabs: {
+        async query() {
+          return [{ id: 1, url: "https://meet.google.com/test" }];
+        },
+        async sendMessage() {
+          if (options.uninjectedTab) throw new Error("Receiving end does not exist");
+          return {
+            ok: true,
+            status: {
+              installed: true,
+              enabled: syncMem.get(AVATAR_STORAGE_KEY)?.enabled ?? true,
+              shader: syncMem.get(AVATAR_STORAGE_KEY)?.shader ?? "voice",
+              activeVideoSessions: options.activeVideoSessions ?? 0,
+              activeAudioPipelines: options.activeAudioPipelines ?? 0,
+              cameraLayerRunning: false,
+              audioReactiveRunning: false,
+            },
+          };
+        },
+      },
+    },
+    open(url) {
+      openedUrls.push(url);
+    },
+  };
+
+  const engineCalls = {
+    setSettings: [],
+    orbitBy: [],
+    zoomBy: [],
+    resetCamera: [],
+    setCameraVideo: [],
+    setAudioReader: [],
+    disposed: false,
+  };
+
+  const engineFactory = (_canvas, opts) => {
+    let curSettings = opts.initialSettings;
+    return /** @type {any} */ ({
+      setSettings(next) {
+        curSettings = next;
+        engineCalls.setSettings.push(structuredClone(next));
+        return next;
+      },
+      getSettings: () => curSettings,
+      setSize() {},
+      start() {},
+      stop() {},
+      orbitBy(dx, dy) {
+        engineCalls.orbitBy.push([dx, dy]);
+      },
+      zoomBy(f) {
+        engineCalls.zoomBy.push(f);
+      },
+      resetCamera(allShaders = false) {
+        engineCalls.resetCamera.push(allShaders);
+      },
+      setCameraVideo(v) {
+        engineCalls.setCameraVideo.push(v);
+      },
+      setAudioReader(fn) {
+        engineCalls.setAudioReader.push(fn);
+      },
+      getStats: () => ({ running: true, fps: 30, framesRendered: 1, shader: curSettings.shader, width: 348, height: 196 }),
+      dispose() {
+        engineCalls.disposed = true;
+      },
+    });
+  };
+
+  // Manual deterministic timer controls to avoid real timer leaks
+  let nextTimerId = 1;
+  const timers = new Map();
+  const intervals = new Map();
+  const revokedUrls = [];
+
+  const ctrl = createPopupController({
+    doc: /** @type {any} */ (doc),
+    win: /** @type {any} */ (win),
+    root,
+    isActionPopup: options.isActionPopup ?? true,
+    confirmFn: options.confirmFn ?? (() => true),
+    engineFactory,
+    audioPipelineFactory: options.audioPipelineFactory,
+    cameraCaptureFactory: options.cameraCaptureFactory,
+    mediaDevices: options.mediaDevices,
+    setTimeoutFn(fn, ms) {
+      const id = nextTimerId++;
+      timers.set(id, { fn, ms });
+      return id;
+    },
+    clearTimeoutFn(id) {
+      timers.delete(id);
+    },
+    setIntervalFn(fn, ms) {
+      const id = nextTimerId++;
+      intervals.set(id, { fn, ms });
+      return id;
+    },
+    clearIntervalFn(id) {
+      intervals.delete(id);
+    },
+    createObjectURL: () => "blob:test-profile",
+    revokeObjectURL: (u) => revokedUrls.push(u),
+  });
+
+  return {
+    ctrl,
+    elements,
+    doc,
+    win,
+    root,
+    syncMem,
+    localMem,
+    storageSetCalls,
+    engineCalls,
+    openedUrls,
+    revokedUrls,
+    createdAnchors,
+    timers,
+    intervals,
+    getOpenedOptionsCount: () => openedOptionsCount,
+    flushTimers() {
+      for (const [id, t] of [...timers]) {
+        timers.delete(id);
+        t.fn();
+      }
+    },
+    triggerStorageChange(changes) {
+      for (const fn of storageChangedListeners) fn(changes);
+    },
+  };
+}
+
+Deno.test("slider input updates local settings, engine, and UI immediately while trailing-debouncing storage writes and flushing on change/pagehide", async () => {
+  const env = createPopupEnv();
+  await env.ctrl.init();
+
+  const slider = env.elements.get("voice-fluid");
+  const valOut = env.elements.get("voice-fluid-val");
+  const callsBefore = env.storageSetCalls.length;
+
+  // 80 rapid input events -> 80 optimistic engine updates, 0 immediate storage writes
+  for (let i = 1; i <= 80; i++) {
+    const val = (0.3 + (i % 15) * 0.1).toFixed(2);
+    slider.value = val;
+    slider.dispatchEvent("input");
+  }
+  assert.equal(env.engineCalls.setSettings.length >= 80, true);
+  assert.equal(env.storageSetCalls.length, callsBefore, "rapid slider input must debounce storage.sync writes");
+  assert.equal(valOut.textContent, Number(slider.value).toFixed(2));
+
+  // Flushing debounce timer writes once
+  env.flushTimers();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.storageSetCalls.length, callsBefore + 1);
+
+  // "change" flushes immediately, and "pagehide" flushes any pending slider input
+  slider.value = "1.75";
+  slider.dispatchEvent("input");
+  assert.equal(env.storageSetCalls.length, callsBefore + 1);
+  env.win.dispatchEvent("pagehide");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.storageSetCalls.length, callsBefore + 2);
+  assert.equal(env.syncMem.get(AVATAR_STORAGE_KEY).voice.fluid, 1.75);
+});
+
+Deno.test("Test Camera does not mutate persisted settings.camera.enabled and binds video via loadeddata/playing without waiting for 250ms poll", async () => {
+  const camListeners = new Map();
+  const fakeVideo = {
+    readyState: 0,
+    videoWidth: 0,
+    videoHeight: 0,
+    addEventListener(type, fn) {
+      const set = camListeners.get(type) ?? new Set();
+      set.add(fn);
+      camListeners.set(type, set);
+    },
+    removeEventListener(type, fn) {
+      camListeners.get(type)?.delete(fn);
+    },
+    emit(type) {
+      for (const fn of [...(camListeners.get(type) ?? [])]) fn();
+    },
+  };
+
+  let camActive = false;
+  let camStopCalls = 0;
+  let stateCb = null;
+
+  const env = createPopupEnv({
+    cameraCaptureFactory(opts) {
+      stateCb = opts.onStateChange;
+      return {
+        async startCamera() {
+          camActive = true;
+          stateCb?.({ active: true, deviceId: "", label: "FaceTime", status: "Camera: FaceTime", width: 0, height: 0 });
+          return { ok: true, state: { active: true } };
+        },
+        async stop() {
+          camStopCalls++;
+          camActive = false;
+          stateCb?.({ active: false, deviceId: "", label: "", status: "Camera Off", width: 0, height: 0 });
+        },
+        getFrame() {
+          return camActive && fakeVideo.readyState >= 2
+            ? { video: fakeVideo, width: 1280, height: 720 }
+            : null;
+        },
+        getVideoElement: () => fakeVideo,
+        getState: () => ({ active: camActive }),
+        async refreshDevices() {
+          return [];
+        },
+        async destroy() {
+          await this.stop();
+        },
+      };
+    },
+  });
+
+  await env.ctrl.init();
+  const writesBefore = env.storageSetCalls.length;
+  await env.elements.get("test-cam-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+
+  // Persisted settings.camera.enabled must remain false
+  assert.equal(env.storageSetCalls.length, writesBefore, "Test Camera must not persist camera.enabled=true");
+  assert.equal(env.ctrl.getSettings().camera.enabled, false);
+  // Preview engine still has camera enabled locally for preview
+  const lastEngineSettings = env.engineCalls.setSettings[env.engineCalls.setSettings.length - 1];
+  assert.equal(lastEngineSettings.camera.enabled, true);
+
+  // Frame becomes decoded -> loadeddata binds video immediately without 250ms poll
+  fakeVideo.readyState = 2;
+  fakeVideo.videoWidth = 1280;
+  fakeVideo.videoHeight = 720;
+  fakeVideo.emit("loadeddata");
+  assert.strictEqual(env.engineCalls.setCameraVideo[env.engineCalls.setCameraVideo.length - 1], fakeVideo);
+
+  env.win.dispatchEvent("pagehide");
+  assert.ok(camStopCalls >= 1);
+});
+
+Deno.test("Test Mic routes through createAvatarAudioPipeline, shows hint when audio.reactive is false, and offers options permission action on NotAllowedError", async () => {
+  const micTrack = { kind: "audio", enabled: true, readyState: "live", stopped: false, stop() { this.stopped = true; }, addEventListener() {}, removeEventListener() {} };
+  let denyMic = false;
+  let pipelineMode = "passthrough";
+  let pipelineDisposed = false;
+  const setModeCalls = [];
+
+  const env = createPopupEnv({
+    initialStored: { ...DEFAULT_AVATAR_SETTINGS, audio: { ...DEFAULT_AVATAR_SETTINGS.audio, reactive: false, mode: "studio" } },
+    mediaDevices: {
+      async enumerateDevices() {
+        return [{ deviceId: "mic-1", kind: "audioinput", label: "Built-in Mic" }];
+      },
+      async getUserMedia() {
+        if (denyMic) {
+          const err = new Error("Permission denied");
+          err.name = "NotAllowedError";
+          throw err;
+        }
+        return { getAudioTracks: () => [micTrack], getTracks: () => [micTrack] };
+      },
+    },
+    audioPipelineFactory(stream, opts) {
+      pipelineMode = opts.mode;
+      return /** @type {any} */ ({
+        setMode(m) {
+          pipelineMode = m;
+          setModeCalls.push(m);
+          return m;
+        },
+        getMode: () => pipelineMode,
+        isMuted: () => pipelineMode === "mute",
+        isDisposed: () => pipelineDisposed,
+        readSamples: () => ({
+          freqData: new Uint8Array(512).fill(150),
+          timeData: new Uint8Array(1024).fill(180),
+          sampleRate: 48000,
+          fftSize: 1024,
+        }),
+        async dispose() {
+          pipelineDisposed = true;
+          for (const t of stream.getTracks()) t.stop();
+        },
+      });
+    },
+  });
+
+  await env.ctrl.init();
+  await env.elements.get("test-mic-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(pipelineMode, "studio");
+  assert.equal(env.elements.get("audio-hint").hidden, false);
+  assert.match(env.elements.get("audio-hint").textContent, /reactive/i);
+
+  // Changing audio-mode updates test pipeline mode
+  env.elements.get("audio-mode").value = "mute";
+  env.elements.get("audio-mode").dispatchEvent("change");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(setModeCalls.includes("mute"));
+
+  // Stop test mic, then trigger NotAllowedError -> shows permission setup button
+  await env.elements.get("test-mic-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(pipelineDisposed, true);
+
+  denyMic = true;
+  await env.elements.get("test-mic-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.elements.get("popup-error").hidden, false);
+  assert.equal(env.elements.get("permission-setup-btn").hidden, false);
+
+  env.elements.get("permission-setup-btn").dispatchEvent("click");
+  assert.ok(env.openedUrls.some((u) => u.includes("options.html#permissions")));
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("Import JSON delegates to options page in action popup and Export JSON defers URL.revokeObjectURL", async () => {
+  const env = createPopupEnv({ isActionPopup: true });
+  await env.ctrl.init();
+
+  env.elements.get("import-btn").dispatchEvent("click");
+  assert.ok(
+    env.openedUrls.some((u) => u.includes("options.html#import")),
+    "Action popup Import JSON must open options.html#import instead of closing popup with file picker"
+  );
+
+  env.elements.get("export-btn").dispatchEvent("click");
+  assert.equal(env.revokedUrls.length, 0, "Export JSON must not revoke Blob URL synchronously");
+  env.flushTimers();
+  assert.deepEqual(env.revokedUrls, ["blob:test-profile"]);
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("canvas handles pointercancel, lostpointercapture, guarded releasePointerCapture, and ignores Cmd+R / Ctrl+R on R key", async () => {
+  const env = createPopupEnv();
+  await env.ctrl.init();
+  const canvas = env.elements.get("preview-canvas");
+
+  // Pointerup without capture must not throw NotFoundError
+  canvas.dispatchEvent("pointerup", { pointerId: 99 });
+
+  // pointerdown -> pointercancel resets dragging
+  canvas.dispatchEvent("pointerdown", { pointerId: 1, clientX: 10, clientY: 10 });
+  canvas.dispatchEvent("pointercancel", { pointerId: 1 });
+  const orbitsBefore = env.engineCalls.orbitBy.length;
+  canvas.dispatchEvent("pointermove", { pointerId: 1, clientX: 50, clientY: 50 });
+  assert.equal(env.engineCalls.orbitBy.length, orbitsBefore);
+
+  // pointerdown -> lostpointercapture resets dragging
+  canvas.dispatchEvent("pointerdown", { pointerId: 2, clientX: 10, clientY: 10 });
+  canvas.dispatchEvent("lostpointercapture", { pointerId: 2 });
+  canvas.dispatchEvent("pointermove", { pointerId: 2, clientX: 80, clientY: 80 });
+  assert.equal(env.engineCalls.orbitBy.length, orbitsBefore);
+
+  // Cmd+R / Ctrl+R must NOT be intercepted by R shortcut
+  const cmdR = canvas.dispatchEvent("keydown", { key: "r", metaKey: true });
+  assert.equal(cmdR.defaultPrevented, false);
+  assert.equal(env.engineCalls.resetCamera.length, 0);
+
+  const ctrlR = canvas.dispatchEvent("keydown", { key: "r", ctrlKey: true });
+  assert.equal(ctrlR.defaultPrevented, false);
+
+  // Plain R resets camera
+  const plainR = canvas.dispatchEvent("keydown", { key: "r" });
+  assert.equal(plainR.defaultPrevented, true);
+  assert.equal(env.engineCalls.resetCamera.length, 1);
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("init respects persisted reducedMotion: false, Reset Defaults resets all shaders & stops cameraCapture, and pagehide cleans up timers", async () => {
+  let camStopped = false;
+  const env = createPopupEnv({
+    prefersReducedMotion: true,
+    initialStored: { ...DEFAULT_AVATAR_SETTINGS, reducedMotion: false },
+    cameraCaptureFactory: () => ({
+      startCamera: async () => ({ ok: true, state: { active: true } }),
+      stop: async () => { camStopped = true; },
+      getFrame: () => null,
+      getState: () => ({ active: false }),
+      refreshDevices: async () => [],
+      destroy: async () => { camStopped = true; },
+    }),
+  });
+
+  await env.ctrl.init();
+  assert.equal(
+    env.ctrl.getSettings().reducedMotion,
+    false,
+    "OS prefers-reduced-motion must not override explicitly saved reducedMotion: false"
+  );
+
+  await env.elements.get("reset-defaults-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(camStopped, true);
+  assert.ok(env.engineCalls.resetCamera.includes(true), "Reset Defaults should reset all shaders' cameras");
+
+  assert.ok(env.intervals.size > 0);
+  env.win.dispatchEvent("pagehide");
+  assert.equal(env.intervals.size, 0, "pagehide must clear stats polling interval");
+  assert.equal(env.engineCalls.disposed, true);
+});
+
+Deno.test("syncUI formats step=0.05 sliders to .toFixed(2), subscribes to storage.onChanged, and disables dependent controls", async () => {
+  const env = createPopupEnv({
+    initialStored: {
+      ...DEFAULT_AVATAR_SETTINGS,
+      voice: { fluid: 1.05, glow: 0.95, palette: 0 },
+      camera: { ...DEFAULT_AVATAR_SETTINGS.camera, enabled: false },
+      audio: { ...DEFAULT_AVATAR_SETTINGS.audio, reactive: false },
+    },
+  });
+
+  await env.ctrl.init();
+  assert.equal(env.elements.get("voice-fluid-val").textContent, "1.05");
+  assert.equal(env.elements.get("voice-fluid").getAttribute("aria-valuetext"), "1.05");
+  assert.equal(env.elements.get("voice-glow-val").textContent, "0.95");
+  assert.equal(env.elements.get("cam-blur").disabled, true);
+  assert.equal(env.elements.get("cam-opacity").disabled, true);
+  assert.equal(env.elements.get("audio-gain").disabled, true);
+  assert.equal(env.elements.get("audio-react").disabled, true);
+
+  // External storage.onChanged update syncs UI live
+  env.triggerStorageChange({
+    [AVATAR_STORAGE_KEY]: {
+      newValue: {
+        ...DEFAULT_AVATAR_SETTINGS,
+        shader: "singularity",
+        camera: { ...DEFAULT_AVATAR_SETTINGS.camera, enabled: true },
+        audio: { ...DEFAULT_AVATAR_SETTINGS.audio, reactive: true },
+        _updatedAt: 500,
+      },
+    },
+  });
+  assert.equal(env.ctrl.getSettings().shader, "singularity");
+  assert.equal(env.elements.get("cam-blur").disabled, false);
+  assert.equal(env.elements.get("audio-gain").disabled, false);
+
+  env.win.dispatchEvent("pagehide");
+});

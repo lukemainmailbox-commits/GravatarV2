@@ -5,15 +5,8 @@
  * @module camera-capture
  */
 
-/**
- * Default video constraints used when requesting camera input.
- * @type {Readonly<{ width: { ideal: number }, height: { ideal: number }, facingMode: string }>}
- */
-export const DEFAULT_VIDEO_CONSTRAINTS = {
-  width: { ideal: 1280 },
-  height: { ideal: 720 },
-  facingMode: "user",
-};
+import { DEFAULT_VIDEO_CONSTRAINTS } from "./camera-gpu.js";
+export { DEFAULT_VIDEO_CONSTRAINTS };
 
 /**
  * Snapshot of the camera capture controller's current state.
@@ -69,6 +62,7 @@ export const DEFAULT_VIDEO_CONSTRAINTS = {
  * @property {(reasonStatus?: string) => Promise<void>} stop - Stops all video tracks, detaches `<video>`, and resets state to off.
  * @property {() => Promise<MediaDeviceInfo[]>} refreshDevices - Re-enumerates available `videoinput` devices.
  * @property {() => CameraFrame | null} getFrame - Returns the current ready video frame, or `null` when off or not yet decoded.
+ * @property {() => CameraVideoLike | null} getVideoElement - Returns the internal `<video>` element if created.
  * @property {() => CameraCaptureState} getState - Returns a snapshot of the current camera state.
  * @property {() => Promise<void>} destroy - Detaches `devicechange` listeners and stops any active camera stream.
  */
@@ -287,6 +281,10 @@ export function createCameraCaptureController(options = {}) {
       video.muted = true;
       video.playsInline = true;
       video.autoplay = true;
+      if (typeof video.setAttribute === "function") {
+        video.setAttribute("muted", "");
+        video.setAttribute("playsinline", "");
+      }
       video.srcObject = nextStream;
 
       try {
@@ -363,6 +361,7 @@ export function createCameraCaptureController(options = {}) {
     stop,
     refreshDevices,
     getFrame,
+    getVideoElement: () => videoEl,
     getState,
     destroy,
   };

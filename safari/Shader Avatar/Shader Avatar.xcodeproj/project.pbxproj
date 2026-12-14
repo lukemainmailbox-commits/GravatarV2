@@ -1,0 +1,1023 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		4DCA939E30D09A1000968CBD /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DCA939D30D09A1000968CBD /* AppDelegate.swift */; };
+		4DCA93A030D09A1000968CBD /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DCA939F30D09A1000968CBD /* SceneDelegate.swift */; };
+		4DCA93A330D09A1000968CBD /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93A130D09A1000968CBD /* LaunchScreen.storyboard */; };
+		4DCA93A630D09A1000968CBD /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93A430D09A1000968CBD /* Main.storyboard */; };
+		4DCA93AF30D09A1000968CBD /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DCA93AE30D09A1000968CBD /* AppDelegate.swift */; };
+		4DCA93B230D09A1000968CBD /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93B030D09A1000968CBD /* Main.storyboard */; };
+		4DCA93B930D09A1000968CBD /* Shader Avatar Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4DCA93B830D09A1000968CBD /* Shader Avatar Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4DCA93C330D09A1000968CBD /* Shader Avatar Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4DCA93C230D09A1000968CBD /* Shader Avatar Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4DCA93C830D09A1000968CBD /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA938D30D09A0F00968CBD /* Main.html */; };
+		4DCA93C930D09A1000968CBD /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA938D30D09A0F00968CBD /* Main.html */; };
+		4DCA93CA30D09A1000968CBD /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA938F30D09A0F00968CBD /* Icon.png */; };
+		4DCA93CB30D09A1000968CBD /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA938F30D09A0F00968CBD /* Icon.png */; };
+		4DCA93CC30D09A1000968CBD /* Style.css in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA939030D09A0F00968CBD /* Style.css */; };
+		4DCA93CD30D09A1000968CBD /* Style.css in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA939030D09A0F00968CBD /* Style.css */; };
+		4DCA93CE30D09A1000968CBD /* Script.js in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA939130D09A0F00968CBD /* Script.js */; };
+		4DCA93CF30D09A1000968CBD /* Script.js in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA939130D09A0F00968CBD /* Script.js */; };
+		4DCA93D030D09A1000968CBD /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DCA939230D09A0F00968CBD /* ViewController.swift */; };
+		4DCA93D130D09A1000968CBD /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DCA939230D09A0F00968CBD /* ViewController.swift */; };
+		4DCA93D230D09A1000968CBD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA939330D09A1000968CBD /* Assets.xcassets */; };
+		4DCA93D330D09A1000968CBD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA939330D09A1000968CBD /* Assets.xcassets */; };
+		4DCA93D430D09A1000968CBD /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DCA939530D09A1000968CBD /* SafariWebExtensionHandler.swift */; };
+		4DCA93D530D09A1000968CBD /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DCA939530D09A1000968CBD /* SafariWebExtensionHandler.swift */; };
+		4DCA93F230D09A1100968CBD /* page-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93E730D09A1100968CBD /* page-bridge.js */; };
+		4DCA93F330D09A1100968CBD /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93E830D09A1100968CBD /* popup.js */; };
+		4DCA93F430D09A1100968CBD /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93E930D09A1100968CBD /* background.js */; };
+		4DCA93F530D09A1100968CBD /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93EA30D09A1100968CBD /* popup.html */; };
+		4DCA93F630D09A1100968CBD /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93EB30D09A1100968CBD /* options.js */; };
+		4DCA93F730D09A1100968CBD /* icons in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93EC30D09A1100968CBD /* icons */; };
+		4DCA93F830D09A1100968CBD /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93ED30D09A1100968CBD /* manifest.json */; };
+		4DCA93F930D09A1100968CBD /* lib in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93EE30D09A1100968CBD /* lib */; };
+		4DCA93FA30D09A1100968CBD /* content-script.js in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93EF30D09A1100968CBD /* content-script.js */; };
+		4DCA93FB30D09A1100968CBD /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93F030D09A1100968CBD /* options.html */; };
+		4DCA93FC30D09A1100968CBD /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93F130D09A1100968CBD /* popup.css */; };
+		4DCA93FD30D09A1100968CBD /* page-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93E730D09A1100968CBD /* page-bridge.js */; };
+		4DCA93FE30D09A1100968CBD /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93E830D09A1100968CBD /* popup.js */; };
+		4DCA93FF30D09A1100968CBD /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93E930D09A1100968CBD /* background.js */; };
+		4DCA940030D09A1100968CBD /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93EA30D09A1100968CBD /* popup.html */; };
+		4DCA940130D09A1100968CBD /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93EB30D09A1100968CBD /* options.js */; };
+		4DCA940230D09A1100968CBD /* icons in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93EC30D09A1100968CBD /* icons */; };
+		4DCA940330D09A1100968CBD /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93ED30D09A1100968CBD /* manifest.json */; };
+		4DCA940430D09A1100968CBD /* lib in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93EE30D09A1100968CBD /* lib */; };
+		4DCA940530D09A1100968CBD /* content-script.js in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93EF30D09A1100968CBD /* content-script.js */; };
+		4DCA940630D09A1100968CBD /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93F030D09A1100968CBD /* options.html */; };
+		4DCA940730D09A1100968CBD /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = 4DCA93F130D09A1100968CBD /* popup.css */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		4DCA93BA30D09A1000968CBD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4DCA938730D09A0F00968CBD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4DCA93B730D09A1000968CBD;
+			remoteInfo = "Shader Avatar Extension (iOS)";
+		};
+		4DCA93C430D09A1000968CBD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4DCA938730D09A0F00968CBD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4DCA93C130D09A1000968CBD;
+			remoteInfo = "Shader Avatar Extension (macOS)";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4DCA93DB30D09A1000968CBD /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4DCA93B930D09A1000968CBD /* Shader Avatar Extension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DCA93E230D09A1000968CBD /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4DCA93C330D09A1000968CBD /* Shader Avatar Extension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		4DCA938E30D09A0F00968CBD /* Base */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = Base; path = Base.lproj/Main.html; sourceTree = "<group>"; };
+		4DCA938F30D09A0F00968CBD /* Icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Icon.png; sourceTree = "<group>"; };
+		4DCA939030D09A0F00968CBD /* Style.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = Style.css; sourceTree = "<group>"; };
+		4DCA939130D09A0F00968CBD /* Script.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = Script.js; sourceTree = "<group>"; };
+		4DCA939230D09A0F00968CBD /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
+		4DCA939330D09A1000968CBD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		4DCA939530D09A1000968CBD /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
+		4DCA939A30D09A1000968CBD /* Shader Avatar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Shader Avatar.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		4DCA939D30D09A1000968CBD /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		4DCA939F30D09A1000968CBD /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		4DCA93A230D09A1000968CBD /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		4DCA93A530D09A1000968CBD /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
+		4DCA93A730D09A1000968CBD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4DCA93AC30D09A1000968CBD /* Shader Avatar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Shader Avatar.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		4DCA93AE30D09A1000968CBD /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		4DCA93B130D09A1000968CBD /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
+		4DCA93B330D09A1000968CBD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4DCA93B830D09A1000968CBD /* Shader Avatar Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Shader Avatar Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		4DCA93BD30D09A1000968CBD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4DCA93C230D09A1000968CBD /* Shader Avatar Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Shader Avatar Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		4DCA93C730D09A1000968CBD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4DCA93E730D09A1100968CBD /* page-bridge.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "page-bridge.js"; path = "Resources/page-bridge.js"; sourceTree = "<group>"; };
+		4DCA93E830D09A1100968CBD /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = popup.js; path = Resources/popup.js; sourceTree = "<group>"; };
+		4DCA93E930D09A1100968CBD /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = background.js; path = Resources/background.js; sourceTree = "<group>"; };
+		4DCA93EA30D09A1100968CBD /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = popup.html; path = Resources/popup.html; sourceTree = "<group>"; };
+		4DCA93EB30D09A1100968CBD /* options.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = options.js; path = Resources/options.js; sourceTree = "<group>"; };
+		4DCA93EC30D09A1100968CBD /* icons */ = {isa = PBXFileReference; lastKnownFileType = folder; name = icons; path = Resources/icons; sourceTree = "<group>"; };
+		4DCA93ED30D09A1100968CBD /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = Resources/manifest.json; sourceTree = "<group>"; };
+		4DCA93EE30D09A1100968CBD /* lib */ = {isa = PBXFileReference; lastKnownFileType = folder; name = lib; path = Resources/lib; sourceTree = "<group>"; };
+		4DCA93EF30D09A1100968CBD /* content-script.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "content-script.js"; path = "Resources/content-script.js"; sourceTree = "<group>"; };
+		4DCA93F030D09A1100968CBD /* options.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = options.html; path = Resources/options.html; sourceTree = "<group>"; };
+		4DCA93F130D09A1100968CBD /* popup.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; name = popup.css; path = Resources/popup.css; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4DCA939730D09A1000968CBD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DCA93A930D09A1000968CBD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DCA93B530D09A1000968CBD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DCA93BF30D09A1000968CBD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		4DCA938630D09A0F00968CBD = {
+			isa = PBXGroup;
+			children = (
+				4DCA938B30D09A0F00968CBD /* Shared (App) */,
+				4DCA939430D09A1000968CBD /* Shared (Extension) */,
+				4DCA939C30D09A1000968CBD /* iOS (App) */,
+				4DCA93AD30D09A1000968CBD /* macOS (App) */,
+				4DCA93BC30D09A1000968CBD /* iOS (Extension) */,
+				4DCA93C630D09A1000968CBD /* macOS (Extension) */,
+				4DCA939B30D09A1000968CBD /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		4DCA938B30D09A0F00968CBD /* Shared (App) */ = {
+			isa = PBXGroup;
+			children = (
+				4DCA939230D09A0F00968CBD /* ViewController.swift */,
+				4DCA939330D09A1000968CBD /* Assets.xcassets */,
+				4DCA938C30D09A0F00968CBD /* Resources */,
+			);
+			path = "Shared (App)";
+			sourceTree = "<group>";
+		};
+		4DCA938C30D09A0F00968CBD /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				4DCA938D30D09A0F00968CBD /* Main.html */,
+				4DCA938F30D09A0F00968CBD /* Icon.png */,
+				4DCA939030D09A0F00968CBD /* Style.css */,
+				4DCA939130D09A0F00968CBD /* Script.js */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		4DCA939430D09A1000968CBD /* Shared (Extension) */ = {
+			isa = PBXGroup;
+			children = (
+				4DCA93E630D09A1000968CBD /* Resources */,
+				4DCA939530D09A1000968CBD /* SafariWebExtensionHandler.swift */,
+			);
+			path = "Shared (Extension)";
+			sourceTree = "<group>";
+		};
+		4DCA939B30D09A1000968CBD /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4DCA939A30D09A1000968CBD /* Shader Avatar.app */,
+				4DCA93AC30D09A1000968CBD /* Shader Avatar.app */,
+				4DCA93B830D09A1000968CBD /* Shader Avatar Extension.appex */,
+				4DCA93C230D09A1000968CBD /* Shader Avatar Extension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		4DCA939C30D09A1000968CBD /* iOS (App) */ = {
+			isa = PBXGroup;
+			children = (
+				4DCA939D30D09A1000968CBD /* AppDelegate.swift */,
+				4DCA939F30D09A1000968CBD /* SceneDelegate.swift */,
+				4DCA93A130D09A1000968CBD /* LaunchScreen.storyboard */,
+				4DCA93A430D09A1000968CBD /* Main.storyboard */,
+				4DCA93A730D09A1000968CBD /* Info.plist */,
+			);
+			path = "iOS (App)";
+			sourceTree = "<group>";
+		};
+		4DCA93AD30D09A1000968CBD /* macOS (App) */ = {
+			isa = PBXGroup;
+			children = (
+				4DCA93AE30D09A1000968CBD /* AppDelegate.swift */,
+				4DCA93B030D09A1000968CBD /* Main.storyboard */,
+				4DCA93B330D09A1000968CBD /* Info.plist */,
+			);
+			path = "macOS (App)";
+			sourceTree = "<group>";
+		};
+		4DCA93BC30D09A1000968CBD /* iOS (Extension) */ = {
+			isa = PBXGroup;
+			children = (
+				4DCA93BD30D09A1000968CBD /* Info.plist */,
+			);
+			path = "iOS (Extension)";
+			sourceTree = "<group>";
+		};
+		4DCA93C630D09A1000968CBD /* macOS (Extension) */ = {
+			isa = PBXGroup;
+			children = (
+				4DCA93C730D09A1000968CBD /* Info.plist */,
+			);
+			path = "macOS (Extension)";
+			sourceTree = "<group>";
+		};
+		4DCA93E630D09A1000968CBD /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				4DCA93E730D09A1100968CBD /* page-bridge.js */,
+				4DCA93E830D09A1100968CBD /* popup.js */,
+				4DCA93E930D09A1100968CBD /* background.js */,
+				4DCA93EA30D09A1100968CBD /* popup.html */,
+				4DCA93EB30D09A1100968CBD /* options.js */,
+				4DCA93EC30D09A1100968CBD /* icons */,
+				4DCA93ED30D09A1100968CBD /* manifest.json */,
+				4DCA93EE30D09A1100968CBD /* lib */,
+				4DCA93EF30D09A1100968CBD /* content-script.js */,
+				4DCA93F030D09A1100968CBD /* options.html */,
+				4DCA93F130D09A1100968CBD /* popup.css */,
+			);
+			name = Resources;
+			path = "Shared (Extension)";
+			sourceTree = SOURCE_ROOT;
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4DCA939930D09A1000968CBD /* Shader Avatar (iOS) */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4DCA93DC30D09A1000968CBD /* Build configuration list for PBXNativeTarget "Shader Avatar (iOS)" */;
+			buildPhases = (
+				4DCA939630D09A1000968CBD /* Sources */,
+				4DCA939730D09A1000968CBD /* Frameworks */,
+				4DCA939830D09A1000968CBD /* Resources */,
+				4DCA93DB30D09A1000968CBD /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4DCA93BB30D09A1000968CBD /* PBXTargetDependency */,
+			);
+			name = "Shader Avatar (iOS)";
+			packageProductDependencies = (
+			);
+			productName = "Shader Avatar (iOS)";
+			productReference = 4DCA939A30D09A1000968CBD /* Shader Avatar.app */;
+			productType = "com.apple.product-type.application";
+		};
+		4DCA93AB30D09A1000968CBD /* Shader Avatar (macOS) */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4DCA93E330D09A1000968CBD /* Build configuration list for PBXNativeTarget "Shader Avatar (macOS)" */;
+			buildPhases = (
+				4DCA93A830D09A1000968CBD /* Sources */,
+				4DCA93A930D09A1000968CBD /* Frameworks */,
+				4DCA93AA30D09A1000968CBD /* Resources */,
+				4DCA93E230D09A1000968CBD /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4DCA93C530D09A1000968CBD /* PBXTargetDependency */,
+			);
+			name = "Shader Avatar (macOS)";
+			packageProductDependencies = (
+			);
+			productName = "Shader Avatar (macOS)";
+			productReference = 4DCA93AC30D09A1000968CBD /* Shader Avatar.app */;
+			productType = "com.apple.product-type.application";
+		};
+		4DCA93B730D09A1000968CBD /* Shader Avatar Extension (iOS) */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4DCA93D830D09A1000968CBD /* Build configuration list for PBXNativeTarget "Shader Avatar Extension (iOS)" */;
+			buildPhases = (
+				4DCA93B430D09A1000968CBD /* Sources */,
+				4DCA93B530D09A1000968CBD /* Frameworks */,
+				4DCA93B630D09A1000968CBD /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Shader Avatar Extension (iOS)";
+			packageProductDependencies = (
+			);
+			productName = "Shader Avatar Extension (iOS)";
+			productReference = 4DCA93B830D09A1000968CBD /* Shader Avatar Extension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		4DCA93C130D09A1000968CBD /* Shader Avatar Extension (macOS) */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4DCA93DF30D09A1000968CBD /* Build configuration list for PBXNativeTarget "Shader Avatar Extension (macOS)" */;
+			buildPhases = (
+				4DCA93BE30D09A1000968CBD /* Sources */,
+				4DCA93BF30D09A1000968CBD /* Frameworks */,
+				4DCA93C030D09A1000968CBD /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Shader Avatar Extension (macOS)";
+			packageProductDependencies = (
+			);
+			productName = "Shader Avatar Extension (macOS)";
+			productReference = 4DCA93C230D09A1000968CBD /* Shader Avatar Extension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4DCA938730D09A0F00968CBD /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2660;
+				LastUpgradeCheck = 2660;
+				TargetAttributes = {
+					4DCA939930D09A1000968CBD = {
+						CreatedOnToolsVersion = 26.6;
+					};
+					4DCA93AB30D09A1000968CBD = {
+						CreatedOnToolsVersion = 26.6;
+					};
+					4DCA93B730D09A1000968CBD = {
+						CreatedOnToolsVersion = 26.6;
+					};
+					4DCA93C130D09A1000968CBD = {
+						CreatedOnToolsVersion = 26.6;
+					};
+				};
+			};
+			buildConfigurationList = 4DCA938A30D09A0F00968CBD /* Build configuration list for PBXProject "Shader Avatar" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 4DCA938630D09A0F00968CBD;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 4DCA939B30D09A1000968CBD /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4DCA939930D09A1000968CBD /* Shader Avatar (iOS) */,
+				4DCA93AB30D09A1000968CBD /* Shader Avatar (macOS) */,
+				4DCA93B730D09A1000968CBD /* Shader Avatar Extension (iOS) */,
+				4DCA93C130D09A1000968CBD /* Shader Avatar Extension (macOS) */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		4DCA939830D09A1000968CBD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4DCA93CA30D09A1000968CBD /* Icon.png in Resources */,
+				4DCA93A330D09A1000968CBD /* LaunchScreen.storyboard in Resources */,
+				4DCA93C830D09A1000968CBD /* Main.html in Resources */,
+				4DCA93CE30D09A1000968CBD /* Script.js in Resources */,
+				4DCA93D230D09A1000968CBD /* Assets.xcassets in Resources */,
+				4DCA93A630D09A1000968CBD /* Main.storyboard in Resources */,
+				4DCA93CC30D09A1000968CBD /* Style.css in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DCA93AA30D09A1000968CBD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4DCA93CB30D09A1000968CBD /* Icon.png in Resources */,
+				4DCA93CD30D09A1000968CBD /* Style.css in Resources */,
+				4DCA93B230D09A1000968CBD /* Main.storyboard in Resources */,
+				4DCA93CF30D09A1000968CBD /* Script.js in Resources */,
+				4DCA93D330D09A1000968CBD /* Assets.xcassets in Resources */,
+				4DCA93C930D09A1000968CBD /* Main.html in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DCA93B630D09A1000968CBD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4DCA940730D09A1100968CBD /* popup.css in Resources */,
+				4DCA93FD30D09A1100968CBD /* page-bridge.js in Resources */,
+				4DCA940330D09A1100968CBD /* manifest.json in Resources */,
+				4DCA940430D09A1100968CBD /* lib in Resources */,
+				4DCA940030D09A1100968CBD /* popup.html in Resources */,
+				4DCA93FF30D09A1100968CBD /* background.js in Resources */,
+				4DCA940530D09A1100968CBD /* content-script.js in Resources */,
+				4DCA940230D09A1100968CBD /* icons in Resources */,
+				4DCA940630D09A1100968CBD /* options.html in Resources */,
+				4DCA93FE30D09A1100968CBD /* popup.js in Resources */,
+				4DCA940130D09A1100968CBD /* options.js in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DCA93C030D09A1000968CBD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4DCA93FC30D09A1100968CBD /* popup.css in Resources */,
+				4DCA93F230D09A1100968CBD /* page-bridge.js in Resources */,
+				4DCA93F830D09A1100968CBD /* manifest.json in Resources */,
+				4DCA93F930D09A1100968CBD /* lib in Resources */,
+				4DCA93F530D09A1100968CBD /* popup.html in Resources */,
+				4DCA93F430D09A1100968CBD /* background.js in Resources */,
+				4DCA93FA30D09A1100968CBD /* content-script.js in Resources */,
+				4DCA93F730D09A1100968CBD /* icons in Resources */,
+				4DCA93FB30D09A1100968CBD /* options.html in Resources */,
+				4DCA93F330D09A1100968CBD /* popup.js in Resources */,
+				4DCA93F630D09A1100968CBD /* options.js in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4DCA939630D09A1000968CBD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4DCA93D030D09A1000968CBD /* ViewController.swift in Sources */,
+				4DCA939E30D09A1000968CBD /* AppDelegate.swift in Sources */,
+				4DCA93A030D09A1000968CBD /* SceneDelegate.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DCA93A830D09A1000968CBD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4DCA93D130D09A1000968CBD /* ViewController.swift in Sources */,
+				4DCA93AF30D09A1000968CBD /* AppDelegate.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DCA93B430D09A1000968CBD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4DCA93D430D09A1000968CBD /* SafariWebExtensionHandler.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4DCA93BE30D09A1000968CBD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4DCA93D530D09A1000968CBD /* SafariWebExtensionHandler.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		4DCA93BB30D09A1000968CBD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4DCA93B730D09A1000968CBD /* Shader Avatar Extension (iOS) */;
+			targetProxy = 4DCA93BA30D09A1000968CBD /* PBXContainerItemProxy */;
+		};
+		4DCA93C530D09A1000968CBD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4DCA93C130D09A1000968CBD /* Shader Avatar Extension (macOS) */;
+			targetProxy = 4DCA93C430D09A1000968CBD /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		4DCA938D30D09A0F00968CBD /* Main.html */ = {
+			isa = PBXVariantGroup;
+			children = (
+				4DCA938E30D09A0F00968CBD /* Base */,
+			);
+			name = Main.html;
+			sourceTree = "<group>";
+		};
+		4DCA93A130D09A1000968CBD /* LaunchScreen.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				4DCA93A230D09A1000968CBD /* Base */,
+			);
+			name = LaunchScreen.storyboard;
+			sourceTree = "<group>";
+		};
+		4DCA93A430D09A1000968CBD /* Main.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				4DCA93A530D09A1000968CBD /* Base */,
+			);
+			name = Main.storyboard;
+			sourceTree = "<group>";
+		};
+		4DCA93B030D09A1000968CBD /* Main.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				4DCA93B130D09A1000968CBD /* Base */,
+			);
+			name = Main.storyboard;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		4DCA93D630D09A1000968CBD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		4DCA93D730D09A1000968CBD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		4DCA93D930D09A1000968CBD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "iOS (Extension)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Shader Avatar Extension";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.shaderavatar.extension.Extension;
+				PRODUCT_NAME = "Shader Avatar Extension";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4DCA93DA30D09A1000968CBD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "iOS (Extension)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Shader Avatar Extension";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.shaderavatar.extension.Extension;
+				PRODUCT_NAME = "Shader Avatar Extension";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		4DCA93DD30D09A1000968CBD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "iOS (App)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Shader Avatar";
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UIMainStoryboardFile = Main;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+					"-framework",
+					WebKit,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.shaderavatar.extension;
+				PRODUCT_NAME = "Shader Avatar";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4DCA93DE30D09A1000968CBD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "iOS (App)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Shader Avatar";
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UIMainStoryboardFile = Main;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+					"-framework",
+					WebKit,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.shaderavatar.extension;
+				PRODUCT_NAME = "Shader Avatar";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		4DCA93E030D09A1000968CBD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "macOS (Extension)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Shader Avatar Extension";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 10.14;
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.shaderavatar.extension.Extension;
+				PRODUCT_NAME = "Shader Avatar Extension";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		4DCA93E130D09A1000968CBD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "macOS (Extension)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Shader Avatar Extension";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 10.14;
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.shaderavatar.extension.Extension;
+				PRODUCT_NAME = "Shader Avatar Extension";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		4DCA93E430D09A1000968CBD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "macOS (App)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Shader Avatar";
+				INFOPLIST_KEY_NSMainStoryboardFile = Main;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 10.14;
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+					"-framework",
+					WebKit,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.shaderavatar.extension;
+				PRODUCT_NAME = "Shader Avatar";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		4DCA93E530D09A1000968CBD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "macOS (App)/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Shader Avatar";
+				INFOPLIST_KEY_NSMainStoryboardFile = Main;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 10.14;
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"-framework",
+					SafariServices,
+					"-framework",
+					WebKit,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.shaderavatar.extension;
+				PRODUCT_NAME = "Shader Avatar";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4DCA938A30D09A0F00968CBD /* Build configuration list for PBXProject "Shader Avatar" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4DCA93D630D09A1000968CBD /* Debug */,
+				4DCA93D730D09A1000968CBD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4DCA93D830D09A1000968CBD /* Build configuration list for PBXNativeTarget "Shader Avatar Extension (iOS)" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4DCA93D930D09A1000968CBD /* Debug */,
+				4DCA93DA30D09A1000968CBD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4DCA93DC30D09A1000968CBD /* Build configuration list for PBXNativeTarget "Shader Avatar (iOS)" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4DCA93DD30D09A1000968CBD /* Debug */,
+				4DCA93DE30D09A1000968CBD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4DCA93DF30D09A1000968CBD /* Build configuration list for PBXNativeTarget "Shader Avatar Extension (macOS)" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4DCA93E030D09A1000968CBD /* Debug */,
+				4DCA93E130D09A1000968CBD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4DCA93E330D09A1000968CBD /* Build configuration list for PBXNativeTarget "Shader Avatar (macOS)" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4DCA93E430D09A1000968CBD /* Debug */,
+				4DCA93E530D09A1000968CBD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 4DCA938730D09A0F00968CBD /* Project object */;
+}

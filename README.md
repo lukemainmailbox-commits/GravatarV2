@@ -44,15 +44,51 @@ Just like live audio input, the shared **Camera Layer Bar** is completely option
 
 ---
 
-## Quick Start
+## Running in Your Browser
 
-Because the app uses native browser ES modules (`<script type="module">`), serve the directory over HTTP rather than opening `index.html` via `file://`:
+For a complete step-by-step setup guide covering local execution, test extension sideloading, and production extension installation, see [INSTALL.md](./INSTALL.md).
+
+Because the app uses native browser ES modules (`<script type="module">`), opening `index.html` directly with `file://` will be blocked by browser CORS restrictions. Serving the folder over `http://localhost` (or `http://127.0.0.1`) also provides the **secure context** browsers require for microphone, tab audio, and webcam permissions.
+
+### Prerequisites
+- Any modern **WebGL2-capable browser** (Chrome, Edge, Firefox, or Safari).
+- A local static HTTP server (such as Python 3, which is pre-installed on macOS and most Linux distributions).
+
+### Step 1 — Start a local web server
+From the repository root directory, start a static server on port `8123`:
 
 ```bash
+# macOS / Linux (Python 3)
 python3 -m http.server 8123
+
+# Windows (Python 3)
+py -m http.server 8123
 ```
 
-Then open **http://localhost:8123/** in any WebGL2-capable browser (Chrome, Firefox, Safari, Edge).
+If you prefer Node.js:
+
+```bash
+npx --yes serve -l 8123
+```
+
+### Step 2 — Open the page in your browser
+Navigate to:
+
+- **http://localhost:8123/** (or **http://127.0.0.1:8123/**)
+
+You can also open a specific shader directly via its URL hash (`#mandelbulb`, `#techno`, `#horizon`, `#singularity`, `#voice`):
+
+- **http://localhost:8123/#voice**
+
+### Step 3 — Enable optional Audio & Camera
+Microphone, tab/system audio, and camera inputs start **off** by default. To activate them:
+1. Click **Mic / Input** (or **Device / Tab** for browser/system audio) in the Audio Input Bar, or **Camera** in the Camera Layer Bar.
+2. Accept the browser's permission prompt when asked.
+
+### Stopping & Troubleshooting
+- Press `Ctrl + C` in your terminal to stop the local web server.
+- **Mic or camera permission blocked:** Make sure you opened `http://localhost:8123/` or `http://127.0.0.1:8123/` rather than a raw LAN IP over plain `http://` (browsers restrict `getUserMedia` on non-localhost HTTP origins).
+- **WebGL2 initialization error:** Ensure hardware acceleration is enabled in your browser settings and that your browser supports WebGL2.
 
 ---
 
@@ -104,6 +140,31 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
     ├── camera-gpu.test.js      # Unit tests for camera texture upload, FBO resizing, and compositing gating
     └── shader-contract.test.js # Static contract tests for DOM, GLSL uniforms, camera compositor, and fullscreen
 ```
+
+---
+
+## Browser Extension (Personal Video Call Avatar)
+
+The **Voice Orb** and **Singularity** shaders are packaged as a Chrome Web Store–ready **Manifest V3 browser extension** in [`extension/`](./extension/) so you can take them into any browser video call (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi) as your personal outgoing video & audio avatar.
+
+- **Architecture & Setup Guide**: See [AVATAR_EXTENSION.md](./AVATAR_EXTENSION.md).
+- **Safari Web Extension & Xcode App**: See [SAFARI_EXTENSION.md](./SAFARI_EXTENSION.md).
+- **Store Listing & Privacy Policy**: See [store/STORE_LISTING.md](./store/STORE_LISTING.md) and [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md).
+- **Rebuild Extension Bundle**:
+  ```bash
+  deno run --allow-read --allow-write scripts/build-extension.js
+  ```
+- **Package for Chrome Web Store**:
+  ```bash
+  deno run --allow-read --allow-write scripts/package-cws.js
+  ```
+  Generates store graphics in `store/assets/` and the audited upload archive [`dist/cws/shader-avatar-cws-v1.0.0.zip`](./dist/cws/shader-avatar-cws-v1.0.0.zip).
+- **Build Safari Web Extension & Xcode Project**:
+  ```bash
+  deno run --allow-read --allow-write --allow-run scripts/build-safari.js
+  ```
+  Generates `dist/safari/web-extension/` and the macOS/iOS Swift project in `safari/Shader Avatar/`.
+- **Install Unpacked**: Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `extension/` folder.
 
 ---
 

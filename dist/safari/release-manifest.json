@@ -1,0 +1,138 @@
+{
+  "target": "safari-web-extension",
+  "version": "1.0.0",
+  "minSafariVersion": "16.4",
+  "entryCount": 26,
+  "entries": [
+    {
+      "path": "background.js",
+      "sizeBytes": 1154,
+      "sha256": "de731e8b7d98337f5d5a6dc792362a2ff74c780ad5a66fd4416a5d47728c8155"
+    },
+    {
+      "path": "content-script.js",
+      "sizeBytes": 8498,
+      "sha256": "f7f51f91ef708b170534bce7f077a722c0d55d1ff2a19e265cc1379801f53df5"
+    },
+    {
+      "path": "icons/icon-128.png",
+      "sizeBytes": 9856,
+      "sha256": "96952b5b6629b16618f0f280c8b543ca2c2d0c01976f19dc858b6f9e1a50b04b"
+    },
+    {
+      "path": "icons/icon-16.png",
+      "sizeBytes": 397,
+      "sha256": "056ce8bd3c5e5ee3f7eb8bedd8ff8c750d269434cbf48e8d8d062deec5cc5a35"
+    },
+    {
+      "path": "icons/icon-256.png",
+      "sizeBytes": 33330,
+      "sha256": "bd384df6cd448888f4719b11ba61e9cf5d3a5105a82832f9b84c9d758e816375"
+    },
+    {
+      "path": "icons/icon-32.png",
+      "sizeBytes": 1126,
+      "sha256": "9ae97badd31928effa45d765a7308428d002b61fbe1f397566f25c79a6932a4c"
+    },
+    {
+      "path": "icons/icon-48.png",
+      "sizeBytes": 2153,
+      "sha256": "5302a95265825f82b9b5cd41fb15e62a0443049a5484ed6b1f702fab38844916"
+    },
+    {
+      "path": "icons/icon-512.png",
+      "sizeBytes": 83095,
+      "sha256": "5d63911a24ba2569c2dca18bed86278670d7a5e433fd263df6a0339a28fb5a2e"
+    },
+    {
+      "path": "lib/audio-analysis.js",
+      "sizeBytes": 11400,
+      "sha256": "aadaed7437014acbbcdcd6bce18db205845069e93550ce7b8b92b60ca5611a32"
+    },
+    {
+      "path": "lib/audio-capture.js",
+      "sizeBytes": 15011,
+      "sha256": "7aa3931e64af590741913e3140569300ad2799ee4752cce6e691df99504d9148"
+    },
+    {
+      "path": "lib/audio-gpu.js",
+      "sizeBytes": 6660,
+      "sha256": "d32d3f5de290b1ed771a0ab217e880adbe41dd48ea832727f72f833c0e0bc4f2"
+    },
+    {
+      "path": "lib/avatar-audio-pipeline.js",
+      "sizeBytes": 17909,
+      "sha256": "b1ca6b9327bb1012c6cd12c253425742c056e14751396eb757f3e4764944a434"
+    },
+    {
+      "path": "lib/avatar-engine.js",
+      "sizeBytes": 24207,
+      "sha256": "22540ffa7c3668af59c3932c293c50d20246bdd1657837f50c7dc49a89cb5d4d"
+    },
+    {
+      "path": "lib/avatar-settings.js",
+      "sizeBytes": 10759,
+      "sha256": "6bd3d950ae85f0a0867af9753720e47275597ad3400bd24088399ef2009e53d4"
+    },
+    {
+      "path": "lib/camera-capture.js",
+      "sizeBytes": 12648,
+      "sha256": "33619e321512f8fe85a5d91b62fec9b06b703e012a5783ea1d0da1a6c55164f9"
+    },
+    {
+      "path": "lib/camera-gpu.js",
+      "sizeBytes": 10239,
+      "sha256": "436903b90a89abe8082fef2c0d29a660a3ec1519295d4a2cb305e5d0bb4d5102"
+    },
+    {
+      "path": "lib/extension/popup-controller.js",
+      "sizeBytes": 40325,
+      "sha256": "a2155d8bce2f03a872827dd5066a9aca6efec83c90929f1f12ce46031417612a"
+    },
+    {
+      "path": "lib/extension/webext-api.js",
+      "sizeBytes": 12089,
+      "sha256": "1a8783938ebabfd69f89e2572a28d3a8ad45408f6b98c24dfbbe560c95d31b82"
+    },
+    {
+      "path": "lib/shaders/avatar-shaders.js",
+      "sizeBytes": 24870,
+      "sha256": "224dc6999c4d16314b29f310f9d5bfc53759c1b7adce410870cc6e699a0ba809"
+    },
+    {
+      "path": "manifest.json",
+      "sizeBytes": 1909,
+      "sha256": "049ee2b3830897dcdae4df98c230a35a96e61ef097c784c52e287d900da1f82d"
+    },
+    {
+      "path": "options.html",
+      "sizeBytes": 6306,
+      "sha256": "c17e316c4061bcf8531ba2819c8e6b9b720ff030623a7a7aa841249578345b23"
+    },
+    {
+      "path": "options.js",
+      "sizeBytes": 5957,
+      "sha256": "b29bceb2052aafce035fc1a36c327e4b416cca05c0852e4396c18c32d2b41777"
+    },
+    {
+      "path": "page-bridge.js",
+      "sizeBytes": 156760,
+      "sha256": "49667b0fa0589a067c665c10280847c381ff45f729d58805c515859ae3cdea23"
+    },
+    {
+      "path": "popup.css",
+      "sizeBytes": 6341,
+      "sha256": "458778de2e49ed972c769f545f73c265e7b1d6d50c202ddab98acb227159fb4d"
+    },
+    {
+      "path": "popup.html",
+      "sizeBytes": 10136,
+      "sha256": "6bb5b8cb4923bb61e4d0172fe0054efa43232c15c1c124978b1c332db046080a"
+    },
+    {
+      "path": "popup.js",
+      "sizeBytes": 146,
+      "sha256": "61a222caa196bdf61ebe9fac5d5ebf9afd7dbd0c68a6dd5a06ba335a842fa1f7"
+    }
+  ]
+}

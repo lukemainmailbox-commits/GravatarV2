@@ -1,0 +1,99 @@
+# Chrome Web Store Listing & Submission Guide
+
+Copy and paste the fields below directly into the **Chrome Web Store Developer Dashboard** when publishing `dist/cws/shader-avatar-cws-v1.0.0.zip`.
+
+---
+
+## 1. Store Listing Tab
+
+- **Item Name** *(39 / 75 chars)*:
+  ```text
+  Shader Avatar — Voice Orb & Singularity
+  ```
+- **Summary / Short Description** *(131 / 132 chars — matches `manifest.json`)*:
+  ```text
+  Apply live audio-reactive Voice Orb and Singularity GLSL shaders to your outgoing video and audio feeds on any browser video call.
+  ```
+- **Category**: `Communication`
+- **Language**: `English`
+
+### Full Store Description
+```text
+Turn any browser-based voice or video call into a personal, privacy-first GLSL visual presence.
+
+Shader Avatar — Voice Orb & Singularity renders real-time WebGL2 (GLSL ES 3.00) fragment shaders directly into your outgoing WebRTC camera and microphone streams—no OS drivers, virtual webcam installs, or cloud servers required.
+
+TWO AUDIO-REACTIVE AVATARS
+• Voice Orb: A calm, studio-lit 3D liquid glass sphere tuned for human speech frequencies. Smoothly illuminates as you speak and dims into a serene standby glow during silence. Includes 4 studio palettes (Studio Azure, Aurora Silk, Warm Amber, Iridescent Pearl) plus Fluidity and Glow controls.
+• Singularity: A relativistic black hole with gravitationally lensed stars, Doppler-beamed accretion disk plasma driven by live FFT frequencies, and a waveform-rippled photon ring. Includes 4 cosmic palettes (Gargantua Gold, Quasar Cyan, Event Crimson, Void Violet) plus Spin and Gravity controls.
+
+DESIGNED FOR REAL VIDEO CALLS
+• Works with Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi Meet, Gather, and any standard WebRTC app.
+• Two Call Modes:
+  1. Replace Default Camera — automatically replaces your default camera stream in calls.
+  2. Virtual Device Only — exposes "Shader Avatar Camera (Voice Orb / Singularity)" and "Shader Avatar Mic" in your call's device picker.
+• Outgoing Mic Modes: Choose Clean Passthrough, Studio Voice (gentle high-pass + compression), or Mute (Standby).
+• Optional Camera Layer with Privacy Blur: Keep your webcam completely off, or blend a heavily blurred ambient wash of your camera beneath the shader.
+• Live Mid-Call Controls & Portable Profiles: Switch shaders, palettes, resolution (720p/480p/360p), or FPS (24/30/60) live during a call, and export/import your settings as JSON.
+
+100% LOCAL & PRIVATE
+• Every WebGL2 frame and Web Audio FFT buffer is computed strictly on your device.
+• Zero telemetry, zero analytics, and zero external network requests.
+```
+
+---
+
+## 2. Privacy Practices Tab
+
+### Single Purpose Statement
+```text
+Renders a local, audio-reactive WebGL2 shader avatar (Voice Orb or Singularity) into the user's outgoing browser video and audio streams during web-based voice and video calls.
+```
+
+### Permission Justifications
+- **`storage`**:
+  ```text
+  Used solely to save and synchronize the user's local avatar settings (selected shader, palette, slider parameters, output resolution/FPS, audio mode, and optional camera blur preferences) across tabs via chrome.storage.sync (with local fallback).
+  ```
+- **Host / Content Script Scope (`https://*/*`)**:
+  ```text
+  WebRTC video calls occur on a wide variety of HTTPS domains beyond public meeting apps—including custom enterprise portals, telehealth rooms, university LMS platforms, and self-hosted Jitsi/WebRTC instances. To wrap navigator.mediaDevices.enumerateDevices() and navigator.mediaDevices.getUserMedia() before the call app initializes, the content script runs at document_start on HTTPS pages. It does not read page DOM content, cookies, form inputs, or network requests, and it makes zero external network calls.
+  ```
+
+### Data Usage Certification
+- **Does this extension collect user data?** -> **No** (leave all data-type checkboxes unchecked).
+- **Certification checkboxes**:
+  - [x] I do not sell or transfer user data to third parties, outside of the approved use cases.
+  - [x] I do not use or transfer user data for purposes that are unrelated to my item's single purpose.
+  - [x] I do not use or transfer user data to determine creditworthiness or for lending purposes.
+- **Privacy Policy URL**: Host `store/privacy-policy.html` on GitHub Pages (or any HTTPS static URL) and paste that HTTPS URL into the Privacy Policy URL field.
+
+---
+
+## 3. Reviewer Verification Instructions (For CWS Review Team)
+
+Include these instructions in the **Testing Instructions** field on the Privacy / Submission tab so reviewers can verify behavior in under 2 minutes:
+
+```text
+1. Install the extension and click the toolbar icon ("Shader Avatar") to view the live WebGL2 Voice Orb preview. Click "Singularity" to switch shaders and adjust Spin/Gravity/Palette sliders.
+2. Open a standard HTTPS WebRTC test page such as https://webrtc.github.io/samples/src/content/getusermedia/gum/ (or join a Google Meet / Jitsi Meet preview).
+3. Click "Open camera" on the test page:
+   - In default "Replace Default Camera" mode, the page receives the live WebGL2 Voice Orb video stream directly without requiring a physical webcam.
+   - Switch to "Singularity" in the extension popup to observe the live stream update immediately in-place.
+4. Switch Call Mode to "Virtual Device Only" in the popup and inspect navigator.mediaDevices.enumerateDevices() (or a call app's device picker) to see "Shader Avatar Camera (Voice Orb / Singularity)" and "Shader Avatar Mic".
+5. No login, payment, or external server account is required. All rendering is 100% local.
+```
+
+---
+
+## 4. Upload Assets Checklist
+
+| Dashboard Field | File in Repository | Specification |
+| --- | --- | --- |
+| **Package ZIP** | `dist/cws/shader-avatar-cws-v1.0.0.zip` | MV3 root `manifest.json`, policy-audited |
+| **Store Icon** | `store/assets/store-icon-128x128.png` | `128×128` PNG (96×96 artwork + 16px safe padding) |
+| **Screenshot 1** | `store/assets/screenshot-1-voice-orb-1280x800.png` | `1280×800` opaque 24-bit RGB PNG |
+| **Screenshot 2** | `store/assets/screenshot-2-singularity-1280x800.png` | `1280×800` opaque 24-bit RGB PNG |
+| **Small Promo Tile** | `store/assets/promo-small-440x280.png` | `440×280` opaque 24-bit RGB PNG |
+| **Marquee Promo Tile** | `store/assets/promo-marquee-1400x560.png` | `1400×560` opaque 24-bit RGB PNG |
+| **Privacy Policy** | `store/privacy-policy.html` (host over HTTPS) | Zero data collection, MV3 Limited Use compliant |

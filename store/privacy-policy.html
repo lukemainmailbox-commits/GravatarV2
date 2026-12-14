@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Shader Avatar (Voice Orb &amp; Singularity)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d12;
+      --surface: #141923;
+      --border: #2c384b;
+      --text: #f1f5f9;
+      --muted: #a9b4c6;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px;
+    }
+    h1 { margin-top: 0; font-size: 1.7rem; }
+    h2 { margin-top: 1.6em; font-size: 1.15rem; color: var(--accent); }
+    p, li { color: var(--text); }
+    .meta { color: var(--muted); font-size: 0.92rem; }
+    code {
+      background: #0b0d12;
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-size: 0.9em;
+    }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Privacy Policy — Shader Avatar (Voice Orb &amp; Singularity)</h1>
+    <p class="meta"><strong>Effective Date:</strong> December 14, 2026 &middot; <strong>Version:</strong> 1.0.0</p>
+
+    <h2>1. Zero Data Collection</h2>
+    <p>
+      <strong>Shader Avatar — Voice Orb &amp; Singularity</strong> operates 100% locally inside your browser.
+      We do not collect, transmit, store, sell, or share any personal data, webcam video, microphone audio,
+      browsing history, page DOM contents, cookies, or usage analytics.
+    </p>
+
+    <h2>2. On-Device Camera &amp; Microphone Processing</h2>
+    <ul>
+      <li><strong>Local GPU &amp; Audio Only:</strong> All WebGL2 shader rendering, FFT/waveform analysis, and optional camera compositing execute exclusively on your device via WebGL2 and the Web Audio API.</li>
+      <li><strong>Camera Off by Default:</strong> Your physical webcam is never opened unless you explicitly toggle <em>Enable Camera</em> on.</li>
+      <li><strong>Privacy Blur by Default:</strong> When the optional camera layer is enabled, <em>Privacy Blur</em> downsamples your feed into an ambient color wash.</li>
+      <li><strong>Immediate Track Teardown:</strong> Turning off the camera layer or leaving a call immediately stops all underlying hardware camera and microphone tracks.</li>
+    </ul>
+
+    <h2>3. Local Preferences &amp; Permissions</h2>
+    <ul>
+      <li><code>storage</code>: Stores only your non-personal shader preferences (active shader, palette, sliders, resolution, FPS, and audio mode) in <code>chrome.storage.sync</code> (with <code>chrome.storage.local</code> fallback).</li>
+      <li><code>https://*/*</code> content scripts: Registers the virtual camera/mic wrapper on <code>navigator.mediaDevices</code> across HTTPS video call web apps (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi, and custom WebRTC portals). The extension never reads page content and makes zero external network requests.</li>
+    </ul>
+
+    <h2>4. Chrome Web Store Limited Use Policy</h2>
+    <p>
+      Shader Avatar complies with the Chrome Web Store User Data Policy and Limited Use requirements. Because no user data is collected or transmitted to external servers, user data is never sold, shared with third parties, or used for advertising or model training.
+    </p>
+  </main>
+</body>
+</html>
