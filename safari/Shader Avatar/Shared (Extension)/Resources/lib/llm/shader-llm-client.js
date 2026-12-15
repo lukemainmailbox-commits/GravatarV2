@@ -6,7 +6,7 @@ export const LLM_PROVIDERS = Object.freeze({
     id: "gemini",
     label: "Google Gemini API",
     defaultEndpoint: "https://generativelanguage.googleapis.com/v1beta",
-    defaultModel: "gemini-2.5-flash",
+    defaultModel: "gemini-3.5-flash-lite",
     requiresApiKey: true,
   }),
   openai: Object.freeze({
@@ -58,9 +58,10 @@ export function sanitizeLlmConfig(raw) {
   const endpointUrl = typeof src.endpointUrl === "string" && src.endpointUrl.trim()
     ? src.endpointUrl.trim().slice(0, 500)
     : meta.defaultEndpoint;
-  const model = typeof src.model === "string" && src.model.trim()
-    ? src.model.trim().slice(0, 120)
-    : meta.defaultModel;
+  const rawModel = typeof src.model === "string" ? src.model.trim().slice(0, 120) : "";
+  const model = !rawModel || (provider === "gemini" && rawModel === "gemini-2.5-flash")
+    ? meta.defaultModel
+    : rawModel;
   const apiKey = typeof src.apiKey === "string" ? src.apiKey.trim().slice(0, 512) : "";
   return { provider, endpointUrl, model, apiKey };
 }

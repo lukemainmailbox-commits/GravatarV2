@@ -7,88 +7,88 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		4D248C2830D1CAFC00233E6E /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D248C2730D1CAFC00233E6E /* AppDelegate.swift */; };
-		4D248C2A30D1CAFC00233E6E /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D248C2930D1CAFC00233E6E /* SceneDelegate.swift */; };
-		4D248C2D30D1CAFC00233E6E /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C2B30D1CAFC00233E6E /* LaunchScreen.storyboard */; };
-		4D248C3030D1CAFC00233E6E /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C2E30D1CAFC00233E6E /* Main.storyboard */; };
-		4D248C3930D1CAFC00233E6E /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D248C3830D1CAFC00233E6E /* AppDelegate.swift */; };
-		4D248C3C30D1CAFC00233E6E /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C3A30D1CAFC00233E6E /* Main.storyboard */; };
-		4D248C4330D1CAFC00233E6E /* Shader Avatar Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4D248C4230D1CAFC00233E6E /* Shader Avatar Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		4D248C4D30D1CAFC00233E6E /* Shader Avatar Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4D248C4C30D1CAFC00233E6E /* Shader Avatar Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		4D248C5230D1CAFC00233E6E /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C1730D1CAFB00233E6E /* Main.html */; };
-		4D248C5330D1CAFC00233E6E /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C1730D1CAFB00233E6E /* Main.html */; };
-		4D248C5430D1CAFC00233E6E /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C1930D1CAFB00233E6E /* Icon.png */; };
-		4D248C5530D1CAFC00233E6E /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C1930D1CAFB00233E6E /* Icon.png */; };
-		4D248C5630D1CAFC00233E6E /* Style.css in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C1A30D1CAFB00233E6E /* Style.css */; };
-		4D248C5730D1CAFC00233E6E /* Style.css in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C1A30D1CAFB00233E6E /* Style.css */; };
-		4D248C5830D1CAFC00233E6E /* Script.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C1B30D1CAFB00233E6E /* Script.js */; };
-		4D248C5930D1CAFC00233E6E /* Script.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C1B30D1CAFB00233E6E /* Script.js */; };
-		4D248C5A30D1CAFC00233E6E /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D248C1C30D1CAFB00233E6E /* ViewController.swift */; };
-		4D248C5B30D1CAFC00233E6E /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D248C1C30D1CAFB00233E6E /* ViewController.swift */; };
-		4D248C5C30D1CAFC00233E6E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C1D30D1CAFC00233E6E /* Assets.xcassets */; };
-		4D248C5D30D1CAFC00233E6E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C1D30D1CAFC00233E6E /* Assets.xcassets */; };
-		4D248C5E30D1CAFC00233E6E /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D248C1F30D1CAFC00233E6E /* SafariWebExtensionHandler.swift */; };
-		4D248C5F30D1CAFC00233E6E /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D248C1F30D1CAFC00233E6E /* SafariWebExtensionHandler.swift */; };
-		4D248C7C30D1CAFD00233E6E /* page-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7130D1CAFD00233E6E /* page-bridge.js */; };
-		4D248C7D30D1CAFD00233E6E /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7230D1CAFD00233E6E /* popup.js */; };
-		4D248C7E30D1CAFD00233E6E /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7330D1CAFD00233E6E /* background.js */; };
-		4D248C7F30D1CAFD00233E6E /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7430D1CAFD00233E6E /* popup.html */; };
-		4D248C8030D1CAFD00233E6E /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7530D1CAFD00233E6E /* options.js */; };
-		4D248C8130D1CAFD00233E6E /* icons in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7630D1CAFD00233E6E /* icons */; };
-		4D248C8230D1CAFD00233E6E /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7730D1CAFD00233E6E /* manifest.json */; };
-		4D248C8330D1CAFD00233E6E /* lib in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7830D1CAFD00233E6E /* lib */; };
-		4D248C8430D1CAFD00233E6E /* content-script.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7930D1CAFD00233E6E /* content-script.js */; };
-		4D248C8530D1CAFD00233E6E /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7A30D1CAFD00233E6E /* options.html */; };
-		4D248C8630D1CAFD00233E6E /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7B30D1CAFD00233E6E /* popup.css */; };
-		4D248C8730D1CAFD00233E6E /* page-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7130D1CAFD00233E6E /* page-bridge.js */; };
-		4D248C8830D1CAFD00233E6E /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7230D1CAFD00233E6E /* popup.js */; };
-		4D248C8930D1CAFD00233E6E /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7330D1CAFD00233E6E /* background.js */; };
-		4D248C8A30D1CAFD00233E6E /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7430D1CAFD00233E6E /* popup.html */; };
-		4D248C8B30D1CAFD00233E6E /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7530D1CAFD00233E6E /* options.js */; };
-		4D248C8C30D1CAFD00233E6E /* icons in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7630D1CAFD00233E6E /* icons */; };
-		4D248C8D30D1CAFD00233E6E /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7730D1CAFD00233E6E /* manifest.json */; };
-		4D248C8E30D1CAFD00233E6E /* lib in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7830D1CAFD00233E6E /* lib */; };
-		4D248C8F30D1CAFD00233E6E /* content-script.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7930D1CAFD00233E6E /* content-script.js */; };
-		4D248C9030D1CAFD00233E6E /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7A30D1CAFD00233E6E /* options.html */; };
-		4D248C9130D1CAFD00233E6E /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = 4D248C7B30D1CAFD00233E6E /* popup.css */; };
+		4D42795330D1E18B00817A50 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D42795230D1E18B00817A50 /* AppDelegate.swift */; };
+		4D42795530D1E18B00817A50 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D42795430D1E18B00817A50 /* SceneDelegate.swift */; };
+		4D42795830D1E18B00817A50 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 4D42795630D1E18B00817A50 /* LaunchScreen.storyboard */; };
+		4D42795B30D1E18B00817A50 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 4D42795930D1E18B00817A50 /* Main.storyboard */; };
+		4D42796430D1E18B00817A50 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D42796330D1E18B00817A50 /* AppDelegate.swift */; };
+		4D42796730D1E18B00817A50 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 4D42796530D1E18B00817A50 /* Main.storyboard */; };
+		4D42796E30D1E18B00817A50 /* Shader Avatar Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4D42796D30D1E18B00817A50 /* Shader Avatar Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4D42797830D1E18B00817A50 /* Shader Avatar Extension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4D42797730D1E18B00817A50 /* Shader Avatar Extension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4D42797D30D1E18B00817A50 /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = 4D42794230D1E18A00817A50 /* Main.html */; };
+		4D42797E30D1E18B00817A50 /* Main.html in Resources */ = {isa = PBXBuildFile; fileRef = 4D42794230D1E18A00817A50 /* Main.html */; };
+		4D42797F30D1E18B00817A50 /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = 4D42794430D1E18A00817A50 /* Icon.png */; };
+		4D42798030D1E18B00817A50 /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = 4D42794430D1E18A00817A50 /* Icon.png */; };
+		4D42798130D1E18B00817A50 /* Style.css in Resources */ = {isa = PBXBuildFile; fileRef = 4D42794530D1E18A00817A50 /* Style.css */; };
+		4D42798230D1E18B00817A50 /* Style.css in Resources */ = {isa = PBXBuildFile; fileRef = 4D42794530D1E18A00817A50 /* Style.css */; };
+		4D42798330D1E18B00817A50 /* Script.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D42794630D1E18A00817A50 /* Script.js */; };
+		4D42798430D1E18B00817A50 /* Script.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D42794630D1E18A00817A50 /* Script.js */; };
+		4D42798530D1E18B00817A50 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D42794730D1E18A00817A50 /* ViewController.swift */; };
+		4D42798630D1E18B00817A50 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D42794730D1E18A00817A50 /* ViewController.swift */; };
+		4D42798730D1E18B00817A50 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4D42794830D1E18B00817A50 /* Assets.xcassets */; };
+		4D42798830D1E18B00817A50 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4D42794830D1E18B00817A50 /* Assets.xcassets */; };
+		4D42798930D1E18B00817A50 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D42794A30D1E18B00817A50 /* SafariWebExtensionHandler.swift */; };
+		4D42798A30D1E18B00817A50 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D42794A30D1E18B00817A50 /* SafariWebExtensionHandler.swift */; };
+		4D4279A730D1E18C00817A50 /* page-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D42799C30D1E18B00817A50 /* page-bridge.js */; };
+		4D4279A830D1E18C00817A50 /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D42799D30D1E18B00817A50 /* popup.js */; };
+		4D4279A930D1E18C00817A50 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D42799E30D1E18B00817A50 /* background.js */; };
+		4D4279AA30D1E18C00817A50 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = 4D42799F30D1E18B00817A50 /* popup.html */; };
+		4D4279AB30D1E18C00817A50 /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A030D1E18B00817A50 /* options.js */; };
+		4D4279AC30D1E18C00817A50 /* icons in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A130D1E18B00817A50 /* icons */; };
+		4D4279AD30D1E18C00817A50 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A230D1E18B00817A50 /* manifest.json */; };
+		4D4279AE30D1E18C00817A50 /* lib in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A330D1E18B00817A50 /* lib */; };
+		4D4279AF30D1E18C00817A50 /* content-script.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A430D1E18B00817A50 /* content-script.js */; };
+		4D4279B030D1E18C00817A50 /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A530D1E18B00817A50 /* options.html */; };
+		4D4279B130D1E18C00817A50 /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A630D1E18B00817A50 /* popup.css */; };
+		4D4279B230D1E18C00817A50 /* page-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D42799C30D1E18B00817A50 /* page-bridge.js */; };
+		4D4279B330D1E18C00817A50 /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D42799D30D1E18B00817A50 /* popup.js */; };
+		4D4279B430D1E18C00817A50 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D42799E30D1E18B00817A50 /* background.js */; };
+		4D4279B530D1E18C00817A50 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = 4D42799F30D1E18B00817A50 /* popup.html */; };
+		4D4279B630D1E18C00817A50 /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A030D1E18B00817A50 /* options.js */; };
+		4D4279B730D1E18C00817A50 /* icons in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A130D1E18B00817A50 /* icons */; };
+		4D4279B830D1E18C00817A50 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A230D1E18B00817A50 /* manifest.json */; };
+		4D4279B930D1E18C00817A50 /* lib in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A330D1E18B00817A50 /* lib */; };
+		4D4279BA30D1E18C00817A50 /* content-script.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A430D1E18B00817A50 /* content-script.js */; };
+		4D4279BB30D1E18C00817A50 /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A530D1E18B00817A50 /* options.html */; };
+		4D4279BC30D1E18C00817A50 /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = 4D4279A630D1E18B00817A50 /* popup.css */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		4D248C4430D1CAFC00233E6E /* PBXContainerItemProxy */ = {
+		4D42796F30D1E18B00817A50 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 4D248C1130D1CAFB00233E6E /* Project object */;
+			containerPortal = 4D42793C30D1E18A00817A50 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 4D248C4130D1CAFC00233E6E;
+			remoteGlobalIDString = 4D42796C30D1E18B00817A50;
 			remoteInfo = "Shader Avatar Extension (iOS)";
 		};
-		4D248C4E30D1CAFC00233E6E /* PBXContainerItemProxy */ = {
+		4D42797930D1E18B00817A50 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 4D248C1130D1CAFB00233E6E /* Project object */;
+			containerPortal = 4D42793C30D1E18A00817A50 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 4D248C4B30D1CAFC00233E6E;
+			remoteGlobalIDString = 4D42797630D1E18B00817A50;
 			remoteInfo = "Shader Avatar Extension (macOS)";
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		4D248C6530D1CAFC00233E6E /* Embed Foundation Extensions */ = {
+		4D42799030D1E18B00817A50 /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				4D248C4330D1CAFC00233E6E /* Shader Avatar Extension.appex in Embed Foundation Extensions */,
+				4D42796E30D1E18B00817A50 /* Shader Avatar Extension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4D248C6C30D1CAFC00233E6E /* Embed Foundation Extensions */ = {
+		4D42799730D1E18B00817A50 /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				4D248C4D30D1CAFC00233E6E /* Shader Avatar Extension.appex in Embed Foundation Extensions */,
+				4D42797830D1E18B00817A50 /* Shader Avatar Extension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -96,63 +96,63 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		4D248C1830D1CAFB00233E6E /* Base */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = Base; path = Base.lproj/Main.html; sourceTree = "<group>"; };
-		4D248C1930D1CAFB00233E6E /* Icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Icon.png; sourceTree = "<group>"; };
-		4D248C1A30D1CAFB00233E6E /* Style.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = Style.css; sourceTree = "<group>"; };
-		4D248C1B30D1CAFB00233E6E /* Script.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = Script.js; sourceTree = "<group>"; };
-		4D248C1C30D1CAFB00233E6E /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
-		4D248C1D30D1CAFC00233E6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		4D248C1F30D1CAFC00233E6E /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
-		4D248C2430D1CAFC00233E6E /* Shader Avatar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Shader Avatar.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		4D248C2730D1CAFC00233E6E /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		4D248C2930D1CAFC00233E6E /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
-		4D248C2C30D1CAFC00233E6E /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
-		4D248C2F30D1CAFC00233E6E /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
-		4D248C3130D1CAFC00233E6E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		4D248C3630D1CAFC00233E6E /* Shader Avatar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Shader Avatar.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		4D248C3830D1CAFC00233E6E /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		4D248C3B30D1CAFC00233E6E /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
-		4D248C3D30D1CAFC00233E6E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		4D248C4230D1CAFC00233E6E /* Shader Avatar Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Shader Avatar Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
-		4D248C4730D1CAFC00233E6E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		4D248C4C30D1CAFC00233E6E /* Shader Avatar Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Shader Avatar Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
-		4D248C5130D1CAFC00233E6E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		4D248C7130D1CAFD00233E6E /* page-bridge.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "page-bridge.js"; path = "Resources/page-bridge.js"; sourceTree = "<group>"; };
-		4D248C7230D1CAFD00233E6E /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = popup.js; path = Resources/popup.js; sourceTree = "<group>"; };
-		4D248C7330D1CAFD00233E6E /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = background.js; path = Resources/background.js; sourceTree = "<group>"; };
-		4D248C7430D1CAFD00233E6E /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = popup.html; path = Resources/popup.html; sourceTree = "<group>"; };
-		4D248C7530D1CAFD00233E6E /* options.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = options.js; path = Resources/options.js; sourceTree = "<group>"; };
-		4D248C7630D1CAFD00233E6E /* icons */ = {isa = PBXFileReference; lastKnownFileType = folder; name = icons; path = Resources/icons; sourceTree = "<group>"; };
-		4D248C7730D1CAFD00233E6E /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = Resources/manifest.json; sourceTree = "<group>"; };
-		4D248C7830D1CAFD00233E6E /* lib */ = {isa = PBXFileReference; lastKnownFileType = folder; name = lib; path = Resources/lib; sourceTree = "<group>"; };
-		4D248C7930D1CAFD00233E6E /* content-script.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "content-script.js"; path = "Resources/content-script.js"; sourceTree = "<group>"; };
-		4D248C7A30D1CAFD00233E6E /* options.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = options.html; path = Resources/options.html; sourceTree = "<group>"; };
-		4D248C7B30D1CAFD00233E6E /* popup.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; name = popup.css; path = Resources/popup.css; sourceTree = "<group>"; };
+		4D42794330D1E18A00817A50 /* Base */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = Base; path = Base.lproj/Main.html; sourceTree = "<group>"; };
+		4D42794430D1E18A00817A50 /* Icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Icon.png; sourceTree = "<group>"; };
+		4D42794530D1E18A00817A50 /* Style.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = Style.css; sourceTree = "<group>"; };
+		4D42794630D1E18A00817A50 /* Script.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = Script.js; sourceTree = "<group>"; };
+		4D42794730D1E18A00817A50 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
+		4D42794830D1E18B00817A50 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		4D42794A30D1E18B00817A50 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
+		4D42794F30D1E18B00817A50 /* Shader Avatar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Shader Avatar.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		4D42795230D1E18B00817A50 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		4D42795430D1E18B00817A50 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		4D42795730D1E18B00817A50 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		4D42795A30D1E18B00817A50 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
+		4D42795C30D1E18B00817A50 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4D42796130D1E18B00817A50 /* Shader Avatar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Shader Avatar.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		4D42796330D1E18B00817A50 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		4D42796630D1E18B00817A50 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
+		4D42796830D1E18B00817A50 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4D42796D30D1E18B00817A50 /* Shader Avatar Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Shader Avatar Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		4D42797230D1E18B00817A50 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4D42797730D1E18B00817A50 /* Shader Avatar Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Shader Avatar Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		4D42797C30D1E18B00817A50 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4D42799C30D1E18B00817A50 /* page-bridge.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "page-bridge.js"; path = "Resources/page-bridge.js"; sourceTree = "<group>"; };
+		4D42799D30D1E18B00817A50 /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = popup.js; path = Resources/popup.js; sourceTree = "<group>"; };
+		4D42799E30D1E18B00817A50 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = background.js; path = Resources/background.js; sourceTree = "<group>"; };
+		4D42799F30D1E18B00817A50 /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = popup.html; path = Resources/popup.html; sourceTree = "<group>"; };
+		4D4279A030D1E18B00817A50 /* options.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = options.js; path = Resources/options.js; sourceTree = "<group>"; };
+		4D4279A130D1E18B00817A50 /* icons */ = {isa = PBXFileReference; lastKnownFileType = folder; name = icons; path = Resources/icons; sourceTree = "<group>"; };
+		4D4279A230D1E18B00817A50 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = Resources/manifest.json; sourceTree = "<group>"; };
+		4D4279A330D1E18B00817A50 /* lib */ = {isa = PBXFileReference; lastKnownFileType = folder; name = lib; path = Resources/lib; sourceTree = "<group>"; };
+		4D4279A430D1E18B00817A50 /* content-script.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "content-script.js"; path = "Resources/content-script.js"; sourceTree = "<group>"; };
+		4D4279A530D1E18B00817A50 /* options.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = options.html; path = Resources/options.html; sourceTree = "<group>"; };
+		4D4279A630D1E18B00817A50 /* popup.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; name = popup.css; path = Resources/popup.css; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		4D248C2130D1CAFC00233E6E /* Frameworks */ = {
+		4D42794C30D1E18B00817A50 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4D248C3330D1CAFC00233E6E /* Frameworks */ = {
+		4D42795E30D1E18B00817A50 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4D248C3F30D1CAFC00233E6E /* Frameworks */ = {
+		4D42796A30D1E18B00817A50 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4D248C4930D1CAFC00233E6E /* Frameworks */ = {
+		4D42797430D1E18B00817A50 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -162,112 +162,112 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		4D248C1030D1CAFB00233E6E = {
+		4D42793B30D1E18A00817A50 = {
 			isa = PBXGroup;
 			children = (
-				4D248C1530D1CAFB00233E6E /* Shared (App) */,
-				4D248C1E30D1CAFC00233E6E /* Shared (Extension) */,
-				4D248C2630D1CAFC00233E6E /* iOS (App) */,
-				4D248C3730D1CAFC00233E6E /* macOS (App) */,
-				4D248C4630D1CAFC00233E6E /* iOS (Extension) */,
-				4D248C5030D1CAFC00233E6E /* macOS (Extension) */,
-				4D248C2530D1CAFC00233E6E /* Products */,
+				4D42794030D1E18A00817A50 /* Shared (App) */,
+				4D42794930D1E18B00817A50 /* Shared (Extension) */,
+				4D42795130D1E18B00817A50 /* iOS (App) */,
+				4D42796230D1E18B00817A50 /* macOS (App) */,
+				4D42797130D1E18B00817A50 /* iOS (Extension) */,
+				4D42797B30D1E18B00817A50 /* macOS (Extension) */,
+				4D42795030D1E18B00817A50 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		4D248C1530D1CAFB00233E6E /* Shared (App) */ = {
+		4D42794030D1E18A00817A50 /* Shared (App) */ = {
 			isa = PBXGroup;
 			children = (
-				4D248C1C30D1CAFB00233E6E /* ViewController.swift */,
-				4D248C1D30D1CAFC00233E6E /* Assets.xcassets */,
-				4D248C1630D1CAFB00233E6E /* Resources */,
+				4D42794730D1E18A00817A50 /* ViewController.swift */,
+				4D42794830D1E18B00817A50 /* Assets.xcassets */,
+				4D42794130D1E18A00817A50 /* Resources */,
 			);
 			path = "Shared (App)";
 			sourceTree = "<group>";
 		};
-		4D248C1630D1CAFB00233E6E /* Resources */ = {
+		4D42794130D1E18A00817A50 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				4D248C1730D1CAFB00233E6E /* Main.html */,
-				4D248C1930D1CAFB00233E6E /* Icon.png */,
-				4D248C1A30D1CAFB00233E6E /* Style.css */,
-				4D248C1B30D1CAFB00233E6E /* Script.js */,
+				4D42794230D1E18A00817A50 /* Main.html */,
+				4D42794430D1E18A00817A50 /* Icon.png */,
+				4D42794530D1E18A00817A50 /* Style.css */,
+				4D42794630D1E18A00817A50 /* Script.js */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
 		};
-		4D248C1E30D1CAFC00233E6E /* Shared (Extension) */ = {
+		4D42794930D1E18B00817A50 /* Shared (Extension) */ = {
 			isa = PBXGroup;
 			children = (
-				4D248C7030D1CAFD00233E6E /* Resources */,
-				4D248C1F30D1CAFC00233E6E /* SafariWebExtensionHandler.swift */,
+				4D42799B30D1E18B00817A50 /* Resources */,
+				4D42794A30D1E18B00817A50 /* SafariWebExtensionHandler.swift */,
 			);
 			path = "Shared (Extension)";
 			sourceTree = "<group>";
 		};
-		4D248C2530D1CAFC00233E6E /* Products */ = {
+		4D42795030D1E18B00817A50 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				4D248C2430D1CAFC00233E6E /* Shader Avatar.app */,
-				4D248C3630D1CAFC00233E6E /* Shader Avatar.app */,
-				4D248C4230D1CAFC00233E6E /* Shader Avatar Extension.appex */,
-				4D248C4C30D1CAFC00233E6E /* Shader Avatar Extension.appex */,
+				4D42794F30D1E18B00817A50 /* Shader Avatar.app */,
+				4D42796130D1E18B00817A50 /* Shader Avatar.app */,
+				4D42796D30D1E18B00817A50 /* Shader Avatar Extension.appex */,
+				4D42797730D1E18B00817A50 /* Shader Avatar Extension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		4D248C2630D1CAFC00233E6E /* iOS (App) */ = {
+		4D42795130D1E18B00817A50 /* iOS (App) */ = {
 			isa = PBXGroup;
 			children = (
-				4D248C2730D1CAFC00233E6E /* AppDelegate.swift */,
-				4D248C2930D1CAFC00233E6E /* SceneDelegate.swift */,
-				4D248C2B30D1CAFC00233E6E /* LaunchScreen.storyboard */,
-				4D248C2E30D1CAFC00233E6E /* Main.storyboard */,
-				4D248C3130D1CAFC00233E6E /* Info.plist */,
+				4D42795230D1E18B00817A50 /* AppDelegate.swift */,
+				4D42795430D1E18B00817A50 /* SceneDelegate.swift */,
+				4D42795630D1E18B00817A50 /* LaunchScreen.storyboard */,
+				4D42795930D1E18B00817A50 /* Main.storyboard */,
+				4D42795C30D1E18B00817A50 /* Info.plist */,
 			);
 			path = "iOS (App)";
 			sourceTree = "<group>";
 		};
-		4D248C3730D1CAFC00233E6E /* macOS (App) */ = {
+		4D42796230D1E18B00817A50 /* macOS (App) */ = {
 			isa = PBXGroup;
 			children = (
-				4D248C3830D1CAFC00233E6E /* AppDelegate.swift */,
-				4D248C3A30D1CAFC00233E6E /* Main.storyboard */,
-				4D248C3D30D1CAFC00233E6E /* Info.plist */,
+				4D42796330D1E18B00817A50 /* AppDelegate.swift */,
+				4D42796530D1E18B00817A50 /* Main.storyboard */,
+				4D42796830D1E18B00817A50 /* Info.plist */,
 			);
 			path = "macOS (App)";
 			sourceTree = "<group>";
 		};
-		4D248C4630D1CAFC00233E6E /* iOS (Extension) */ = {
+		4D42797130D1E18B00817A50 /* iOS (Extension) */ = {
 			isa = PBXGroup;
 			children = (
-				4D248C4730D1CAFC00233E6E /* Info.plist */,
+				4D42797230D1E18B00817A50 /* Info.plist */,
 			);
 			path = "iOS (Extension)";
 			sourceTree = "<group>";
 		};
-		4D248C5030D1CAFC00233E6E /* macOS (Extension) */ = {
+		4D42797B30D1E18B00817A50 /* macOS (Extension) */ = {
 			isa = PBXGroup;
 			children = (
-				4D248C5130D1CAFC00233E6E /* Info.plist */,
+				4D42797C30D1E18B00817A50 /* Info.plist */,
 			);
 			path = "macOS (Extension)";
 			sourceTree = "<group>";
 		};
-		4D248C7030D1CAFD00233E6E /* Resources */ = {
+		4D42799B30D1E18B00817A50 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				4D248C7130D1CAFD00233E6E /* page-bridge.js */,
-				4D248C7230D1CAFD00233E6E /* popup.js */,
-				4D248C7330D1CAFD00233E6E /* background.js */,
-				4D248C7430D1CAFD00233E6E /* popup.html */,
-				4D248C7530D1CAFD00233E6E /* options.js */,
-				4D248C7630D1CAFD00233E6E /* icons */,
-				4D248C7730D1CAFD00233E6E /* manifest.json */,
-				4D248C7830D1CAFD00233E6E /* lib */,
-				4D248C7930D1CAFD00233E6E /* content-script.js */,
-				4D248C7A30D1CAFD00233E6E /* options.html */,
-				4D248C7B30D1CAFD00233E6E /* popup.css */,
+				4D42799C30D1E18B00817A50 /* page-bridge.js */,
+				4D42799D30D1E18B00817A50 /* popup.js */,
+				4D42799E30D1E18B00817A50 /* background.js */,
+				4D42799F30D1E18B00817A50 /* popup.html */,
+				4D4279A030D1E18B00817A50 /* options.js */,
+				4D4279A130D1E18B00817A50 /* icons */,
+				4D4279A230D1E18B00817A50 /* manifest.json */,
+				4D4279A330D1E18B00817A50 /* lib */,
+				4D4279A430D1E18B00817A50 /* content-script.js */,
+				4D4279A530D1E18B00817A50 /* options.html */,
+				4D4279A630D1E18B00817A50 /* popup.css */,
 			);
 			name = Resources;
 			path = "Shared (Extension)";
@@ -276,55 +276,55 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		4D248C2330D1CAFC00233E6E /* Shader Avatar (iOS) */ = {
+		4D42794E30D1E18B00817A50 /* Shader Avatar (iOS) */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 4D248C6630D1CAFC00233E6E /* Build configuration list for PBXNativeTarget "Shader Avatar (iOS)" */;
+			buildConfigurationList = 4D42799130D1E18B00817A50 /* Build configuration list for PBXNativeTarget "Shader Avatar (iOS)" */;
 			buildPhases = (
-				4D248C2030D1CAFC00233E6E /* Sources */,
-				4D248C2130D1CAFC00233E6E /* Frameworks */,
-				4D248C2230D1CAFC00233E6E /* Resources */,
-				4D248C6530D1CAFC00233E6E /* Embed Foundation Extensions */,
+				4D42794B30D1E18B00817A50 /* Sources */,
+				4D42794C30D1E18B00817A50 /* Frameworks */,
+				4D42794D30D1E18B00817A50 /* Resources */,
+				4D42799030D1E18B00817A50 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				4D248C4530D1CAFC00233E6E /* PBXTargetDependency */,
+				4D42797030D1E18B00817A50 /* PBXTargetDependency */,
 			);
 			name = "Shader Avatar (iOS)";
 			packageProductDependencies = (
 			);
 			productName = "Shader Avatar (iOS)";
-			productReference = 4D248C2430D1CAFC00233E6E /* Shader Avatar.app */;
+			productReference = 4D42794F30D1E18B00817A50 /* Shader Avatar.app */;
 			productType = "com.apple.product-type.application";
 		};
-		4D248C3530D1CAFC00233E6E /* Shader Avatar (macOS) */ = {
+		4D42796030D1E18B00817A50 /* Shader Avatar (macOS) */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 4D248C6D30D1CAFC00233E6E /* Build configuration list for PBXNativeTarget "Shader Avatar (macOS)" */;
+			buildConfigurationList = 4D42799830D1E18B00817A50 /* Build configuration list for PBXNativeTarget "Shader Avatar (macOS)" */;
 			buildPhases = (
-				4D248C3230D1CAFC00233E6E /* Sources */,
-				4D248C3330D1CAFC00233E6E /* Frameworks */,
-				4D248C3430D1CAFC00233E6E /* Resources */,
-				4D248C6C30D1CAFC00233E6E /* Embed Foundation Extensions */,
+				4D42795D30D1E18B00817A50 /* Sources */,
+				4D42795E30D1E18B00817A50 /* Frameworks */,
+				4D42795F30D1E18B00817A50 /* Resources */,
+				4D42799730D1E18B00817A50 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				4D248C4F30D1CAFC00233E6E /* PBXTargetDependency */,
+				4D42797A30D1E18B00817A50 /* PBXTargetDependency */,
 			);
 			name = "Shader Avatar (macOS)";
 			packageProductDependencies = (
 			);
 			productName = "Shader Avatar (macOS)";
-			productReference = 4D248C3630D1CAFC00233E6E /* Shader Avatar.app */;
+			productReference = 4D42796130D1E18B00817A50 /* Shader Avatar.app */;
 			productType = "com.apple.product-type.application";
 		};
-		4D248C4130D1CAFC00233E6E /* Shader Avatar Extension (iOS) */ = {
+		4D42796C30D1E18B00817A50 /* Shader Avatar Extension (iOS) */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 4D248C6230D1CAFC00233E6E /* Build configuration list for PBXNativeTarget "Shader Avatar Extension (iOS)" */;
+			buildConfigurationList = 4D42798D30D1E18B00817A50 /* Build configuration list for PBXNativeTarget "Shader Avatar Extension (iOS)" */;
 			buildPhases = (
-				4D248C3E30D1CAFC00233E6E /* Sources */,
-				4D248C3F30D1CAFC00233E6E /* Frameworks */,
-				4D248C4030D1CAFC00233E6E /* Resources */,
+				4D42796930D1E18B00817A50 /* Sources */,
+				4D42796A30D1E18B00817A50 /* Frameworks */,
+				4D42796B30D1E18B00817A50 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -334,16 +334,16 @@
 			packageProductDependencies = (
 			);
 			productName = "Shader Avatar Extension (iOS)";
-			productReference = 4D248C4230D1CAFC00233E6E /* Shader Avatar Extension.appex */;
+			productReference = 4D42796D30D1E18B00817A50 /* Shader Avatar Extension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
-		4D248C4B30D1CAFC00233E6E /* Shader Avatar Extension (macOS) */ = {
+		4D42797630D1E18B00817A50 /* Shader Avatar Extension (macOS) */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 4D248C6930D1CAFC00233E6E /* Build configuration list for PBXNativeTarget "Shader Avatar Extension (macOS)" */;
+			buildConfigurationList = 4D42799430D1E18B00817A50 /* Build configuration list for PBXNativeTarget "Shader Avatar Extension (macOS)" */;
 			buildPhases = (
-				4D248C4830D1CAFC00233E6E /* Sources */,
-				4D248C4930D1CAFC00233E6E /* Frameworks */,
-				4D248C4A30D1CAFC00233E6E /* Resources */,
+				4D42797330D1E18B00817A50 /* Sources */,
+				4D42797430D1E18B00817A50 /* Frameworks */,
+				4D42797530D1E18B00817A50 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -353,201 +353,201 @@
 			packageProductDependencies = (
 			);
 			productName = "Shader Avatar Extension (macOS)";
-			productReference = 4D248C4C30D1CAFC00233E6E /* Shader Avatar Extension.appex */;
+			productReference = 4D42797730D1E18B00817A50 /* Shader Avatar Extension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		4D248C1130D1CAFB00233E6E /* Project object */ = {
+		4D42793C30D1E18A00817A50 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2660;
 				LastUpgradeCheck = 2660;
 				TargetAttributes = {
-					4D248C2330D1CAFC00233E6E = {
+					4D42794E30D1E18B00817A50 = {
 						CreatedOnToolsVersion = 26.6;
 					};
-					4D248C3530D1CAFC00233E6E = {
+					4D42796030D1E18B00817A50 = {
 						CreatedOnToolsVersion = 26.6;
 					};
-					4D248C4130D1CAFC00233E6E = {
+					4D42796C30D1E18B00817A50 = {
 						CreatedOnToolsVersion = 26.6;
 					};
-					4D248C4B30D1CAFC00233E6E = {
+					4D42797630D1E18B00817A50 = {
 						CreatedOnToolsVersion = 26.6;
 					};
 				};
 			};
-			buildConfigurationList = 4D248C1430D1CAFB00233E6E /* Build configuration list for PBXProject "Shader Avatar" */;
+			buildConfigurationList = 4D42793F30D1E18A00817A50 /* Build configuration list for PBXProject "Shader Avatar" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
 				Base,
 			);
-			mainGroup = 4D248C1030D1CAFB00233E6E;
+			mainGroup = 4D42793B30D1E18A00817A50;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
-			productRefGroup = 4D248C2530D1CAFC00233E6E /* Products */;
+			productRefGroup = 4D42795030D1E18B00817A50 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				4D248C2330D1CAFC00233E6E /* Shader Avatar (iOS) */,
-				4D248C3530D1CAFC00233E6E /* Shader Avatar (macOS) */,
-				4D248C4130D1CAFC00233E6E /* Shader Avatar Extension (iOS) */,
-				4D248C4B30D1CAFC00233E6E /* Shader Avatar Extension (macOS) */,
+				4D42794E30D1E18B00817A50 /* Shader Avatar (iOS) */,
+				4D42796030D1E18B00817A50 /* Shader Avatar (macOS) */,
+				4D42796C30D1E18B00817A50 /* Shader Avatar Extension (iOS) */,
+				4D42797630D1E18B00817A50 /* Shader Avatar Extension (macOS) */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		4D248C2230D1CAFC00233E6E /* Resources */ = {
+		4D42794D30D1E18B00817A50 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				4D248C5430D1CAFC00233E6E /* Icon.png in Resources */,
-				4D248C2D30D1CAFC00233E6E /* LaunchScreen.storyboard in Resources */,
-				4D248C5230D1CAFC00233E6E /* Main.html in Resources */,
-				4D248C5830D1CAFC00233E6E /* Script.js in Resources */,
-				4D248C5C30D1CAFC00233E6E /* Assets.xcassets in Resources */,
-				4D248C3030D1CAFC00233E6E /* Main.storyboard in Resources */,
-				4D248C5630D1CAFC00233E6E /* Style.css in Resources */,
+				4D42797F30D1E18B00817A50 /* Icon.png in Resources */,
+				4D42795830D1E18B00817A50 /* LaunchScreen.storyboard in Resources */,
+				4D42797D30D1E18B00817A50 /* Main.html in Resources */,
+				4D42798330D1E18B00817A50 /* Script.js in Resources */,
+				4D42798730D1E18B00817A50 /* Assets.xcassets in Resources */,
+				4D42795B30D1E18B00817A50 /* Main.storyboard in Resources */,
+				4D42798130D1E18B00817A50 /* Style.css in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4D248C3430D1CAFC00233E6E /* Resources */ = {
+		4D42795F30D1E18B00817A50 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				4D248C5530D1CAFC00233E6E /* Icon.png in Resources */,
-				4D248C5730D1CAFC00233E6E /* Style.css in Resources */,
-				4D248C3C30D1CAFC00233E6E /* Main.storyboard in Resources */,
-				4D248C5930D1CAFC00233E6E /* Script.js in Resources */,
-				4D248C5D30D1CAFC00233E6E /* Assets.xcassets in Resources */,
-				4D248C5330D1CAFC00233E6E /* Main.html in Resources */,
+				4D42798030D1E18B00817A50 /* Icon.png in Resources */,
+				4D42798230D1E18B00817A50 /* Style.css in Resources */,
+				4D42796730D1E18B00817A50 /* Main.storyboard in Resources */,
+				4D42798430D1E18B00817A50 /* Script.js in Resources */,
+				4D42798830D1E18B00817A50 /* Assets.xcassets in Resources */,
+				4D42797E30D1E18B00817A50 /* Main.html in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4D248C4030D1CAFC00233E6E /* Resources */ = {
+		4D42796B30D1E18B00817A50 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				4D248C9130D1CAFD00233E6E /* popup.css in Resources */,
-				4D248C8730D1CAFD00233E6E /* page-bridge.js in Resources */,
-				4D248C8D30D1CAFD00233E6E /* manifest.json in Resources */,
-				4D248C8E30D1CAFD00233E6E /* lib in Resources */,
-				4D248C8A30D1CAFD00233E6E /* popup.html in Resources */,
-				4D248C8930D1CAFD00233E6E /* background.js in Resources */,
-				4D248C8F30D1CAFD00233E6E /* content-script.js in Resources */,
-				4D248C8C30D1CAFD00233E6E /* icons in Resources */,
-				4D248C9030D1CAFD00233E6E /* options.html in Resources */,
-				4D248C8830D1CAFD00233E6E /* popup.js in Resources */,
-				4D248C8B30D1CAFD00233E6E /* options.js in Resources */,
+				4D4279BC30D1E18C00817A50 /* popup.css in Resources */,
+				4D4279B230D1E18C00817A50 /* page-bridge.js in Resources */,
+				4D4279B830D1E18C00817A50 /* manifest.json in Resources */,
+				4D4279B930D1E18C00817A50 /* lib in Resources */,
+				4D4279B530D1E18C00817A50 /* popup.html in Resources */,
+				4D4279B430D1E18C00817A50 /* background.js in Resources */,
+				4D4279BA30D1E18C00817A50 /* content-script.js in Resources */,
+				4D4279B730D1E18C00817A50 /* icons in Resources */,
+				4D4279BB30D1E18C00817A50 /* options.html in Resources */,
+				4D4279B330D1E18C00817A50 /* popup.js in Resources */,
+				4D4279B630D1E18C00817A50 /* options.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4D248C4A30D1CAFC00233E6E /* Resources */ = {
+		4D42797530D1E18B00817A50 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				4D248C8630D1CAFD00233E6E /* popup.css in Resources */,
-				4D248C7C30D1CAFD00233E6E /* page-bridge.js in Resources */,
-				4D248C8230D1CAFD00233E6E /* manifest.json in Resources */,
-				4D248C8330D1CAFD00233E6E /* lib in Resources */,
-				4D248C7F30D1CAFD00233E6E /* popup.html in Resources */,
-				4D248C7E30D1CAFD00233E6E /* background.js in Resources */,
-				4D248C8430D1CAFD00233E6E /* content-script.js in Resources */,
-				4D248C8130D1CAFD00233E6E /* icons in Resources */,
-				4D248C8530D1CAFD00233E6E /* options.html in Resources */,
-				4D248C7D30D1CAFD00233E6E /* popup.js in Resources */,
-				4D248C8030D1CAFD00233E6E /* options.js in Resources */,
+				4D4279B130D1E18C00817A50 /* popup.css in Resources */,
+				4D4279A730D1E18C00817A50 /* page-bridge.js in Resources */,
+				4D4279AD30D1E18C00817A50 /* manifest.json in Resources */,
+				4D4279AE30D1E18C00817A50 /* lib in Resources */,
+				4D4279AA30D1E18C00817A50 /* popup.html in Resources */,
+				4D4279A930D1E18C00817A50 /* background.js in Resources */,
+				4D4279AF30D1E18C00817A50 /* content-script.js in Resources */,
+				4D4279AC30D1E18C00817A50 /* icons in Resources */,
+				4D4279B030D1E18C00817A50 /* options.html in Resources */,
+				4D4279A830D1E18C00817A50 /* popup.js in Resources */,
+				4D4279AB30D1E18C00817A50 /* options.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		4D248C2030D1CAFC00233E6E /* Sources */ = {
+		4D42794B30D1E18B00817A50 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				4D248C5A30D1CAFC00233E6E /* ViewController.swift in Sources */,
-				4D248C2830D1CAFC00233E6E /* AppDelegate.swift in Sources */,
-				4D248C2A30D1CAFC00233E6E /* SceneDelegate.swift in Sources */,
+				4D42798530D1E18B00817A50 /* ViewController.swift in Sources */,
+				4D42795330D1E18B00817A50 /* AppDelegate.swift in Sources */,
+				4D42795530D1E18B00817A50 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4D248C3230D1CAFC00233E6E /* Sources */ = {
+		4D42795D30D1E18B00817A50 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				4D248C5B30D1CAFC00233E6E /* ViewController.swift in Sources */,
-				4D248C3930D1CAFC00233E6E /* AppDelegate.swift in Sources */,
+				4D42798630D1E18B00817A50 /* ViewController.swift in Sources */,
+				4D42796430D1E18B00817A50 /* AppDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4D248C3E30D1CAFC00233E6E /* Sources */ = {
+		4D42796930D1E18B00817A50 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				4D248C5E30D1CAFC00233E6E /* SafariWebExtensionHandler.swift in Sources */,
+				4D42798930D1E18B00817A50 /* SafariWebExtensionHandler.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4D248C4830D1CAFC00233E6E /* Sources */ = {
+		4D42797330D1E18B00817A50 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				4D248C5F30D1CAFC00233E6E /* SafariWebExtensionHandler.swift in Sources */,
+				4D42798A30D1E18B00817A50 /* SafariWebExtensionHandler.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		4D248C4530D1CAFC00233E6E /* PBXTargetDependency */ = {
+		4D42797030D1E18B00817A50 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 4D248C4130D1CAFC00233E6E /* Shader Avatar Extension (iOS) */;
-			targetProxy = 4D248C4430D1CAFC00233E6E /* PBXContainerItemProxy */;
+			target = 4D42796C30D1E18B00817A50 /* Shader Avatar Extension (iOS) */;
+			targetProxy = 4D42796F30D1E18B00817A50 /* PBXContainerItemProxy */;
 		};
-		4D248C4F30D1CAFC00233E6E /* PBXTargetDependency */ = {
+		4D42797A30D1E18B00817A50 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 4D248C4B30D1CAFC00233E6E /* Shader Avatar Extension (macOS) */;
-			targetProxy = 4D248C4E30D1CAFC00233E6E /* PBXContainerItemProxy */;
+			target = 4D42797630D1E18B00817A50 /* Shader Avatar Extension (macOS) */;
+			targetProxy = 4D42797930D1E18B00817A50 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
-		4D248C1730D1CAFB00233E6E /* Main.html */ = {
+		4D42794230D1E18A00817A50 /* Main.html */ = {
 			isa = PBXVariantGroup;
 			children = (
-				4D248C1830D1CAFB00233E6E /* Base */,
+				4D42794330D1E18A00817A50 /* Base */,
 			);
 			name = Main.html;
 			sourceTree = "<group>";
 		};
-		4D248C2B30D1CAFC00233E6E /* LaunchScreen.storyboard */ = {
+		4D42795630D1E18B00817A50 /* LaunchScreen.storyboard */ = {
 			isa = PBXVariantGroup;
 			children = (
-				4D248C2C30D1CAFC00233E6E /* Base */,
+				4D42795730D1E18B00817A50 /* Base */,
 			);
 			name = LaunchScreen.storyboard;
 			sourceTree = "<group>";
 		};
-		4D248C2E30D1CAFC00233E6E /* Main.storyboard */ = {
+		4D42795930D1E18B00817A50 /* Main.storyboard */ = {
 			isa = PBXVariantGroup;
 			children = (
-				4D248C2F30D1CAFC00233E6E /* Base */,
+				4D42795A30D1E18B00817A50 /* Base */,
 			);
 			name = Main.storyboard;
 			sourceTree = "<group>";
 		};
-		4D248C3A30D1CAFC00233E6E /* Main.storyboard */ = {
+		4D42796530D1E18B00817A50 /* Main.storyboard */ = {
 			isa = PBXVariantGroup;
 			children = (
-				4D248C3B30D1CAFC00233E6E /* Base */,
+				4D42796630D1E18B00817A50 /* Base */,
 			);
 			name = Main.storyboard;
 			sourceTree = "<group>";
@@ -555,7 +555,7 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
-		4D248C6030D1CAFC00233E6E /* Debug */ = {
+		4D42798B30D1E18B00817A50 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -616,7 +616,7 @@
 			};
 			name = Debug;
 		};
-		4D248C6130D1CAFC00233E6E /* Release */ = {
+		4D42798C30D1E18B00817A50 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -669,7 +669,7 @@
 			};
 			name = Release;
 		};
-		4D248C6330D1CAFC00233E6E /* Debug */ = {
+		4D42798E30D1E18B00817A50 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
@@ -702,7 +702,7 @@
 			};
 			name = Debug;
 		};
-		4D248C6430D1CAFC00233E6E /* Release */ = {
+		4D42798F30D1E18B00817A50 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
@@ -736,7 +736,7 @@
 			};
 			name = Release;
 		};
-		4D248C6730D1CAFC00233E6E /* Debug */ = {
+		4D42799230D1E18B00817A50 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -776,7 +776,7 @@
 			};
 			name = Debug;
 		};
-		4D248C6830D1CAFC00233E6E /* Release */ = {
+		4D42799330D1E18B00817A50 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -817,7 +817,7 @@
 			};
 			name = Release;
 		};
-		4D248C6A30D1CAFC00233E6E /* Debug */ = {
+		4D42799530D1E18B00817A50 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
@@ -852,7 +852,7 @@
 			};
 			name = Debug;
 		};
-		4D248C6B30D1CAFC00233E6E /* Release */ = {
+		4D42799630D1E18B00817A50 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
@@ -887,7 +887,7 @@
 			};
 			name = Release;
 		};
-		4D248C6E30D1CAFC00233E6E /* Debug */ = {
+		4D42799930D1E18B00817A50 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -928,7 +928,7 @@
 			};
 			name = Debug;
 		};
-		4D248C6F30D1CAFC00233E6E /* Release */ = {
+		4D42799A30D1E18B00817A50 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -972,52 +972,52 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		4D248C1430D1CAFB00233E6E /* Build configuration list for PBXProject "Shader Avatar" */ = {
+		4D42793F30D1E18A00817A50 /* Build configuration list for PBXProject "Shader Avatar" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				4D248C6030D1CAFC00233E6E /* Debug */,
-				4D248C6130D1CAFC00233E6E /* Release */,
+				4D42798B30D1E18B00817A50 /* Debug */,
+				4D42798C30D1E18B00817A50 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		4D248C6230D1CAFC00233E6E /* Build configuration list for PBXNativeTarget "Shader Avatar Extension (iOS)" */ = {
+		4D42798D30D1E18B00817A50 /* Build configuration list for PBXNativeTarget "Shader Avatar Extension (iOS)" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				4D248C6330D1CAFC00233E6E /* Debug */,
-				4D248C6430D1CAFC00233E6E /* Release */,
+				4D42798E30D1E18B00817A50 /* Debug */,
+				4D42798F30D1E18B00817A50 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		4D248C6630D1CAFC00233E6E /* Build configuration list for PBXNativeTarget "Shader Avatar (iOS)" */ = {
+		4D42799130D1E18B00817A50 /* Build configuration list for PBXNativeTarget "Shader Avatar (iOS)" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				4D248C6730D1CAFC00233E6E /* Debug */,
-				4D248C6830D1CAFC00233E6E /* Release */,
+				4D42799230D1E18B00817A50 /* Debug */,
+				4D42799330D1E18B00817A50 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		4D248C6930D1CAFC00233E6E /* Build configuration list for PBXNativeTarget "Shader Avatar Extension (macOS)" */ = {
+		4D42799430D1E18B00817A50 /* Build configuration list for PBXNativeTarget "Shader Avatar Extension (macOS)" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				4D248C6A30D1CAFC00233E6E /* Debug */,
-				4D248C6B30D1CAFC00233E6E /* Release */,
+				4D42799530D1E18B00817A50 /* Debug */,
+				4D42799630D1E18B00817A50 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		4D248C6D30D1CAFC00233E6E /* Build configuration list for PBXNativeTarget "Shader Avatar (macOS)" */ = {
+		4D42799830D1E18B00817A50 /* Build configuration list for PBXNativeTarget "Shader Avatar (macOS)" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				4D248C6E30D1CAFC00233E6E /* Debug */,
-				4D248C6F30D1CAFC00233E6E /* Release */,
+				4D42799930D1E18B00817A50 /* Debug */,
+				4D42799A30D1E18B00817A50 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
 	};
-	rootObject = 4D248C1130D1CAFB00233E6E /* Project object */;
+	rootObject = 4D42793C30D1E18A00817A50 /* Project object */;
 }

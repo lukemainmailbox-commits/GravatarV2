@@ -445,10 +445,14 @@ export function sanitizeCustomShaderRecord(raw) {
 export function sanitizeLlmConfig(raw) {
   const src = raw && typeof raw === "object" ? /** @type {Record<string, any>} */ (raw) : {};
   const provider = LLM_PROVIDER_IDS.includes(src.provider) ? src.provider : "gemini";
+  const rawModel = typeof src.model === "string" ? src.model.trim().slice(0, 120) : "";
+  const model = provider === "gemini" && rawModel === "gemini-2.5-flash"
+    ? "gemini-3.5-flash-lite"
+    : rawModel;
   return {
     provider,
     endpointUrl: typeof src.endpointUrl === "string" ? src.endpointUrl.trim().slice(0, 500) : "",
-    model: typeof src.model === "string" ? src.model.trim().slice(0, 120) : "",
+    model,
     apiKey: typeof src.apiKey === "string" ? src.apiKey.trim().slice(0, 512) : "",
   };
 }
