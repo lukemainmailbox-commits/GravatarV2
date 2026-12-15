@@ -9,13 +9,26 @@ import {
   serializeAvatarSettings,
 } from "../avatar-settings.js";
 import {
+  CUSTOM_SHADER_STORAGE_KEY,
+  DEFAULT_CUSTOM_GEN_STATE,
+  DEFAULT_CUSTOM_SHADER_RECORD,
+  DEFAULT_LLM_CONFIG,
   getWebExtApi,
+  loadCustomGenState,
+  loadCustomShaderRecord,
+  loadLlmConfig,
   loadStoredAvatarSettingsWithMeta,
   openExtensionOptions,
   queryActiveTabStatus,
+  saveCustomGenState,
+  saveCustomShaderRecord,
   saveStoredAvatarSettings,
   subscribeAvatarSettingsChanges,
+  subscribeCustomGenStateChanges,
+  subscribeCustomShaderChanges,
 } from "./webext-api.js";
+import { DEFAULT_CUSTOM_FRAGMENT_SHADER } from "../shaders/avatar-shaders.js";
+import { MAX_CUSTOM_PROMPT_LENGTH } from "../shaders/custom-shader-validator.js";
 
 /**
  * @typedef {import("../avatar-settings.js").AvatarSettings} AvatarSettings
@@ -39,6 +52,7 @@ import {
  * @property {(id: any) => void} [clearIntervalFn]
  * @property {(blob: Blob) => string} [createObjectURL]
  * @property {(url: string) => void} [revokeObjectURL]
+ * @property {(msg: any) => Promise<any>} [sendRuntimeMessage]
  */
 
 /**
@@ -118,6 +132,10 @@ export function createPopupController(deps = {}) {
     (typeof win?.confirm === "function" ? (msg) => win.confirm(msg) : () => true);
 
   const api = getWebExtApi(root);
+  const sendRuntimeMessage = deps.sendRuntimeMessage ??
+    ((msg) => (api?.runtime && typeof api.runtime.sendMessage === "function"
+      ? api.runtime.sendMessage(msg)
+      : Promise.resolve(null)));
   const isActionPopup = deps.isActionPopup ?? (
     Boolean(api?.runtime?.openOptionsPage) &&
     !String(win?.location?.search ?? "").includes("standalone")
@@ -139,8 +157,21 @@ export function createPopupController(deps = {}) {
     interceptMode: /** @type {HTMLSelectElement} */ (doc.getElementById("intercept-mode")),
     tabVoice: /** @type {HTMLButtonElement} */ (doc.getElementById("tab-voice")),
     tabSingularity: /** @type {HTMLButtonElement} */ (doc.getElementById("tab-singularity")),
+    tabCustom: /** @type {HTMLButtonElement | null} */ (doc.getElementById("tab-custom")),
     panelVoice: /** @type {HTMLElement} */ (doc.getElementById("panel-voice")),
     panelSingularity: /** @type {HTMLElement} */ (doc.getElementById("panel-singularity")),
+    panelCustom: /** @type {HTMLElement | null} */ (doc.getElementById("panel-custom")),
+    customPrompt: /** @type {HTMLTextAreaElement | null} */ (doc.getElementById("custom-prompt")),
+    customPromptCount: /** @type {HTMLElement | null} */ (doc.getElementById("custom-prompt-count")),
+    customPresets: /** @type {HTMLElement | null} */ (doc.getElementById("custom-presets")),
+    customGenerateBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-generate-btn")),
+    customCancelBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-cancel-btn")),
+    customRevertBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-revert-btn")),
+    customGenStatus: /** @type {HTMLElement | null} */ (doc.getElementById("custom-gen-status")),
+    customSetupLlmBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-setup-llm-btn")),
+    customGlslEditor: /** @type {HTMLTextAreaElement | null} */ (doc.getElementById("custom-glsl-editor")),
+    customApplyGlslBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-apply-glsl-btn")),
+    customResetGlslBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-reset-glsl-btn")),
     voicePalette: /** @type {HTMLSelectElement} */ (doc.getElementById("voice-palette")),
     voiceFluid: /** @type {HTMLInputElement} */ (doc.getElementById("voice-fluid")),
     voiceFluidVal: /** @type {HTMLElement} */ (doc.getElementById("voice-fluid-val")),
@@ -179,6 +210,11 @@ export function createPopupController(deps = {}) {
   };
 
   let settings = sanitizeAvatarSettings(DEFAULT_AVATAR_SETTINGS);
+  let customRecord = { ...DEFAULT_CUSTOM_SHADER_RECORD };
+  let llmConfig = { ...DEFAULT_LLM_CONFIG };
+  let genState = { ...DEFAULT_CUSTOM_GEN_STATE };
+  let customPromptDraft = "";
+  let promotedRequestId = "";
   /** @type {ReturnType<typeof createAvatarEngine> | null} */
   let engine = null;
   /** @type {ReturnType<typeof createAvatarAudioPipeline> | null} */
@@ -195,10 +231,28 @@ export function createPopupController(deps = {}) {
   /** @type {(() => void) | null} */
   let unsubStorage = null;
   /** @type {(() => void) | null} */
+  let unsubCustomShader = null;
+  /** @type {(() => void) | null} */
+  let unsubGenState = null;
+  /** @type {(() => void) | null} */
   let detachCamVideoListeners = null;
   /** @type {HTMLElement | null} */
   let previewVideoHost = null;
   let cleanedUp = false;
+
+  function isLlmConfigured(cfg) {
+    if (!cfg || typeof cfg !== "object") return false;
+    if (cfg.provider === "custom") {
+      return Boolean(cfg.endpointUrl || cfg.model || cfg.apiKey);
+    }
+    return Boolean(typeof cfg.apiKey === "string" && cfg.apiKey.trim());
+  }
+
+  function deriveTitleFromPrompt(promptText) {
+    const clean = typeof promptText === "string" ? promptText.trim().replace(/\s+/g, " ") : "";
+    if (!clean) return "Custom Avatar";
+    return clean.length > 48 ? `${clean.slice(0, 45)}...` : clean;
+  }
 
   /**
    * Displays or clears the error banner, optionally exposing the full-tab
@@ -482,17 +536,74 @@ export function createPopupController(deps = {}) {
     el.interceptMode.value = settings.interceptMode;
 
     const isVoice = settings.shader === "voice";
+    const isSing = settings.shader === "singularity";
+    const isCustom = settings.shader === "custom";
+
     el.tabVoice.classList.toggle("active", isVoice);
     el.tabVoice.setAttribute("aria-selected", String(isVoice));
     el.tabVoice.tabIndex = isVoice ? 0 : -1;
     el.panelVoice.classList.toggle("hidden", !isVoice);
     el.panelVoice.hidden = !isVoice;
 
-    el.tabSingularity.classList.toggle("active", !isVoice);
-    el.tabSingularity.setAttribute("aria-selected", String(!isVoice));
-    el.tabSingularity.tabIndex = !isVoice ? 0 : -1;
-    el.panelSingularity.classList.toggle("hidden", isVoice);
-    el.panelSingularity.hidden = isVoice;
+    el.tabSingularity.classList.toggle("active", isSing);
+    el.tabSingularity.setAttribute("aria-selected", String(isSing));
+    el.tabSingularity.tabIndex = isSing ? 0 : -1;
+    el.panelSingularity.classList.toggle("hidden", !isSing);
+    el.panelSingularity.hidden = !isSing;
+
+    if (el.tabCustom && el.panelCustom) {
+      el.tabCustom.classList.toggle("active", isCustom);
+      el.tabCustom.setAttribute("aria-selected", String(isCustom));
+      el.tabCustom.tabIndex = isCustom ? 0 : -1;
+      el.panelCustom.classList.toggle("hidden", !isCustom);
+      el.panelCustom.hidden = !isCustom;
+    }
+
+    if (el.customPrompt) {
+      if (doc.activeElement !== el.customPrompt && el.customPrompt.value !== customPromptDraft) {
+        el.customPrompt.value = customPromptDraft;
+      }
+      if (el.customPromptCount) {
+        el.customPromptCount.textContent = `${customPromptDraft.length}/${MAX_CUSTOM_PROMPT_LENGTH}`;
+      }
+    }
+
+    const isBusy = genState.status === "generating" || genState.status === "repairing";
+    if (el.customGenerateBtn) {
+      el.customGenerateBtn.disabled = isBusy;
+      el.customGenerateBtn.textContent = genState.status === "repairing"
+        ? "Repairing..."
+        : genState.status === "generating"
+        ? "Generating..."
+        : "Generate Avatar";
+    }
+    if (el.customCancelBtn) {
+      el.customCancelBtn.hidden = !isBusy;
+    }
+    if (el.customRevertBtn) {
+      el.customRevertBtn.hidden = !customRecord.previousGlsl || isBusy;
+    }
+    if (el.customSetupLlmBtn) {
+      el.customSetupLlmBtn.hidden = isLlmConfigured(llmConfig);
+    }
+    if (el.customGenStatus) {
+      if (genState.status === "generating") {
+        el.customGenStatus.textContent = "Generating GLSL shader via LLM...";
+      } else if (genState.status === "repairing") {
+        el.customGenStatus.textContent = "Repairing GLSL compile errors...";
+      } else if (genState.status === "error" && genState.error) {
+        el.customGenStatus.textContent = genState.error;
+      } else if (customRecord.glsl) {
+        el.customGenStatus.textContent = "Custom AI shader active.";
+      } else {
+        el.customGenStatus.textContent = isLlmConfigured(llmConfig)
+          ? "Using starter crystal shader. Describe an avatar above and click Generate Avatar."
+          : "Configure an LLM provider in Setup & Privacy to generate custom avatars.";
+      }
+    }
+    if (el.customGlslEditor && doc.activeElement !== el.customGlslEditor) {
+      el.customGlslEditor.value = customRecord.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER;
+    }
 
     el.voicePalette.value = String(settings.voice.palette);
     el.voiceFluid.value = String(settings.voice.fluid);
@@ -547,13 +658,137 @@ export function createPopupController(deps = {}) {
     el.outResolution.value = settings.resolution;
     el.outFps.value = String(settings.fps);
 
-    const shaderLabel = isVoice ? "Voice Orb" : "Singularity";
+    const shaderLabel = isVoice ? "Voice Orb" : isSing ? "Singularity" : "Custom AI";
     el.canvas.setAttribute(
       "aria-label",
       `${shaderLabel} WebGL2 live preview. Drag or use arrow keys to orbit, scroll or plus/minus to zoom, R to reset.`
     );
 
     syncAudioHints();
+  }
+
+  function formatShaderLabel(shaderId) {
+    if (shaderId === "singularity") return "Singularity";
+    if (shaderId === "custom") return "Custom AI";
+    return "Voice Orb";
+  }
+
+  async function compileAndPromoteCandidate(candidateGlsl, promptText, requestId, attempt = 0) {
+    if (!candidateGlsl || !engine) {
+      return { ok: false, error: "WebGL2 preview engine is unavailable." };
+    }
+
+    const compileRes = typeof engine.setCustomShader === "function"
+      ? engine.setCustomShader(candidateGlsl)
+      : { ok: true, error: null };
+
+    if (compileRes.ok) {
+      promotedRequestId = requestId;
+      const compiledGlsl = typeof engine.getCustomShader === "function"
+        ? engine.getCustomShader()
+        : candidateGlsl;
+      const prevGlsl = customRecord.glsl && customRecord.glsl !== compiledGlsl
+        ? customRecord.glsl
+        : customRecord.previousGlsl;
+      const title = deriveTitleFromPrompt(promptText);
+      const now = Date.now();
+      customRecord = await saveCustomShaderRecord(
+        {
+          glsl: compiledGlsl,
+          previousGlsl: prevGlsl,
+          prompt: promptText,
+          title,
+          updatedAt: now,
+          status: "ready",
+        },
+        root
+      );
+      genState = await saveCustomGenState(
+        {
+          status: "idle",
+          requestId: "",
+          attempt: 0,
+          error: "",
+          candidateGlsl: "",
+          prompt: promptText,
+        },
+        root
+      );
+      await applyPatch({
+        shader: "custom",
+        custom: { prompt: promptText, title, updatedAt: now },
+      });
+      showError("");
+      if (el.customGenStatus) {
+        el.customGenStatus.textContent = "Custom shader compiled and applied live!";
+      }
+      return { ok: true };
+    }
+
+    const compilerError = compileRes.error || "WebGL2 GLSL compilation failed.";
+    if (attempt < 2) {
+      genState = {
+        ...genState,
+        status: "repairing",
+        attempt: attempt + 1,
+        error: compilerError,
+      };
+      syncUI();
+      if (el.customGenStatus) {
+        el.customGenStatus.textContent = `Shader compile error — repairing (${attempt + 1}/2)...`;
+      }
+      const repairResp = await sendRuntimeMessage({
+        type: "REPAIR_CUSTOM_SHADER",
+        requestId: `${requestId}-r${attempt + 1}`,
+        prompt: promptText,
+        brokenGlsl: candidateGlsl,
+        compilerError,
+        attempt: attempt + 1,
+      });
+      if (cleanedUp) {
+        return { ok: false, error: compilerError };
+      }
+      if (repairResp?.ok && repairResp.glsl) {
+        return await compileAndPromoteCandidate(repairResp.glsl, promptText, requestId, attempt + 1);
+      }
+      const repairErr = repairResp?.error || compilerError;
+      if (typeof engine.setCustomShader === "function") {
+        engine.setCustomShader(customRecord.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER);
+      }
+      genState = await saveCustomGenState(
+        {
+          status: "error",
+          requestId,
+          attempt: attempt + 1,
+          error: repairErr,
+          candidateGlsl: "",
+          prompt: promptText,
+        },
+        root
+      );
+      showError(repairErr);
+      syncUI();
+      return { ok: false, error: repairErr };
+    }
+
+    if (typeof engine.setCustomShader === "function") {
+      engine.setCustomShader(customRecord.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER);
+    }
+    const hardFailMsg = `Shader failed to compile after 2 repair attempts: ${compilerError}`;
+    genState = await saveCustomGenState(
+      {
+        status: "error",
+        requestId,
+        attempt,
+        error: hardFailMsg,
+        candidateGlsl: "",
+        prompt: promptText,
+      },
+      root
+    );
+    showError(hardFailMsg);
+    syncUI();
+    return { ok: false, error: hardFailMsg };
   }
 
   async function refreshTabStatus() {
@@ -571,6 +806,10 @@ export function createPopupController(deps = {}) {
       el.statusLine.textContent = "Bridge ready on this tab (awaiting call stream)";
       return;
     }
+    if (s.lastShaderError) {
+      el.statusLine.textContent = `Shader notice: ${s.lastShaderError}`;
+      return;
+    }
     if (s.lastCameraError) {
       el.statusLine.textContent = `Camera notice: ${s.lastCameraError}`;
       return;
@@ -585,7 +824,7 @@ export function createPopupController(deps = {}) {
     }
     if (s.activeVideoSessions > 0 || s.activeAudioPipelines > 0) {
       const parts = [
-        `Live in call (${s.shader === "voice" ? "Voice Orb" : "Singularity"})`,
+        `Live in call (${formatShaderLabel(s.shader)})`,
         s.activeVideoSessions > 0 ? `${s.activeVideoSessions} video` : null,
         s.activeAudioPipelines > 0 ? `${s.activeAudioPipelines} audio` : null,
         s.cameraLayerRunning ? "cam on" : null,
@@ -677,8 +916,9 @@ export function createPopupController(deps = {}) {
 
     el.tabVoice.addEventListener("click", () => selectShader("voice"));
     el.tabSingularity.addEventListener("click", () => selectShader("singularity"));
+    el.tabCustom?.addEventListener("click", () => selectShader("custom"));
 
-    const tabs = [el.tabVoice, el.tabSingularity];
+    const tabs = [el.tabVoice, el.tabSingularity, el.tabCustom].filter(Boolean);
     tabs.forEach((tab, idx) => {
       tab.addEventListener("keydown", (e) => {
         let targetIdx = -1;
@@ -689,9 +929,203 @@ export function createPopupController(deps = {}) {
         if (targetIdx !== -1) {
           e.preventDefault();
           tabs[targetIdx].focus();
-          selectShader(/** @type {"voice" | "singularity"} */ (tabs[targetIdx].dataset.shader));
+          selectShader(/** @type {"voice" | "singularity" | "custom"} */ (tabs[targetIdx].dataset.shader));
         }
       });
+    });
+
+    el.customPrompt?.addEventListener("input", () => {
+      customPromptDraft = String(el.customPrompt?.value ?? "").slice(0, MAX_CUSTOM_PROMPT_LENGTH);
+      if (el.customPromptCount) {
+        el.customPromptCount.textContent = `${customPromptDraft.length}/${MAX_CUSTOM_PROMPT_LENGTH}`;
+      }
+    });
+
+    el.customPresets?.addEventListener("click", (e) => {
+      const target = /** @type {HTMLElement | null} */ (e.target);
+      const chip = target?.closest?.("[data-prompt]") ?? (target?.dataset?.prompt ? target : null);
+      const preset = chip?.dataset?.prompt ?? chip?.getAttribute?.("data-prompt");
+      if (typeof preset === "string" && preset.trim()) {
+        customPromptDraft = preset.trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH);
+        if (el.customPrompt) el.customPrompt.value = customPromptDraft;
+        if (el.customPromptCount) {
+          el.customPromptCount.textContent = `${customPromptDraft.length}/${MAX_CUSTOM_PROMPT_LENGTH}`;
+        }
+        el.customPrompt?.focus?.();
+      }
+    });
+
+    el.customSetupLlmBtn?.addEventListener("click", () => {
+      void openExtensionOptions("options.html#llm-setup", root);
+    });
+
+    el.customGenerateBtn?.addEventListener("click", async () => {
+      showError("");
+      const promptText = (el.customPrompt?.value ?? customPromptDraft).trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH);
+      customPromptDraft = promptText;
+      if (!promptText) {
+        showError("Please describe your avatar before generating.");
+        el.customPrompt?.focus?.();
+        return;
+      }
+
+      llmConfig = await loadLlmConfig(root);
+      if (!isLlmConfigured(llmConfig)) {
+        showError("Configure an LLM provider and API key in Setup & Privacy first.");
+        if (el.customSetupLlmBtn) el.customSetupLlmBtn.hidden = false;
+        return;
+      }
+
+      const requestId = `gen-${Date.now()}`;
+      genState = {
+        status: "generating",
+        requestId,
+        attempt: 1,
+        error: "",
+        candidateGlsl: "",
+        prompt: promptText,
+        updatedAt: Date.now(),
+      };
+      syncUI();
+
+      let resp = null;
+      try {
+        resp = await sendRuntimeMessage({
+          type: "GENERATE_CUSTOM_SHADER",
+          requestId,
+          prompt: promptText,
+        });
+      } catch (err) {
+        const msg = err && typeof err === "object" && "message" in err
+          ? String(err.message)
+          : "Background worker communication failed.";
+        genState = { ...genState, status: "error", error: msg };
+        showError(msg);
+        syncUI();
+        return;
+      }
+
+      if (cleanedUp) return;
+
+      if (!resp) {
+        const msg = "LLM generation requires the extension background service worker.";
+        genState = { ...genState, status: "error", error: msg };
+        showError(msg);
+        syncUI();
+        return;
+      }
+
+      if (resp.ok && resp.glsl) {
+        await compileAndPromoteCandidate(resp.glsl, promptText, requestId, 0);
+        return;
+      }
+
+      if (resp.code === "ABORTED") {
+        genState = { ...DEFAULT_CUSTOM_GEN_STATE };
+        syncUI();
+        return;
+      }
+
+      const errMsg = resp.error || "Failed to generate custom shader.";
+      genState = { ...genState, status: "error", error: errMsg };
+      showError(errMsg);
+      syncUI();
+    });
+
+    el.customCancelBtn?.addEventListener("click", async () => {
+      await sendRuntimeMessage({ type: "CANCEL_CUSTOM_SHADER" });
+      genState = await saveCustomGenState({ ...DEFAULT_CUSTOM_GEN_STATE }, root);
+      syncUI();
+    });
+
+    el.customRevertBtn?.addEventListener("click", async () => {
+      if (!customRecord.previousGlsl || !engine) return;
+      const revertTarget = customRecord.previousGlsl;
+      const res = typeof engine.setCustomShader === "function"
+        ? engine.setCustomShader(revertTarget)
+        : { ok: true, error: null };
+      if (!res.ok) {
+        showError(res.error || "Failed to revert to previous shader.");
+        return;
+      }
+      showError("");
+      const now = Date.now();
+      customRecord = await saveCustomShaderRecord(
+        {
+          glsl: revertTarget,
+          previousGlsl: customRecord.glsl,
+          prompt: customRecord.prompt,
+          title: customRecord.title || "Reverted Avatar",
+          updatedAt: now,
+          status: "ready",
+        },
+        root
+      );
+      await applyPatch({ shader: "custom" });
+      if (el.customGenStatus) {
+        el.customGenStatus.textContent = "Reverted to previous custom shader.";
+      }
+    });
+
+    el.customApplyGlslBtn?.addEventListener("click", async () => {
+      if (!engine || !el.customGlslEditor) return;
+      const rawCode = String(el.customGlslEditor.value ?? "");
+      const res = typeof engine.setCustomShader === "function"
+        ? engine.setCustomShader(rawCode)
+        : { ok: true, error: null };
+      if (!res.ok) {
+        showError(res.error || "Invalid GLSL shader.");
+        return;
+      }
+      showError("");
+      const compiledGlsl = typeof engine.getCustomShader === "function"
+        ? engine.getCustomShader()
+        : rawCode.trim();
+      const prevGlsl = customRecord.glsl && customRecord.glsl !== compiledGlsl
+        ? customRecord.glsl
+        : customRecord.previousGlsl;
+      const now = Date.now();
+      const title = settings.custom.title || deriveTitleFromPrompt(customPromptDraft);
+      customRecord = await saveCustomShaderRecord(
+        {
+          glsl: compiledGlsl,
+          previousGlsl: prevGlsl,
+          prompt: customPromptDraft,
+          title,
+          updatedAt: now,
+          status: "ready",
+        },
+        root
+      );
+      await applyPatch({
+        shader: "custom",
+        custom: { prompt: customPromptDraft, title, updatedAt: now },
+      });
+      if (el.customGenStatus) {
+        el.customGenStatus.textContent = "Manual GLSL compiled and applied live!";
+      }
+    });
+
+    el.customResetGlslBtn?.addEventListener("click", async () => {
+      showError("");
+      if (engine && typeof engine.setCustomShader === "function") {
+        engine.setCustomShader("");
+      }
+      customRecord = await saveCustomShaderRecord(
+        {
+          glsl: "",
+          previousGlsl: customRecord.glsl || customRecord.previousGlsl,
+          prompt: customPromptDraft,
+          title: "",
+          updatedAt: Date.now(),
+          status: "empty",
+        },
+        root
+      );
+      if (el.customGlslEditor) {
+        el.customGlslEditor.value = DEFAULT_CUSTOM_FRAGMENT_SHADER;
+      }
+      syncUI();
     });
 
     el.voicePalette.addEventListener("change", () => {
@@ -893,7 +1327,7 @@ export function createPopupController(deps = {}) {
 
     // Portable profile export/import/reset
     el.exportBtn.addEventListener("click", () => {
-      const json = serializeAvatarSettings(settings);
+      const json = serializeAvatarSettings(settings, { customGlsl: customRecord.glsl });
       const blob = new Blob([json], { type: "application/json" });
       const url = createObjectURL(blob);
       const a = doc.createElement("a");
@@ -927,6 +1361,27 @@ export function createPopupController(deps = {}) {
         }
         showError("");
         settings = parsed.settings;
+        if (parsed.customGlsl) {
+          const compiled = engine && typeof engine.setCustomShader === "function"
+            ? engine.setCustomShader(parsed.customGlsl)
+            : { ok: true, error: null };
+          if (!compiled.ok) {
+            showError(compiled.error || "Imported custom GLSL failed to compile.");
+            return;
+          }
+          customRecord = await saveCustomShaderRecord(
+            {
+              glsl: parsed.customGlsl,
+              previousGlsl: customRecord.glsl,
+              prompt: settings.custom.prompt,
+              title: settings.custom.title,
+              updatedAt: Date.now(),
+              status: "ready",
+            },
+            root
+          );
+          customPromptDraft = settings.custom.prompt;
+        }
         saveDirty = true;
         await flushPendingSave();
         el.statusLine.textContent = "Imported avatar profile";
@@ -975,6 +1430,14 @@ export function createPopupController(deps = {}) {
       unsubStorage();
       unsubStorage = null;
     }
+    if (unsubCustomShader) {
+      unsubCustomShader();
+      unsubCustomShader = null;
+    }
+    if (unsubGenState) {
+      unsubGenState();
+      unsubGenState = null;
+    }
     if (detachCamVideoListeners) {
       detachCamVideoListeners();
       detachCamVideoListeners = null;
@@ -989,8 +1452,17 @@ export function createPopupController(deps = {}) {
   }
 
   async function init() {
-    const loaded = await loadStoredAvatarSettingsWithMeta(root);
+    const [loaded, loadedCustom, loadedLlm, loadedGen] = await Promise.all([
+      loadStoredAvatarSettingsWithMeta(root),
+      loadCustomShaderRecord(root),
+      loadLlmConfig(root),
+      loadCustomGenState(root),
+    ]);
     settings = loaded.settings;
+    customRecord = loadedCustom;
+    llmConfig = loadedLlm;
+    genState = loadedGen;
+    customPromptDraft = settings.custom.prompt || customRecord.prompt || "";
     if (!loaded.found && win?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
       settings = mergeAvatarSettings(settings, { reducedMotion: true });
     }
@@ -1008,14 +1480,57 @@ export function createPopupController(deps = {}) {
       void refreshTabStatus();
     }, root);
 
+    unsubCustomShader = subscribeCustomShaderChanges((nextRecord) => {
+      customRecord = nextRecord;
+      if (engine && typeof engine.setCustomShader === "function") {
+        engine.setCustomShader(nextRecord.glsl || "");
+      }
+      syncUI();
+    }, root);
+
+    unsubGenState = subscribeCustomGenStateChanges((nextGen) => {
+      genState = nextGen;
+      syncUI();
+      if (
+        nextGen.status === "ready" &&
+        nextGen.candidateGlsl &&
+        nextGen.requestId !== promotedRequestId
+      ) {
+        void compileAndPromoteCandidate(
+          nextGen.candidateGlsl,
+          nextGen.prompt || customPromptDraft,
+          nextGen.requestId,
+          0
+        );
+      }
+    }, root);
+
     try {
       engine = engineFactory(el.canvas, {
         initialSettings: getPreviewEngineSettings(),
+        initialCustomShader: customRecord.glsl || null,
         doc,
         autoSizeCanvas: false,
+        onContextLost(reason) {
+          showError(reason || "WebGL2 context lost; fell back to Voice Orb.");
+          void applyPatch({ shader: "voice" });
+        },
       });
       engine.setSize(el.canvas.width, el.canvas.height);
       engine.start();
+
+      if (
+        genState.status === "ready" &&
+        genState.candidateGlsl &&
+        genState.requestId !== promotedRequestId
+      ) {
+        await compileAndPromoteCandidate(
+          genState.candidateGlsl,
+          genState.prompt || customPromptDraft,
+          genState.requestId,
+          0
+        );
+      }
 
       statsIntervalId = setIntervalFn(() => {
         if (!engine) return;

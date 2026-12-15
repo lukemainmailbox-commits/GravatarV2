@@ -1307,3 +1307,54 @@ Deno.test("getStatus exposes audioContextState, accurate audioReactiveRunning, a
 
   await bridge.uninstall();
 });
+
+Deno.test("updateCustomShader hot-swaps active video sessions and exposes lastShaderError on compile failure or context loss", async () => {
+  const swappedSources = [];
+  let failSwap = false;
+  let capturedOnContextLost = null;
+  const mediaDevices = {
+    async getUserMedia() {
+      return makeFakeStream([]);
+    },
+  };
+
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: { shader: "custom", camera: { enabled: false }, audio: { reactive: false } },
+    initialCustomShader: "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.0);}",
+    createEngine(_canvas, opts) {
+      capturedOnContextLost = opts.onContextLost;
+      const outTrack = makeFakeTrack("video", "custom-vid");
+      return /** @type {any} */ ({
+        setSettings() {},
+        setAudioReader() {},
+        setCameraVideo() {},
+        setCustomShader(src) {
+          swappedSources.push(src);
+          return failSwap ? { ok: false, error: "Compile error line 3" } : { ok: true, error: null };
+        },
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      });
+    },
+  });
+
+  await mediaDevices.getUserMedia({ video: true });
+  const okRes = bridge.updateCustomShader("#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}");
+  assert.equal(okRes.ok, true);
+  assert.equal(bridge.getStatus().lastShaderError, null);
+  assert.equal(swappedSources.length, 1);
+
+  failSwap = true;
+  const badRes = bridge.updateCustomShader("#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(2.0);}");
+  assert.equal(badRes.ok, false);
+  assert.equal(bridge.getStatus().lastShaderError, "Compile error line 3");
+
+  capturedOnContextLost?.("WebGL2 context lost; fell back to Voice Orb.");
+  assert.equal(bridge.getSettings().shader, "voice");
+  assert.match(bridge.getStatus().lastShaderError ?? "", /WebGL2 context lost/);
+
+  await bridge.uninstall();
+});

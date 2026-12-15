@@ -1,10 +1,23 @@
 import assert from "node:assert/strict";
 import {
   AVATAR_STORAGE_KEY,
+  CUSTOM_GEN_STATE_KEY,
+  CUSTOM_SHADER_STORAGE_KEY,
+  LLM_CONFIG_STORAGE_KEY,
+  clearLlmApiKey,
   getWebExtApi,
+  hasLlmHostPermission,
+  loadCustomGenState,
+  loadCustomShaderRecord,
+  loadLlmConfig,
   loadStoredAvatarSettings,
+  normalizeLlmOriginPattern,
   openExtensionOptions,
   queryActiveTabStatus,
+  requestLlmHostPermission,
+  saveCustomGenState,
+  saveCustomShaderRecord,
+  saveLlmConfig,
   saveStoredAvatarSettings,
   subscribeAvatarSettingsChanges,
   updateExtensionBadge,
@@ -305,4 +318,90 @@ Deno.test("updateExtensionBadge sets dark text color (#0b0d12) on #22d3ee backgr
     ["bg", "#22d3ee"],
     ["fg", "#0b0d12"],
   ]);
+});
+
+Deno.test("custom GLSL and LLM credentials stay strictly in storage.local (never storage.sync) and genState prefers storage.session", async () => {
+  const syncWrites = [];
+  const localMem = new Map();
+  const sessionMem = new Map();
+
+  const root = {
+    chrome: {
+      storage: {
+        sync: {
+          async set(obj) {
+            syncWrites.push(obj);
+          },
+        },
+        local: {
+          async get(key) {
+            return localMem.has(key) ? { [key]: localMem.get(key) } : {};
+          },
+          async set(obj) {
+            for (const [k, v] of Object.entries(obj)) localMem.set(k, v);
+          },
+        },
+        session: {
+          async get(key) {
+            return sessionMem.has(key) ? { [key]: sessionMem.get(key) } : {};
+          },
+          async set(obj) {
+            for (const [k, v] of Object.entries(obj)) sessionMem.set(k, v);
+          },
+        },
+      },
+    },
+  };
+
+  await saveCustomShaderRecord(
+    { glsl: "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}", prompt: "Fox", status: "ready" },
+    root
+  );
+  await saveLlmConfig({ provider: "openai", endpointUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", apiKey: "sk-secret" }, root);
+  assert.equal(syncWrites.length, 0, "Custom GLSL and LLM API keys must never be written to storage.sync");
+  assert.equal(localMem.get(LLM_CONFIG_STORAGE_KEY).apiKey, "sk-secret");
+  assert.equal((await loadCustomShaderRecord(root)).prompt, "Fox");
+  assert.equal((await loadLlmConfig(root)).apiKey, "sk-secret");
+
+  await clearLlmApiKey(root);
+  assert.equal((await loadLlmConfig(root)).apiKey, "");
+
+  await saveCustomGenState({ status: "generating", requestId: "req-1", prompt: "Fox" }, root);
+  assert.equal(sessionMem.get(CUSTOM_GEN_STATE_KEY).status, "generating");
+  assert.equal((await loadCustomGenState(root)).requestId, "req-1");
+});
+
+Deno.test("normalizeLlmOriginPattern, hasLlmHostPermission, and requestLlmHostPermission validate URLs and invoke permissions API", async () => {
+  assert.deepEqual(normalizeLlmOriginPattern("https://api.openai.com/v1/chat/completions"), {
+    ok: true,
+    originPattern: "https://api.openai.com/*",
+  });
+  assert.deepEqual(normalizeLlmOriginPattern("http://localhost:11434/v1"), {
+    ok: true,
+    originPattern: "http://localhost:11434/*",
+  });
+  assert.equal(normalizeLlmOriginPattern("http://example.com/v1").ok, false);
+
+  let grantedOrigin = "";
+  const root = {
+    chrome: {
+      permissions: {
+        async contains({ origins }) {
+          return origins[0] === grantedOrigin;
+        },
+        async request({ origins }) {
+          grantedOrigin = origins[0];
+          return true;
+        },
+      },
+    },
+  };
+
+  const before = await hasLlmHostPermission("https://api.openai.com/v1", root);
+  assert.equal(before.granted, false);
+  const req = await requestLlmHostPermission("https://api.openai.com/v1", root);
+  assert.equal(req.ok, true);
+  assert.equal(req.granted, true);
+  const after = await hasLlmHostPermission("https://api.openai.com/v1", root);
+  assert.equal(after.granted, true);
 });

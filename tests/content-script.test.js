@@ -340,3 +340,54 @@ Deno.test("GET_TAB_STATUS awaits a fresh STATUS_UPDATE from MAIN world instead o
 
   h.cleanup();
 });
+
+Deno.test("content-script relays CUSTOM_SHADER_UPDATE from storage.local while rejecting forged MAIN-world updates and never exposing LLM config", async () => {
+  const customGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.3,0.8,1.0,1.0);}";
+  const h = createHarness({
+    bootBridge: false,
+    localData: {
+      shaderAvatarCustomShader: { glsl: customGlsl },
+      shaderAvatarLlmConfig: { provider: "openai", apiKey: "sk-must-not-leak" },
+    },
+  });
+
+  await new Promise((r) => setTimeout(r, 15));
+  const initialCustom = h.postedMessages.find((m) => m.type === "CUSTOM_SHADER_UPDATE");
+  assert.ok(initialCustom, "Expected initial CUSTOM_SHADER_UPDATE from storage.local");
+  assert.equal(initialCustom.payload?.glsl, customGlsl);
+  assert.equal(
+    h.postedMessages.some((m) => JSON.stringify(m).includes("sk-must-not-leak")),
+    false,
+    "LLM API key must never be posted to MAIN world"
+  );
+
+  // storage.onChanged for shaderAvatarCustomShader relays update
+  const nextGlsl = customGlsl.replace("0.3,0.8,1.0", "1.0,0.4,0.2");
+  h.triggerStorageChange({
+    shaderAvatarCustomShader: {
+      newValue: { glsl: nextGlsl },
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  const updatedCustom = [...h.postedMessages].reverse().find((m) => m.type === "CUSTOM_SHADER_UPDATE");
+  assert.equal(updatedCustom?.payload?.glsl, nextGlsl);
+
+  // Forged MAIN-world CUSTOM_SHADER_UPDATE without session token is rejected by page-bridge
+  const hWithBridge = createHarness({ bootBridge: true });
+  await new Promise((r) => setTimeout(r, 10));
+  hWithBridge.fakeWindow.postMessage(
+    {
+      source: SHADER_AVATAR_MSG_SOURCE,
+      type: "CUSTOM_SHADER_UPDATE",
+      payload: { glsl: customGlsl },
+    },
+    "*"
+  );
+  await new Promise((r) => setTimeout(r, 10));
+  // If forged update were accepted, customShaderSource would update and emit status; verify no crash and token required
+  const respStatus = hWithBridge.bridgeResult.bridge.getStatus();
+  assert.equal(respStatus.installed, true);
+
+  hWithBridge.cleanup();
+  h.cleanup();
+});

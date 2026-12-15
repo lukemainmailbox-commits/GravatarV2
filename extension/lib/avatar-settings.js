@@ -1,11 +1,9 @@
-/**
- * @fileoverview Versioned settings schema, clamping/sanitization, nested merge,
- * resolution helpers, and portable JSON serialization for the Voice Orb and
- * Singularity video-call avatar extension.
- * @module avatar-settings
- */
-
 import { AVATAR_SHADER_IDS, AVATAR_SHADER_META } from "./shaders/avatar-shaders.js";
+import {
+  MAX_CUSTOM_PROMPT_LENGTH,
+  MAX_CUSTOM_TITLE_LENGTH,
+  validateCustomGlsl,
+} from "./shaders/custom-shader-validator.js";
 
 /**
  * Current portable avatar settings schema version.
@@ -42,10 +40,17 @@ export const AVATAR_INTERCEPT_MODES = Object.freeze(["replace", "virtual-device"
 export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
 
 /**
- * @typedef {"voice" | "singularity"} AvatarShaderId
+ * @typedef {"voice" | "singularity" | "custom"} AvatarShaderId
  * @typedef {"720p" | "480p" | "360p"} AvatarResolutionId
  * @typedef {"passthrough" | "studio" | "mute"} AvatarAudioMode
  * @typedef {"replace" | "virtual-device"} AvatarInterceptMode
+ */
+
+/**
+ * @typedef {Object} CustomAvatarSettings
+ * @property {string} prompt
+ * @property {string} title
+ * @property {number} updatedAt
  */
 
 /**
@@ -92,6 +97,7 @@ export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @property {boolean} reducedMotion
  * @property {VoiceOrbSettings} voice
  * @property {SingularitySettings} singularity
+ * @property {CustomAvatarSettings} custom
  * @property {AvatarCameraSettings} camera
  * @property {AvatarAudioSettings} audio
  */
@@ -117,6 +123,11 @@ export const DEFAULT_AVATAR_SETTINGS = Object.freeze({
     spin: 1.0,
     gravity: 1.0,
     palette: 0,
+  }),
+  custom: Object.freeze({
+    prompt: "",
+    title: "",
+    updatedAt: 0,
   }),
   camera: Object.freeze({
     enabled: false,
@@ -181,6 +192,7 @@ export function sanitizeAvatarSettings(raw) {
 
   const rawVoice = src.voice && typeof src.voice === "object" ? src.voice : {};
   const rawSing = src.singularity && typeof src.singularity === "object" ? src.singularity : {};
+  const rawCustom = src.custom && typeof src.custom === "object" ? src.custom : {};
   const rawCam = src.camera && typeof src.camera === "object" ? src.camera : {};
   const rawAud = src.audio && typeof src.audio === "object" ? src.audio : {};
 
@@ -225,6 +237,17 @@ export function sanitizeAvatarSettings(raw) {
       gravity: clampNumber(rawSing.gravity, sMeta.gravity.min, sMeta.gravity.max, d.singularity.gravity),
       palette: clampInt(rawSing.palette, sMeta.palette.min, sMeta.palette.max, d.singularity.palette),
     },
+    custom: {
+      prompt: typeof rawCustom.prompt === "string"
+        ? rawCustom.prompt.trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH)
+        : d.custom.prompt,
+      title: typeof rawCustom.title === "string"
+        ? rawCustom.title.trim().slice(0, MAX_CUSTOM_TITLE_LENGTH)
+        : d.custom.title,
+      updatedAt: typeof rawCustom.updatedAt === "number" && Number.isFinite(rawCustom.updatedAt) && rawCustom.updatedAt >= 0
+        ? Math.trunc(rawCustom.updatedAt)
+        : d.custom.updatedAt,
+    },
     camera: {
       enabled: typeof rawCam.enabled === "boolean" ? rawCam.enabled : d.camera.enabled,
       blur: typeof rawCam.blur === "boolean" ? rawCam.blur : d.camera.blur,
@@ -268,6 +291,10 @@ export function mergeAvatarSettings(base, patch) {
       ...safeBase.singularity,
       ...(p.singularity && typeof p.singularity === "object" ? p.singularity : {}),
     },
+    custom: {
+      ...safeBase.custom,
+      ...(p.custom && typeof p.custom === "object" ? p.custom : {}),
+    },
     camera: {
       ...safeBase.camera,
       ...(p.camera && typeof p.camera === "object" ? p.camera : {}),
@@ -295,19 +322,29 @@ export function resolveAvatarDimensions(resolution) {
 
 /**
  * Serializes sanitized avatar settings to formatted JSON for portable export.
+ * Never includes LLM API credentials.
  *
  * @param {unknown} settings - Avatar settings to serialize.
+ * @param {{ customGlsl?: string }} [options={}]
  * @returns {string} Pretty-printed JSON string.
  */
-export function serializeAvatarSettings(settings) {
-  return JSON.stringify(sanitizeAvatarSettings(settings), null, 2);
+export function serializeAvatarSettings(settings, options = {}) {
+  /** @type {Record<string, unknown>} */
+  const payload = { ...sanitizeAvatarSettings(settings) };
+  if (typeof options?.customGlsl === "string" && options.customGlsl.trim().length > 0) {
+    const check = validateCustomGlsl(options.customGlsl);
+    if (check.ok) {
+      payload.customGlsl = check.glsl;
+    }
+  }
+  return JSON.stringify(payload, null, 2);
 }
 
 /**
  * Parses and validates an exported JSON avatar settings string.
  *
  * @param {string} jsonText - JSON profile text.
- * @returns {{ ok: true, settings: AvatarSettings } | { ok: false, error: string }}
+ * @returns {{ ok: true, settings: AvatarSettings, customGlsl?: string } | { ok: false, error: string }}
  */
 export function parseAvatarSettings(jsonText) {
   if (typeof jsonText !== "string" || jsonText.trim().length === 0) {
@@ -318,7 +355,19 @@ export function parseAvatarSettings(jsonText) {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return { ok: false, error: "Profile JSON must be an object." };
     }
-    return { ok: true, settings: sanitizeAvatarSettings(parsed) };
+    /** @type {string | undefined} */
+    let customGlsl;
+    if (Object.hasOwn(parsed, "customGlsl") && parsed.customGlsl !== undefined) {
+      const check = validateCustomGlsl(parsed.customGlsl);
+      if (!check.ok) {
+        return { ok: false, error: `Invalid custom GLSL in profile: ${check.error}` };
+      }
+      customGlsl = check.glsl;
+    }
+    const settings = sanitizeAvatarSettings(parsed);
+    return customGlsl !== undefined
+      ? { ok: true, settings, customGlsl }
+      : { ok: true, settings };
   } catch (err) {
     const msg = err && typeof err === "object" && "message" in err
       ? String(err.message)

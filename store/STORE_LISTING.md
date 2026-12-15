@@ -6,13 +6,13 @@ Copy and paste the fields below directly into the **Chrome Web Store Developer D
 
 ## 1. Store Listing Tab
 
-- **Item Name** *(39 / 75 chars)*:
+- **Item Name** *(47 / 75 chars)*:
   ```text
-  Shader Avatar — Voice Orb & Singularity
+  Shader Avatar — Voice Orb, Singularity & Custom
   ```
-- **Summary / Short Description** *(131 / 132 chars — matches `manifest.json`)*:
+- **Summary / Short Description** *(128 / 132 chars — matches `manifest.json`)*:
   ```text
-  Apply live audio-reactive Voice Orb and Singularity GLSL shaders to your outgoing video and audio feeds on any browser video call.
+  Apply live audio-reactive Voice Orb, Singularity, or custom AI-generated GLSL shaders to outgoing browser video and audio calls.
   ```
 - **Category**: `Communication`
 - **Language**: `English`
@@ -23,9 +23,10 @@ Turn any browser-based voice or video call into a personal, privacy-first GLSL v
 
 Shader Avatar — Voice Orb & Singularity renders real-time WebGL2 (GLSL ES 3.00) fragment shaders directly into your outgoing WebRTC camera and microphone streams—no OS drivers, virtual webcam installs, or cloud servers required.
 
-TWO AUDIO-REACTIVE AVATARS
+THREE AUDIO-REACTIVE AVATARS
 • Voice Orb: A calm, studio-lit 3D liquid glass sphere tuned for human speech frequencies. Smoothly illuminates as you speak and dims into a serene standby glow during silence. Includes 4 studio palettes (Studio Azure, Aurora Silk, Warm Amber, Iridescent Pearl) plus Fluidity and Glow controls.
 • Singularity: A relativistic black hole with gravitationally lensed stars, Doppler-beamed accretion disk plasma driven by live FFT frequencies, and a waveform-rippled photon ring. Includes 4 cosmic palettes (Gargantua Gold, Quasar Cyan, Event Crimson, Void Violet) plus Spin and Gravity controls.
+• Custom AI Shader: Describe any avatar in plain English and generate a safe, audio-reactive WebGL2 GLSL ES 3.00 fragment shader using your own API key (Gemini, OpenAI, Anthropic) or a local Ollama endpoint, complete with automatic compile-error repair and a collapsible View / Edit GLSL editor.
 
 DESIGNED FOR REAL VIDEO CALLS
 • Works with Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi Meet, Gather, and any standard WebRTC app.
@@ -36,9 +37,9 @@ DESIGNED FOR REAL VIDEO CALLS
 • Optional Camera Layer with Privacy Blur: Keep your webcam completely off, or blend a heavily blurred ambient wash of your camera beneath the shader.
 • Live Mid-Call Controls & Portable Profiles: Switch shaders, palettes, resolution (720p/480p/360p), or FPS (24/30/60) live during a call, and export/import your settings as JSON.
 
-100% LOCAL & PRIVATE
+100% LOCAL RENDERING & PRIVACY-FIRST
 • Every WebGL2 frame and Web Audio FFT buffer is computed strictly on your device.
-• Zero telemetry, zero analytics, and zero external network requests.
+• Built-in shaders make zero network requests. Optional Custom AI mode sends only your text avatar prompt to the LLM endpoint you configure, keeping API keys strictly in local storage.
 ```
 
 ---
@@ -47,13 +48,17 @@ DESIGNED FOR REAL VIDEO CALLS
 
 ### Single Purpose Statement
 ```text
-Renders a local, audio-reactive WebGL2 shader avatar (Voice Orb or Singularity) into the user's outgoing browser video and audio streams during web-based voice and video calls.
+Renders a local, audio-reactive WebGL2 shader avatar (Voice Orb, Singularity, or optional user-described Custom GLSL) into the user's outgoing browser video and audio streams during web-based voice and video calls.
 ```
 
 ### Permission Justifications
 - **`storage`**:
   ```text
-  Used solely to save and synchronize the user's local avatar settings (selected shader, palette, slider parameters, output resolution/FPS, audio mode, and optional camera blur preferences) across tabs via chrome.storage.sync (with local fallback).
+  Used solely to save and synchronize the user's local avatar settings (selected shader, palette, slider parameters, output resolution/FPS, audio mode, and optional camera blur preferences) across tabs via chrome.storage.sync (with local fallback), and to store compiled custom GLSL and optional BYOK LLM credentials strictly in chrome.storage.local.
+  ```
+- **`optional_host_permissions` (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`)**:
+  ```text
+  Requested on-demand only when the user explicitly configures an LLM provider (Gemini, OpenAI, Anthropic, or a local Ollama/OpenAI-compatible endpoint) in Setup & Privacy so the extension's background service worker can generate custom GLSL shader code from the user's text prompt.
   ```
 - **Host / Content Script Scope (`https://*/*`)**:
   ```text

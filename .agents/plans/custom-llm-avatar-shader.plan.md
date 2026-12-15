@@ -170,8 +170,8 @@ Add a **Custom** avatar mode to the Shader Avatar browser extension where users 
 
 ---
 
-## Open Decisions to Confirm Before Implementation
+## Confirmed Decisions
 
-1. **LLM Hosting Model**: Should MVP use BYOK (user enters their API key in `options.html`, plus optional local Ollama/OpenAI-compatible endpoint) or target a hosted proxy API?
-2. **Default Provider(s)**: Which LLM provider(s) should be supported first (e.g., Gemini API, OpenAI, Anthropic, or generic OpenAI-compatible)?
-3. **Manual GLSL Inspection/Editing**: Should the **Custom** tab include a collapsible "View / Edit GLSL" section, or keep raw shader code hidden?
+1. **LLM Hosting Model**: BYOK in `extension/options.html` (with optional local Ollama / custom HTTPS endpoint).
+2. **Supported Providers**: All four provider options — Gemini API (`gemini`), OpenAI (`openai`), Anthropic Messages API (`anthropic`), and OpenAI-Compatible / Ollama / Custom Proxy (`custom`).
+3. **Manual GLSL Inspection/Editing**: Include a collapsible `View / Edit GLSL` section in the popup's **Custom** tab.
