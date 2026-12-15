@@ -1,17 +1,49 @@
-/**
- * @fileoverview Cross-browser WebExtension API adapter (`browser.*` / `chrome.*`)
- * with timestamp-reconciled `storage.sync` + `storage.local` -> `localStorage`
- * persistence for Chrome, Edge, Safari, and standalone preview tabs.
- * @module extension/webext-api
- */
-
 import { DEFAULT_AVATAR_SETTINGS, sanitizeAvatarSettings } from "../avatar-settings.js";
+import {
+  MAX_CUSTOM_GLSL_BYTES,
+  MAX_CUSTOM_PROMPT_LENGTH,
+  MAX_CUSTOM_TITLE_LENGTH,
+} from "../shaders/custom-shader-validator.js";
 
 /**
  * Storage key used across `chrome.storage` / `browser.storage` and `localStorage`.
  * @type {string}
  */
 export const AVATAR_STORAGE_KEY = "shaderAvatarSettings";
+
+export const CUSTOM_SHADER_STORAGE_KEY = "shaderAvatarCustomShader";
+export const LLM_CONFIG_STORAGE_KEY = "shaderAvatarLlmConfig";
+export const CUSTOM_GEN_STATE_KEY = "shaderAvatarCustomGenState";
+
+export const DEFAULT_CUSTOM_SHADER_RECORD = Object.freeze({
+  glsl: "",
+  previousGlsl: "",
+  prompt: "",
+  title: "",
+  updatedAt: 0,
+  status: "empty",
+});
+
+export const DEFAULT_LLM_CONFIG = Object.freeze({
+  provider: "gemini",
+  endpointUrl: "",
+  model: "",
+  apiKey: "",
+});
+
+export const DEFAULT_CUSTOM_GEN_STATE = Object.freeze({
+  status: "idle",
+  requestId: "",
+  attempt: 0,
+  error: "",
+  candidateGlsl: "",
+  prompt: "",
+  updatedAt: 0,
+});
+
+const LLM_PROVIDER_IDS = ["gemini", "openai", "anthropic", "custom"];
+const CUSTOM_SHADER_STATUSES = ["empty", "ready", "error"];
+const CUSTOM_GEN_STATUSES = ["idle", "generating", "repairing", "ready", "error"];
 
 /**
  * @typedef {import("../avatar-settings.js").AvatarSettings} AvatarSettings
@@ -359,6 +391,351 @@ export async function queryActiveTabStatus(root = globalThis) {
       tabUrl,
     };
   } catch {
-    return { available: false, injected: false, reason: "not-injected", status: null, tabUrl: "" };
+    return {
+      available: false,
+      injected: false,
+      reason: "not-injected",
+      status: null,
+      tabUrl: "",
+    };
+  }
+}
+
+function capGlslString(raw) {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (new TextEncoder().encode(trimmed).length > MAX_CUSTOM_GLSL_BYTES) {
+    return "";
+  }
+  return trimmed;
+}
+
+function sanitizeUpdatedAt(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.trunc(value)
+    : 0;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {{ glsl: string, previousGlsl: string, prompt: string, title: string, updatedAt: number, status: "empty" | "ready" | "error" }}
+ */
+export function sanitizeCustomShaderRecord(raw) {
+  const src = raw && typeof raw === "object" ? /** @type {Record<string, any>} */ (raw) : {};
+  const glsl = capGlslString(src.glsl);
+  const previousGlsl = capGlslString(src.previousGlsl);
+  const status = CUSTOM_SHADER_STATUSES.includes(src.status)
+    ? src.status
+    : (glsl ? "ready" : "empty");
+  return {
+    glsl,
+    previousGlsl,
+    prompt: typeof src.prompt === "string" ? src.prompt.trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH) : "",
+    title: typeof src.title === "string" ? src.title.trim().slice(0, MAX_CUSTOM_TITLE_LENGTH) : "",
+    updatedAt: sanitizeUpdatedAt(src.updatedAt),
+    status,
+  };
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {{ provider: "gemini" | "openai" | "anthropic" | "custom", endpointUrl: string, model: string, apiKey: string }}
+ */
+export function sanitizeLlmConfig(raw) {
+  const src = raw && typeof raw === "object" ? /** @type {Record<string, any>} */ (raw) : {};
+  const provider = LLM_PROVIDER_IDS.includes(src.provider) ? src.provider : "gemini";
+  const rawModel = typeof src.model === "string" ? src.model.trim().slice(0, 120) : "";
+  const model = provider === "gemini" && rawModel === "gemini-2.5-flash"
+    ? "gemini-3.5-flash-lite"
+    : rawModel;
+  return {
+    provider,
+    endpointUrl: typeof src.endpointUrl === "string" ? src.endpointUrl.trim().slice(0, 500) : "",
+    model,
+    apiKey: typeof src.apiKey === "string" ? src.apiKey.trim().slice(0, 512) : "",
+  };
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {{ status: "idle" | "generating" | "repairing" | "ready" | "error", requestId: string, attempt: number, error: string, candidateGlsl: string, prompt: string, updatedAt: number }}
+ */
+export function sanitizeCustomGenState(raw) {
+  const src = raw && typeof raw === "object" ? /** @type {Record<string, any>} */ (raw) : {};
+  const status = CUSTOM_GEN_STATUSES.includes(src.status) ? src.status : "idle";
+  const attempt = typeof src.attempt === "number" && Number.isFinite(src.attempt) && src.attempt >= 0
+    ? Math.min(10, Math.trunc(src.attempt))
+    : 0;
+  return {
+    status,
+    requestId: typeof src.requestId === "string" ? src.requestId.trim().slice(0, 100) : "",
+    attempt,
+    error: typeof src.error === "string" ? src.error.trim().slice(0, 1000) : "",
+    candidateGlsl: capGlslString(src.candidateGlsl),
+    prompt: typeof src.prompt === "string" ? src.prompt.trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH) : "",
+    updatedAt: sanitizeUpdatedAt(src.updatedAt),
+  };
+}
+
+async function readLocalOnlyKey(key, root = globalThis) {
+  const api = getWebExtApi(root);
+  const localArea = api?.storage?.local;
+  if (localArea && typeof localArea.get === "function") {
+    try {
+      const res = await localArea.get(key);
+      if (res && res[key] !== undefined) return res[key];
+    } catch {
+      // Ignore storage.local read error and fall back to localStorage
+    }
+  }
+  try {
+    const raw = root?.localStorage?.getItem?.(key);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // Ignore localStorage unavailability or malformed JSON
+  }
+  return null;
+}
+
+async function writeLocalOnlyKey(key, payload, root = globalThis) {
+  const api = getWebExtApi(root);
+  const localArea = api?.storage?.local;
+  if (localArea && typeof localArea.set === "function") {
+    try {
+      await localArea.set({ [key]: payload });
+    } catch {
+      // Ignore storage.local write error
+    }
+  }
+  try {
+    root?.localStorage?.setItem?.(key, JSON.stringify(payload));
+  } catch {
+    // Ignore localStorage unavailability or quota errors
+  }
+}
+
+/**
+ * Loads the stored custom GLSL shader record strictly from `storage.local` (never `storage.sync`).
+ * @param {any} [root=globalThis]
+ */
+export async function loadCustomShaderRecord(root = globalThis) {
+  const val = await readLocalOnlyKey(CUSTOM_SHADER_STORAGE_KEY, root);
+  return sanitizeCustomShaderRecord(val ?? DEFAULT_CUSTOM_SHADER_RECORD);
+}
+
+/**
+ * Persists the custom GLSL shader record strictly to `storage.local` (never `storage.sync`).
+ * @param {unknown} record
+ * @param {any} [root=globalThis]
+ */
+export async function saveCustomShaderRecord(record, root = globalThis) {
+  const clean = sanitizeCustomShaderRecord(record);
+  await writeLocalOnlyKey(CUSTOM_SHADER_STORAGE_KEY, clean, root);
+  return clean;
+}
+
+/**
+ * Subscribes to `storage.onChanged` updates for {@link CUSTOM_SHADER_STORAGE_KEY}.
+ * @param {(record: ReturnType<typeof sanitizeCustomShaderRecord>) => void} onChange
+ * @param {any} [root=globalThis]
+ * @returns {() => void}
+ */
+export function subscribeCustomShaderChanges(onChange, root = globalThis) {
+  const api = getWebExtApi(root);
+  const onChanged = api?.storage?.onChanged;
+  if (!onChanged || typeof onChanged.addListener !== "function") {
+    return () => {};
+  }
+  /** @param {Record<string, any>} changes @param {string} [areaName] */
+  function listener(changes, areaName) {
+    if (areaName && areaName !== "local") return;
+    const change = changes?.[CUSTOM_SHADER_STORAGE_KEY];
+    if (!change || !change.newValue) return;
+    onChange(sanitizeCustomShaderRecord(change.newValue));
+  }
+  onChanged.addListener(listener);
+  return () => {
+    if (typeof onChanged.removeListener === "function") {
+      onChanged.removeListener(listener);
+    }
+  };
+}
+
+/**
+ * Loads LLM provider configuration strictly from `storage.local` (never `storage.sync`).
+ * @param {any} [root=globalThis]
+ */
+export async function loadLlmConfig(root = globalThis) {
+  const val = await readLocalOnlyKey(LLM_CONFIG_STORAGE_KEY, root);
+  return sanitizeLlmConfig(val ?? DEFAULT_LLM_CONFIG);
+}
+
+/**
+ * Persists LLM provider configuration strictly to `storage.local` (never `storage.sync`).
+ * @param {unknown} config
+ * @param {any} [root=globalThis]
+ */
+export async function saveLlmConfig(config, root = globalThis) {
+  const clean = sanitizeLlmConfig(config);
+  await writeLocalOnlyKey(LLM_CONFIG_STORAGE_KEY, clean, root);
+  return clean;
+}
+
+/**
+ * Clears the stored LLM API key in `storage.local` while preserving provider/endpoint/model.
+ * @param {any} [root=globalThis]
+ */
+export async function clearLlmApiKey(root = globalThis) {
+  const existing = await loadLlmConfig(root);
+  return await saveLlmConfig({ ...existing, apiKey: "" }, root);
+}
+
+/**
+ * Loads in-flight custom shader generation state from `storage.session` (with `storage.local` fallback).
+ * @param {any} [root=globalThis]
+ */
+export async function loadCustomGenState(root = globalThis) {
+  const api = getWebExtApi(root);
+  const sessionArea = api?.storage?.session;
+  if (sessionArea && typeof sessionArea.get === "function") {
+    try {
+      const res = await sessionArea.get(CUSTOM_GEN_STATE_KEY);
+      if (res && res[CUSTOM_GEN_STATE_KEY] !== undefined) {
+        return sanitizeCustomGenState(res[CUSTOM_GEN_STATE_KEY]);
+      }
+    } catch {
+      // Fall back to storage.local
+    }
+  }
+  const localVal = await readLocalOnlyKey(CUSTOM_GEN_STATE_KEY, root);
+  return sanitizeCustomGenState(localVal ?? DEFAULT_CUSTOM_GEN_STATE);
+}
+
+/**
+ * Persists in-flight custom shader generation state to `storage.session` (with `storage.local` fallback).
+ * @param {unknown} state
+ * @param {any} [root=globalThis]
+ */
+export async function saveCustomGenState(state, root = globalThis) {
+  const clean = sanitizeCustomGenState({
+    ...(state && typeof state === "object" ? state : {}),
+    updatedAt: state && typeof state === "object" && "updatedAt" in state && state.updatedAt
+      ? state.updatedAt
+      : nextUpdatedAt(),
+  });
+  const api = getWebExtApi(root);
+  const sessionArea = api?.storage?.session;
+  if (sessionArea && typeof sessionArea.set === "function") {
+    try {
+      await sessionArea.set({ [CUSTOM_GEN_STATE_KEY]: clean });
+      return clean;
+    } catch {
+      // Fall back to storage.local
+    }
+  }
+  await writeLocalOnlyKey(CUSTOM_GEN_STATE_KEY, clean, root);
+  return clean;
+}
+
+/**
+ * Subscribes to `storage.onChanged` updates for {@link CUSTOM_GEN_STATE_KEY}.
+ * @param {(state: ReturnType<typeof sanitizeCustomGenState>) => void} onChange
+ * @param {any} [root=globalThis]
+ * @returns {() => void}
+ */
+export function subscribeCustomGenStateChanges(onChange, root = globalThis) {
+  const api = getWebExtApi(root);
+  const onChanged = api?.storage?.onChanged;
+  if (!onChanged || typeof onChanged.addListener !== "function") {
+    return () => {};
+  }
+  /** @param {Record<string, any>} changes @param {string} [areaName] */
+  function listener(changes, areaName) {
+    if (areaName && areaName !== "session" && areaName !== "local") return;
+    const change = changes?.[CUSTOM_GEN_STATE_KEY];
+    if (!change || !change.newValue) return;
+    onChange(sanitizeCustomGenState(change.newValue));
+  }
+  onChanged.addListener(listener);
+  return () => {
+    if (typeof onChanged.removeListener === "function") {
+      onChanged.removeListener(listener);
+    }
+  };
+}
+
+/**
+ * Validates an LLM endpoint URL and normalizes its Manifest V3 host permission pattern.
+ * Allows `https:` URLs or `http:` strictly on `localhost` / `127.0.0.1`.
+ *
+ * @param {unknown} endpointUrl
+ * @returns {{ ok: true, originPattern: string } | { ok: false, error: string }}
+ */
+export function normalizeLlmOriginPattern(endpointUrl) {
+  if (typeof endpointUrl !== "string" || !endpointUrl.trim()) {
+    return { ok: false, error: "Endpoint URL is required." };
+  }
+  let parsed;
+  try {
+    parsed = new URL(endpointUrl.trim());
+  } catch {
+    return { ok: false, error: "Endpoint URL is not a valid URL." };
+  }
+  const isLocalHttp = parsed.protocol === "http:" &&
+    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+  if (parsed.protocol !== "https:" && !isLocalHttp) {
+    return {
+      ok: false,
+      error: "Endpoint URL must use https:// (or http://localhost / http://127.0.0.1 for local models).",
+    };
+  }
+  return { ok: true, originPattern: `${parsed.origin}/*` };
+}
+
+/**
+ * Checks whether optional host permission is granted for an LLM endpoint.
+ * @param {unknown} endpointUrl
+ * @param {any} [root=globalThis]
+ */
+export async function hasLlmHostPermission(endpointUrl, root = globalThis) {
+  const norm = normalizeLlmOriginPattern(endpointUrl);
+  if (!norm.ok) return { ok: false, granted: false, error: norm.error };
+  const api = getWebExtApi(root);
+  if (!api?.permissions || typeof api.permissions.contains !== "function") {
+    return { ok: true, granted: true, origin: norm.originPattern, standalone: true };
+  }
+  try {
+    const granted = await api.permissions.contains({ origins: [norm.originPattern] });
+    return { ok: true, granted: Boolean(granted), origin: norm.originPattern, standalone: false };
+  } catch {
+    return { ok: false, granted: false, origin: norm.originPattern, error: "Failed to check host permission." };
+  }
+}
+
+/**
+ * Requests optional host permission for an LLM endpoint (must be triggered by a user gesture).
+ * @param {unknown} endpointUrl
+ * @param {any} [root=globalThis]
+ */
+export async function requestLlmHostPermission(endpointUrl, root = globalThis) {
+  const norm = normalizeLlmOriginPattern(endpointUrl);
+  if (!norm.ok) return { ok: false, granted: false, error: norm.error };
+  const api = getWebExtApi(root);
+  if (!api?.permissions || typeof api.permissions.request !== "function") {
+    return { ok: true, granted: true, origin: norm.originPattern, standalone: true };
+  }
+  try {
+    const granted = await api.permissions.request({ origins: [norm.originPattern] });
+    return {
+      ok: Boolean(granted),
+      granted: Boolean(granted),
+      origin: norm.originPattern,
+      standalone: false,
+      ...(granted ? {} : { error: `Host permission denied for ${norm.originPattern}.` }),
+    };
+  } catch (err) {
+    const msg = err && typeof err === "object" && "message" in err ? String(err.message) : "Host permission request failed.";
+    return { ok: false, granted: false, origin: norm.originPattern, error: msg };
   }
 }

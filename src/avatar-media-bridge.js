@@ -1,13 +1,3 @@
-/**
- * @fileoverview Dependency-injected `navigator.mediaDevices` virtual avatar
- * bridge for WebRTC video calls. Wraps `enumerateDevices()` and `getUserMedia()`
- * to route outgoing video through the WebGL2 **Voice Orb** / **Singularity**
- * engine and outgoing microphone audio through {@link createAvatarAudioPipeline},
- * coordinating separate `{ video }` and `{ audio }` calls via a shared per-tab
- * audio analyzer bus.
- * @module avatar-media-bridge
- */
-
 import { createAvatarAudioPipeline } from "./avatar-audio-pipeline.js";
 import { createAvatarEngine } from "./avatar-engine.js";
 import { DEFAULT_VIDEO_CONSTRAINTS } from "./camera-gpu.js";
@@ -66,6 +56,7 @@ export const VIRTUAL_GROUP_ID = "shader-avatar-group";
  * @property {string} audioContextState
  * @property {string | null} lastCameraError
  * @property {string | null} lastAudioError
+ * @property {string | null} lastShaderError
  * @property {string | null} audioWarning
  */
 
@@ -81,6 +72,7 @@ export const VIRTUAL_GROUP_ID = "shader-avatar-group";
  * @property {(() => any) | null} [createCanvasElement] - Optional `<canvas>` factory.
  * @property {typeof MediaStream | null} [MediaStreamClass] - Optional `MediaStream` constructor.
  * @property {Partial<AvatarSettings>} [initialSettings] - Initial avatar settings.
+ * @property {string | null} [initialCustomShader] - Optional initial custom GLSL fragment shader.
  * @property {((status: AvatarBridgeStatus) => void) | null} [onStatus] - Optional status change callback.
  */
 
@@ -350,11 +342,16 @@ export function createAvatarMediaBridge(options) {
     : null;
 
   let settings = sanitizeAvatarSettings(options.initialSettings ?? DEFAULT_AVATAR_SETTINGS);
+  let customShaderSource = typeof options.initialCustomShader === "string"
+    ? options.initialCustomShader
+    : "";
   let installed = true;
   /** @type {string | null} */
   let lastCameraError = null;
   /** @type {string | null} */
   let lastAudioError = null;
+  /** @type {string | null} */
+  let lastShaderError = null;
   /** @type {string | null} */
   let audioWarning = null;
 
@@ -513,6 +510,7 @@ export function createAvatarMediaBridge(options) {
       audioContextState,
       lastCameraError,
       lastAudioError,
+      lastShaderError,
       audioWarning,
     };
   }
@@ -875,9 +873,15 @@ export function createAvatarMediaBridge(options) {
 
     const engine = engineFactory(canvas, {
       initialSettings: settings,
+      initialCustomShader: customShaderSource,
       audioReader: reader,
       doc,
       autoSizeCanvas: true,
+      onContextLost(reason) {
+        lastShaderError = reason || "WebGL2 context lost; fell back to Voice Orb.";
+        settings = mergeAvatarSettings(settings, { shader: "voice" });
+        emitStatus();
+      },
     });
 
     /** @type {VideoSession} */
@@ -1274,6 +1278,30 @@ export function createAvatarMediaBridge(options) {
     return getSettings();
   }
 
+  /**
+   * Hot-swaps the custom GLSL fragment shader across all active video sessions.
+   *
+   * @param {string} glslSource
+   * @returns {{ ok: boolean, error: string | null }}
+   */
+  function updateCustomShader(glslSource) {
+    const nextSource = typeof glslSource === "string" ? glslSource : "";
+    customShaderSource = nextSource;
+    /** @type {string | null} */
+    let firstError = null;
+    for (const session of videoSessions) {
+      if (typeof session.engine.setCustomShader === "function") {
+        const res = session.engine.setCustomShader(nextSource);
+        if (res && !res.ok && !firstError) {
+          firstError = res.error || "Custom shader compilation failed.";
+        }
+      }
+    }
+    lastShaderError = firstError;
+    emitStatus();
+    return { ok: firstError === null, error: firstError };
+  }
+
   /** @returns {AvatarSettings} */
   function getSettings() {
     return sanitizeAvatarSettings(settings);
@@ -1312,6 +1340,7 @@ export function createAvatarMediaBridge(options) {
   return {
     getSettings,
     updateSettings,
+    updateCustomShader,
     getStatus,
     uninstall,
   };

@@ -1,0 +1,424 @@
+import { buildGenerationMessages, buildRepairMessages } from "./shader-prompt.js";
+import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-shader-validator.js";
+
+export const LLM_PROVIDERS = Object.freeze({
+  gemini: Object.freeze({
+    id: "gemini",
+    label: "Google Gemini API",
+    defaultEndpoint: "https://generativelanguage.googleapis.com/v1beta",
+    defaultModel: "gemini-3.5-flash-lite",
+    requiresApiKey: true,
+  }),
+  openai: Object.freeze({
+    id: "openai",
+    label: "OpenAI",
+    defaultEndpoint: "https://api.openai.com/v1",
+    defaultModel: "gpt-4o-mini",
+    requiresApiKey: true,
+  }),
+  anthropic: Object.freeze({
+    id: "anthropic",
+    label: "Anthropic Claude",
+    defaultEndpoint: "https://api.anthropic.com/v1/messages",
+    defaultModel: "claude-3-5-sonnet-latest",
+    requiresApiKey: true,
+  }),
+  custom: Object.freeze({
+    id: "custom",
+    label: "OpenAI-Compatible / Ollama / Proxy",
+    defaultEndpoint: "http://localhost:11434/v1",
+    defaultModel: "llama3.1",
+    requiresApiKey: false,
+  }),
+});
+
+/**
+ * @param {string} code
+ * @param {string} message
+ * @returns {Error & { code: string }}
+ */
+function makeClientError(code, message) {
+  const err = /** @type {Error & { code: string }} */ (new Error(message));
+  err.code = code;
+  return err;
+}
+
+/**
+ * Normalizes an LLM configuration with provider defaults when fields are omitted.
+ *
+ * @param {unknown} raw
+ * @returns {{ provider: "gemini" | "openai" | "anthropic" | "custom", endpointUrl: string, model: string, apiKey: string }}
+ */
+export function sanitizeLlmConfig(raw) {
+  const src = raw && typeof raw === "object" ? /** @type {Record<string, any>} */ (raw) : {};
+  const provider = Object.hasOwn(LLM_PROVIDERS, src.provider)
+    ? /** @type {"gemini" | "openai" | "anthropic" | "custom"} */ (src.provider)
+    : "gemini";
+  const meta = LLM_PROVIDERS[provider];
+  const endpointUrl = typeof src.endpointUrl === "string" && src.endpointUrl.trim()
+    ? src.endpointUrl.trim().slice(0, 500)
+    : meta.defaultEndpoint;
+  const rawModel = typeof src.model === "string" ? src.model.trim().slice(0, 120) : "";
+  const model = !rawModel || (provider === "gemini" && rawModel === "gemini-2.5-flash")
+    ? meta.defaultModel
+    : rawModel;
+  const apiKey = typeof src.apiKey === "string" ? src.apiKey.trim().slice(0, 512) : "";
+  return { provider, endpointUrl, model, apiKey };
+}
+
+/**
+ * Validates and resolves the target endpoint URL for an LLM provider.
+ * Allows HTTPS URLs or HTTP strictly on `localhost` / `127.0.0.1`.
+ *
+ * @param {ReturnType<typeof sanitizeLlmConfig>} config
+ * @returns {string}
+ */
+export function resolveLlmEndpoint(config) {
+  let parsed;
+  try {
+    parsed = new URL(config.endpointUrl);
+  } catch {
+    throw makeClientError("CONFIG_ERROR", "Invalid LLM endpoint URL.");
+  }
+  const isLocalHttp = parsed.protocol === "http:" &&
+    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+  if (parsed.protocol !== "https:" && !isLocalHttp) {
+    throw makeClientError(
+      "CONFIG_ERROR",
+      "LLM endpoint must use https:// (or http://localhost / http://127.0.0.1)."
+    );
+  }
+  return parsed.toString();
+}
+
+/**
+ * Builds the `fetch(url, init)` request tuple for the configured provider.
+ *
+ * @param {unknown} rawConfig
+ * @param {{ system: string, user: string }} messages
+ * @param {{ temperature?: number, maxTokens?: number }} [opts={}]
+ * @returns {{ url: string, init: RequestInit }}
+ */
+export function buildProviderRequest(rawConfig, messages, opts = {}) {
+  const config = sanitizeLlmConfig(rawConfig);
+  const meta = LLM_PROVIDERS[config.provider];
+  const baseUrl = resolveLlmEndpoint(config);
+
+  if (meta.requiresApiKey && !config.apiKey) {
+    throw makeClientError(
+      "CONFIG_ERROR",
+      `${meta.label} requires an API key. Configure it in Setup & Privacy.`
+    );
+  }
+
+  const temperature = opts.temperature ?? 0.35;
+  const maxTokens = opts.maxTokens ?? 4096;
+
+  if (config.provider === "gemini") {
+    const cleanBase = baseUrl.replace(/\/+$/, "");
+    const url = cleanBase.endsWith(":generateContent")
+      ? cleanBase
+      : `${cleanBase}/models/${encodeURIComponent(config.model)}:generateContent`;
+    return {
+      url,
+      init: {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": config.apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: messages.system }] },
+          contents: [{ role: "user", parts: [{ text: messages.user }] }],
+          generationConfig: {
+            temperature,
+            maxOutputTokens: maxTokens,
+          },
+        }),
+      },
+    };
+  }
+
+  if (config.provider === "anthropic") {
+    return {
+      url: baseUrl,
+      init: {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": config.apiKey,
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true",
+        },
+        body: JSON.stringify({
+          model: config.model,
+          system: messages.system,
+          messages: [{ role: "user", content: messages.user }],
+          max_tokens: maxTokens,
+          temperature,
+        }),
+      },
+    };
+  }
+
+  // OpenAI & OpenAI-compatible (Ollama, LM Studio, OpenRouter, custom proxy)
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const url = /\/v\d+$/.test(cleanBase) ? `${cleanBase}/chat/completions` : cleanBase;
+  /** @type {Record<string, string>} */
+  const headers = { "Content-Type": "application/json" };
+  if (config.apiKey) {
+    headers.Authorization = `Bearer ${config.apiKey}`;
+  }
+  return {
+    url,
+    init: {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: config.model,
+        messages: [
+          { role: "system", content: messages.system },
+          { role: "user", content: messages.user },
+        ],
+        temperature,
+        max_tokens: maxTokens,
+      }),
+    },
+  };
+}
+
+/**
+ * Extracts assistant text output from a provider JSON response payload.
+ *
+ * @param {"gemini" | "openai" | "anthropic" | "custom"} provider
+ * @param {any} data
+ * @returns {string}
+ */
+export function extractTextFromProviderResponse(provider, data) {
+  if (!data || typeof data !== "object") return "";
+
+  if (provider === "gemini") {
+    const parts = data?.candidates?.[0]?.content?.parts;
+    if (Array.isArray(parts)) {
+      return parts.map((p) => (typeof p?.text === "string" ? p.text : "")).join("\n").trim();
+    }
+    return "";
+  }
+
+  if (provider === "anthropic") {
+    const content = data?.content;
+    if (Array.isArray(content)) {
+      return content
+        .filter((b) => b && (b.type === "text" || typeof b.text === "string"))
+        .map((b) => String(b.text ?? ""))
+        .join("\n")
+        .trim();
+    }
+    return "";
+  }
+
+  const msgContent = data?.choices?.[0]?.message?.content;
+  if (typeof msgContent === "string") {
+    return msgContent.trim();
+  }
+  if (Array.isArray(msgContent)) {
+    return msgContent
+      .map((p) => (typeof p === "string" ? p : typeof p?.text === "string" ? p.text : ""))
+      .join("\n")
+      .trim();
+  }
+
+  if (provider === "custom") {
+    if (typeof data?.message?.content === "string") return data.message.content.trim();
+    if (typeof data?.response === "string") return data.response.trim();
+  }
+  return "";
+}
+
+async function executeLlmRequest({ config, messages, signal, fetchFn, timeoutMs, maxTokens }) {
+  if (typeof fetchFn !== "function") {
+    return { ok: false, code: "NETWORK", error: "fetch API is unavailable." };
+  }
+
+  const cleanConfig = sanitizeLlmConfig(config);
+  let req;
+  try {
+    req = buildProviderRequest(cleanConfig, messages, { maxTokens });
+  } catch (err) {
+    const code = err && typeof err === "object" && "code" in err ? String(err.code) : "CONFIG_ERROR";
+    const msg = err && typeof err === "object" && "message" in err ? String(err.message) : "Invalid LLM config.";
+    return { ok: false, code, error: msg };
+  }
+
+  const controller = new AbortController();
+  let timedOut = false;
+  let externalAborted = Boolean(signal?.aborted);
+  const onExternalAbort = () => {
+    externalAborted = true;
+    controller.abort();
+  };
+
+  if (signal) {
+    if (signal.aborted) {
+      return { ok: false, code: "ABORTED", error: "Generation cancelled." };
+    }
+    if (typeof signal.addEventListener === "function") {
+      signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  const timerId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, Math.max(1000, timeoutMs));
+
+  try {
+    const res = await fetchFn(req.url, {
+      ...req.init,
+      signal: controller.signal,
+    });
+
+    const rawBody = await res.text();
+    let data = null;
+    if (rawBody) {
+      try {
+        data = JSON.parse(rawBody);
+      } catch {
+        data = null;
+      }
+    }
+
+    if (!res.ok) {
+      const apiMsg = data?.error?.message ||
+        (typeof data?.error === "string" ? data.error : "") ||
+        data?.message ||
+        res.statusText ||
+        `HTTP ${res.status}`;
+      if (res.status === 401 || res.status === 403) {
+        return { ok: false, code: "AUTH", error: `Authentication failed (${res.status}): ${apiMsg}` };
+      }
+      if (res.status === 429) {
+        return { ok: false, code: "RATE_LIMIT", error: `Rate limit exceeded (429): ${apiMsg}` };
+      }
+      return { ok: false, code: "HTTP_ERROR", error: `Provider error (${res.status}): ${apiMsg}` };
+    }
+
+    if (!data || typeof data !== "object") {
+      return { ok: false, code: "INVALID_RESPONSE", error: "Provider returned malformed JSON." };
+    }
+
+    const rawText = extractTextFromProviderResponse(cleanConfig.provider, data);
+    if (!rawText) {
+      return { ok: false, code: "EMPTY_RESPONSE", error: "Provider returned an empty response." };
+    }
+
+    return { ok: true, rawText };
+  } catch (err) {
+    if (externalAborted || (signal?.aborted && !timedOut)) {
+      return { ok: false, code: "ABORTED", error: "Generation cancelled." };
+    }
+    if (timedOut || (err && typeof err === "object" && "name" in err && err.name === "AbortError")) {
+      return { ok: false, code: "TIMEOUT", error: "LLM request timed out. Please try again." };
+    }
+    const msg = err && typeof err === "object" && "message" in err ? String(err.message) : "Network error.";
+    return { ok: false, code: "NETWORK", error: `Network request failed: ${msg}` };
+  } finally {
+    clearTimeout(timerId);
+    if (signal && typeof signal.removeEventListener === "function") {
+      signal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+}
+
+/**
+ * Generates (or repairs) a WebGL2 GLSL ES 3.00 avatar shader via the configured LLM.
+ *
+ * @param {{
+ *   config: unknown,
+ *   prompt: string,
+ *   repairContext?: { brokenGlsl: string, compilerError: string, attempt?: number } | null,
+ *   signal?: AbortSignal | null,
+ *   fetchFn?: typeof fetch,
+ *   timeoutMs?: number,
+ * }} params
+ * @returns {Promise<
+ *   | { ok: true, glsl: string, rawText: string }
+ *   | { ok: false, code: string, error: string, rawGlsl?: string }
+ * >}
+ */
+export async function generateShader({
+  config,
+  prompt,
+  repairContext = null,
+  signal = null,
+  fetchFn = globalThis.fetch,
+  timeoutMs = 45000,
+}) {
+  const trimmedPrompt = typeof prompt === "string" ? prompt.trim() : "";
+  if (!trimmedPrompt && !repairContext) {
+    return { ok: false, code: "CONFIG_ERROR", error: "Please enter a description for your avatar." };
+  }
+
+  const messages = repairContext
+    ? buildRepairMessages({
+        description: trimmedPrompt || "Audio-reactive avatar",
+        brokenGlsl: repairContext.brokenGlsl,
+        compilerError: repairContext.compilerError,
+        attempt: repairContext.attempt ?? 1,
+      })
+    : buildGenerationMessages(trimmedPrompt);
+
+  const response = await executeLlmRequest({
+    config,
+    messages,
+    signal,
+    fetchFn,
+    timeoutMs,
+    maxTokens: 4096,
+  });
+
+  if (!response.ok) {
+    return response;
+  }
+
+  const check = validateCustomGlsl(response.rawText);
+  if (!check.ok) {
+    return {
+      ok: false,
+      code: "INVALID_GLSL",
+      error: check.error,
+      rawGlsl: extractGlslFromResponse(response.rawText),
+    };
+  }
+
+  return { ok: true, glsl: check.glsl, rawText: response.rawText };
+}
+
+/**
+ * Runs a lightweight connectivity and authentication check against the configured LLM endpoint.
+ *
+ * @param {{ config: unknown, signal?: AbortSignal | null, fetchFn?: typeof fetch, timeoutMs?: number }} params
+ * @returns {Promise<{ ok: true, message: string } | { ok: false, code: string, error: string }>}
+ */
+export async function testLlmConnection({
+  config,
+  signal = null,
+  fetchFn = globalThis.fetch,
+  timeoutMs = 15000,
+}) {
+  const res = await executeLlmRequest({
+    config,
+    messages: {
+      system: "Reply with OK.",
+      user: "OK",
+    },
+    signal,
+    fetchFn,
+    timeoutMs,
+    maxTokens: 16,
+  });
+  if (!res.ok) {
+    return res;
+  }
+  return { ok: true, message: "Connection verified." };
+}

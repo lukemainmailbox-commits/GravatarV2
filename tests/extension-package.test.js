@@ -14,6 +14,7 @@ Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HT
   assert.match(manifest.content_security_policy?.extension_pages ?? "", /script-src\s+'self'/);
   assert.equal(manifest.options_ui?.page, "options.html");
   assert.deepEqual(manifest.permissions, ["storage"]);
+  assert.deepEqual(manifest.optional_host_permissions, ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]);
   assert.equal(manifest.action?.default_popup, "popup.html");
   assert.equal(manifest.background?.service_worker, "background.js");
   assert.equal(manifest.background?.type, "module");
@@ -103,12 +104,22 @@ Deno.test("extension/page-bridge.js is valid JS and installs virtual mediaDevice
   assert.ok(devices.some((d) => d.deviceId === "shader-avatar-mic"));
 });
 
-Deno.test("extension/page-bridge.js does not bundle unused createAudioCaptureController from src/audio-capture.js", async () => {
+Deno.test("extension/page-bridge.js does not bundle unused createAudioCaptureController or LLM client code", async () => {
   const bundle = await readText("extension/page-bridge.js");
   assert.equal(
     bundle.includes("createAudioCaptureController"),
     false,
     "extension/page-bridge.js should not bundle dead code from src/audio-capture.js"
+  );
+  assert.equal(
+    bundle.includes("buildProviderRequest"),
+    false,
+    "extension/page-bridge.js must never bundle src/llm/* code"
+  );
+  assert.equal(
+    bundle.includes("SHADER_SYSTEM_PROMPT"),
+    false,
+    "extension/page-bridge.js must never bundle LLM prompt builders"
   );
 });
 
@@ -120,6 +131,9 @@ Deno.test("extension/lib/ modules stay synced with src/", async () => {
     ["src/camera-capture.js", "extension/lib/camera-capture.js"],
     ["src/camera-gpu.js", "extension/lib/camera-gpu.js"],
     ["src/shaders/avatar-shaders.js", "extension/lib/shaders/avatar-shaders.js"],
+    ["src/shaders/custom-shader-validator.js", "extension/lib/shaders/custom-shader-validator.js"],
+    ["src/llm/shader-prompt.js", "extension/lib/llm/shader-prompt.js"],
+    ["src/llm/shader-llm-client.js", "extension/lib/llm/shader-llm-client.js"],
     ["src/avatar-settings.js", "extension/lib/avatar-settings.js"],
     ["src/avatar-audio-pipeline.js", "extension/lib/avatar-audio-pipeline.js"],
     ["src/avatar-engine.js", "extension/lib/avatar-engine.js"],
@@ -146,14 +160,16 @@ Deno.test("extension/popup.html and popup.css satisfy WCAG 2.2 AA accessibility 
   assert.match(popupHtml, /role="tablist"/);
   assert.match(popupHtml, /id="tab-voice"[^>]*role="tab"[^>]*aria-controls="panel-voice"/);
   assert.match(popupHtml, /id="tab-singularity"[^>]*role="tab"[^>]*aria-controls="panel-singularity"/);
+  assert.match(popupHtml, /id="tab-custom"[^>]*role="tab"[^>]*aria-controls="panel-custom"/);
   assert.match(popupHtml, /id="panel-voice"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-voice"/);
   assert.match(popupHtml, /id="panel-singularity"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-singularity"/);
+  assert.match(popupHtml, /id="panel-custom"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-custom"/);
 
   for (const id of ["enabled-btn", "test-mic-btn", "test-cam-btn", "motion-btn"]) {
     assert.match(popupHtml, new RegExp(`id="${id}"[^>]*aria-pressed=`));
   }
 
-  const controls = [...popupHtml.matchAll(/<(input|select)\b([^>]*)>/g)];
+  const controls = [...popupHtml.matchAll(/<(input|select|textarea)\b([^>]*)>/g)];
   assert.ok(controls.length > 0);
   for (const [, tag, attrs] of controls) {
     const idMatch = attrs.match(/\bid="([^"]+)"/);
@@ -202,6 +218,13 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
   assert.match(popupHtml, /id="cam-device"/);
   assert.match(popupHtml, /id="audio-level-meter"/);
   assert.match(popupHtml, /id="permission-setup-btn"/);
+  assert.match(popupHtml, /id="custom-prompt"/);
+  assert.match(popupHtml, /id="custom-glsl-editor"/);
   assert.match(optionsHtml, /id="grant-mic-btn"/);
   assert.match(optionsHtml, /id="grant-cam-btn"/);
+  assert.match(optionsHtml, /id="llm-setup"/);
+  assert.match(optionsHtml, /id="llm-provider"/);
+  assert.match(optionsHtml, /id="llm-endpoint"/);
+  assert.match(optionsHtml, /id="llm-model"/);
+  assert.match(optionsHtml, /id="llm-api-key"/);
 });

@@ -1,13 +1,13 @@
-# Privacy Policy — Shader Avatar (Voice Orb & Singularity)
+# Privacy Policy — Shader Avatar (Voice Orb, Singularity & Custom)
 
-**Effective Date:** December 14, 2026  
-**Extension Name:** Shader Avatar — Voice Orb & Singularity  
+**Effective Date:** December 15, 2026  
+**Extension Name:** Shader Avatar — Voice Orb, Singularity & Custom  
 
 ## 1. Overview
 
-**Shader Avatar** is a 100% client-side browser extension that renders audio-reactive WebGL2 (GLSL ES 3.00) avatars (**Voice Orb** and **Singularity**) directly into your outgoing WebRTC video and audio streams during browser-based voice and video calls.
+**Shader Avatar** is a privacy-first browser extension that renders audio-reactive WebGL2 (GLSL ES 3.00) avatars (**Voice Orb**, **Singularity**, and optional user-described **Custom** shaders) directly into your outgoing WebRTC video and audio streams during browser-based voice and video calls.
 
-Your privacy is built into the architecture: **we do not collect, transmit, store, sell, or share any personal data.**
+Your privacy is built into the architecture: **we do not collect, track, store on developer servers, sell, or share any personal data.**
 
 ---
 
@@ -31,22 +31,29 @@ Shader Avatar does **not** collect, log, or transmit to any external server:
 - **Immediate Hardware Teardown:** Disabling the camera layer or ending your call immediately stops the underlying hardware `MediaStreamTrack`.
 
 ### 3.2 Extension Settings (`chrome.storage`)
-- Your avatar preferences (selected shader, palette, fluidity/glow/spin/gravity sliders, audio mode, resolution, frame rate, and camera blend options) are stored locally using the browser's `chrome.storage.sync` (with `chrome.storage.local` fallback).
+- Your avatar preferences (selected shader, palette, fluidity/glow/spin/gravity sliders, audio mode, resolution, frame rate, camera blend options, and custom prompt metadata) are stored locally using the browser's `chrome.storage.sync` (with `chrome.storage.local` fallback).
+- Compiled custom GLSL source and optional LLM provider credentials (`chrome.storage.local` only) are never synced to `chrome.storage.sync`, never included in JSON exports containing API keys, and never exposed to web pages.
 - If you sign into Chrome with browser sync enabled, Chrome itself syncs these non-personal preference numbers across your own Chrome profiles. The extension developer has zero access to this data.
 - You can export your settings as a local `.json` file or reset them to defaults at any time from the popup or **Setup & Privacy** options page.
+
+### 3.3 Optional Custom AI Shader Generation (BYOK / Local LLM)
+- **Opt-in only:** Built-in **Voice Orb** and **Singularity** modes make **zero** network requests.
+- **What is sent when you click Generate:** Only the text avatar description you type (and any WebGL2 GLSL compiler error log during automatic repair) is sent directly from the extension's background service worker to the LLM endpoint you explicitly configure (such as Gemini, OpenAI, Anthropic, or a local Ollama instance).
+- **What is never sent:** Camera frames, microphone audio, call participants, browsing history, cookies, and web-page DOM content are never sent to any LLM endpoint.
 
 ---
 
 ## 4. Permissions Explanation
 
-- **`storage`**: Used solely to persist and sync your local avatar preferences across browser sessions and tabs.
-- **Content Scripts (`https://*/*`)**: Required so the extension can register its virtual media bridge (`navigator.mediaDevices.enumerateDevices` and `getUserMedia`) on any HTTPS web video call platform (including Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi, and self-hosted enterprise or telehealth WebRTC apps). The extension never reads page text, cookies, or network traffic and makes **zero** network requests.
+- **`storage`**: Used solely to persist and sync your local avatar preferences across browser sessions and tabs, and to keep compiled custom GLSL and optional API keys locally in `chrome.storage.local`.
+- **`optional_host_permissions` (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`)**: Requested on-demand only if you configure an LLM provider in **Setup & Privacy** so the extension can contact your chosen LLM endpoint to generate GLSL shader code.
+- **Content Scripts (`https://*/*`)**: Required so the extension can register its virtual media bridge (`navigator.mediaDevices.enumerateDevices` and `getUserMedia`) on any HTTPS web video call platform (including Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi, and self-hosted enterprise or telehealth WebRTC apps). The content script never reads page text, cookies, or network traffic and makes **zero** network requests.
 
 ---
 
 ## 5. Chrome Web Store Limited Use Compliance
 
-Shader Avatar adheres strictly to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq/), including the Limited Use requirements. Because no user data leaves your device and no remote servers are contacted, user data is never used for advertising, profiling, data brokering, or AI/ML training.
+Shader Avatar adheres strictly to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq/), including the Limited Use requirements. The extension developer collects no telemetry or user data, and user data is never used for advertising, profiling, data brokering, or developer-operated AI/ML training.
 
 ---
 

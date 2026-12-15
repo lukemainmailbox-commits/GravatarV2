@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Privacy Policy — Shader Avatar (Voice Orb &amp; Singularity)</title>
+  <title>Privacy Policy — Shader Avatar (Voice Orb, Singularity &amp; Custom)</title>
   <style>
     :root {
       color-scheme: dark;
@@ -46,13 +46,13 @@
 </head>
 <body>
   <main>
-    <h1>Privacy Policy — Shader Avatar (Voice Orb &amp; Singularity)</h1>
-    <p class="meta"><strong>Effective Date:</strong> December 14, 2026 &middot; <strong>Version:</strong> 1.0.0</p>
+    <h1>Privacy Policy — Shader Avatar (Voice Orb, Singularity &amp; Custom)</h1>
+    <p class="meta"><strong>Effective Date:</strong> December 15, 2026 &middot; <strong>Version:</strong> 1.0.0</p>
 
     <h2>1. Zero Data Collection</h2>
     <p>
-      <strong>Shader Avatar — Voice Orb &amp; Singularity</strong> operates 100% locally inside your browser.
-      We do not collect, transmit, store, sell, or share any personal data, webcam video, microphone audio,
+      <strong>Shader Avatar — Voice Orb, Singularity &amp; Custom</strong> operates locally inside your browser.
+      We do not collect, store on developer servers, sell, or share any personal data, webcam video, microphone audio,
       browsing history, page DOM contents, cookies, or usage analytics.
     </p>
 
@@ -64,15 +64,22 @@
       <li><strong>Immediate Track Teardown:</strong> Turning off the camera layer or leaving a call immediately stops all underlying hardware camera and microphone tracks.</li>
     </ul>
 
-    <h2>3. Local Preferences &amp; Permissions</h2>
+    <h2>3. Optional Custom AI Shader Generation</h2>
     <ul>
-      <li><code>storage</code>: Stores only your non-personal shader preferences (active shader, palette, sliders, resolution, FPS, and audio mode) in <code>chrome.storage.sync</code> (with <code>chrome.storage.local</code> fallback).</li>
-      <li><code>https://*/*</code> content scripts: Registers the virtual camera/mic wrapper on <code>navigator.mediaDevices</code> across HTTPS video call web apps (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi, and custom WebRTC portals). The extension never reads page content and makes zero external network requests.</li>
+      <li><strong>Opt-In BYOK / Local Models:</strong> Built-in shaders make zero network calls. If you configure an optional LLM provider (Gemini, OpenAI, Anthropic, or a local Ollama/OpenAI-compatible endpoint) in <em>Setup &amp; Privacy</em>, only the text description you submit and GLSL compile error logs are sent to your chosen endpoint.</li>
+      <li><strong>Local-Only Credentials:</strong> API keys are stored exclusively in <code>chrome.storage.local</code>, never synced to <code>chrome.storage.sync</code>, never included in JSON exports, and never exposed to web pages.</li>
     </ul>
 
-    <h2>4. Chrome Web Store Limited Use Policy</h2>
+    <h2>4. Local Preferences &amp; Permissions</h2>
+    <ul>
+      <li><code>storage</code>: Stores your shader preferences in <code>chrome.storage.sync</code> (with <code>chrome.storage.local</code> fallback), and stores compiled custom GLSL and optional API keys strictly in <code>chrome.storage.local</code>.</li>
+      <li><code>optional_host_permissions</code>: Requested on-demand only when you configure and save an external or local LLM endpoint.</li>
+      <li><code>https://*/*</code> content scripts: Registers the virtual camera/mic wrapper on <code>navigator.mediaDevices</code> across HTTPS video call web apps (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi, and custom WebRTC portals). The content script never reads page content and makes zero external network requests.</li>
+    </ul>
+
+    <h2>5. Chrome Web Store Limited Use Policy</h2>
     <p>
-      Shader Avatar complies with the Chrome Web Store User Data Policy and Limited Use requirements. Because no user data is collected or transmitted to external servers, user data is never sold, shared with third parties, or used for advertising or model training.
+      Shader Avatar complies with the Chrome Web Store User Data Policy and Limited Use requirements. The extension developer collects no user data, and user data is never sold, shared with third parties, or used for advertising or developer model training.
     </p>
   </main>
 </body>

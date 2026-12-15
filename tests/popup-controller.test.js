@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { AVATAR_STORAGE_KEY } from "../src/extension/webext-api.js";
+import {
+  AVATAR_STORAGE_KEY,
+  CUSTOM_GEN_STATE_KEY,
+  CUSTOM_SHADER_STORAGE_KEY,
+  LLM_CONFIG_STORAGE_KEY,
+} from "../src/extension/webext-api.js";
 import { DEFAULT_AVATAR_SETTINGS } from "../src/avatar-settings.js";
 import { createPopupController } from "../src/extension/popup-controller.js";
 
@@ -115,8 +120,21 @@ function createPopupEnv(options = {}) {
     "intercept-mode",
     "tab-voice",
     "tab-singularity",
+    "tab-custom",
     "panel-voice",
     "panel-singularity",
+    "panel-custom",
+    "custom-prompt",
+    "custom-prompt-count",
+    "custom-presets",
+    "custom-generate-btn",
+    "custom-cancel-btn",
+    "custom-revert-btn",
+    "custom-gen-status",
+    "custom-setup-llm-btn",
+    "custom-glsl-editor",
+    "custom-apply-glsl-btn",
+    "custom-reset-glsl-btn",
     "voice-palette",
     "voice-fluid",
     "voice-fluid-val",
@@ -167,6 +185,7 @@ function createPopupEnv(options = {}) {
   }
   elements.get("tab-voice").dataset.shader = "voice";
   elements.get("tab-singularity").dataset.shader = "singularity";
+  elements.get("tab-custom").dataset.shader = "custom";
 
   const body = makeElement("body", "body");
   const createdAnchors = [];
@@ -208,6 +227,11 @@ function createPopupEnv(options = {}) {
   const localMem = new Map();
   if (options.initialStored) {
     syncMem.set(AVATAR_STORAGE_KEY, { ...options.initialStored, _updatedAt: 10 });
+  }
+  if (options.initialLocal) {
+    for (const [k, v] of Object.entries(options.initialLocal)) {
+      localMem.set(k, v);
+    }
   }
   const storageSetCalls = [];
   const storageChangedListeners = new Set();
@@ -273,6 +297,7 @@ function createPopupEnv(options = {}) {
 
   const engineCalls = {
     setSettings: [],
+    setCustomShader: [],
     orbitBy: [],
     zoomBy: [],
     resetCamera: [],
@@ -283,6 +308,7 @@ function createPopupEnv(options = {}) {
 
   const engineFactory = (_canvas, opts) => {
     let curSettings = opts.initialSettings;
+    let curCustomGlsl = opts.initialCustomShader || "";
     return /** @type {any} */ ({
       setSettings(next) {
         curSettings = next;
@@ -290,6 +316,17 @@ function createPopupEnv(options = {}) {
         return next;
       },
       getSettings: () => curSettings,
+      setCustomShader(src) {
+        engineCalls.setCustomShader.push(src);
+        if (typeof options.customCompileHandler === "function") {
+          const res = options.customCompileHandler(src);
+          if (res.ok) curCustomGlsl = src;
+          return res;
+        }
+        curCustomGlsl = src;
+        return { ok: true, error: null };
+      },
+      getCustomShader: () => curCustomGlsl,
       setSize() {},
       start() {},
       stop() {},
@@ -349,6 +386,7 @@ function createPopupEnv(options = {}) {
     },
     createObjectURL: () => "blob:test-profile",
     revokeObjectURL: (u) => revokedUrls.push(u),
+    sendRuntimeMessage: options.sendRuntimeMessage,
   });
 
   return {
@@ -689,6 +727,110 @@ Deno.test("syncUI formats step=0.05 sliders to .toFixed(2), subscribes to storag
   assert.equal(env.ctrl.getSettings().shader, "singularity");
   assert.equal(env.elements.get("cam-blur").disabled, false);
   assert.equal(env.elements.get("audio-gain").disabled, false);
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("3-tab keyboard navigation cycles voice -> singularity -> custom -> voice", async () => {
+  const env = createPopupEnv();
+  await env.ctrl.init();
+
+  const tabVoice = env.elements.get("tab-voice");
+  const tabCustom = env.elements.get("tab-custom");
+  tabVoice.dispatchEvent("keydown", { key: "ArrowRight" });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().shader, "singularity");
+
+  env.elements.get("tab-singularity").dispatchEvent("keydown", { key: "ArrowRight" });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().shader, "custom");
+  assert.equal(tabCustom.getAttribute("aria-selected"), "true");
+
+  tabCustom.dispatchEvent("keydown", { key: "Home" });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().shader, "voice");
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("Custom tab generates GLSL, runs up-to-2x compile repair loop, promotes to storage.local, and supports revert and manual edit", async () => {
+  const brokenGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=brokenSym;}";
+  const repairedGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.9,0.7,1.0);}";
+  const starterWorking = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.2,0.4,0.8,1.0);}";
+  const sentMessages = [];
+
+  const env = createPopupEnv({
+    initialLocal: {
+      [LLM_CONFIG_STORAGE_KEY]: { provider: "openai", endpointUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", apiKey: "sk-test" },
+      [CUSTOM_SHADER_STORAGE_KEY]: { glsl: starterWorking, previousGlsl: "", prompt: "Initial", title: "Initial", updatedAt: 1, status: "ready" },
+    },
+    customCompileHandler(src) {
+      if (src.includes("brokenSym")) {
+        return { ok: false, error: "ERROR: 0:4: 'brokenSym' : undeclared identifier" };
+      }
+      return { ok: true, error: null };
+    },
+    async sendRuntimeMessage(msg) {
+      sentMessages.push(msg);
+      if (msg.type === "GENERATE_CUSTOM_SHADER") {
+        return { ok: true, glsl: brokenGlsl, requestId: msg.requestId };
+      }
+      if (msg.type === "REPAIR_CUSTOM_SHADER") {
+        return { ok: true, glsl: repairedGlsl, requestId: msg.requestId };
+      }
+      return { ok: true };
+    },
+  });
+
+  await env.ctrl.init();
+  env.elements.get("custom-prompt").value = "Glowing emerald aurora ring";
+  env.elements.get("custom-prompt").dispatchEvent("input");
+  await env.elements.get("custom-generate-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(sentMessages[0].type, "GENERATE_CUSTOM_SHADER");
+  assert.equal(sentMessages[1].type, "REPAIR_CUSTOM_SHADER");
+  assert.match(sentMessages[1].compilerError, /brokenSym/);
+  assert.equal(env.localMem.get(CUSTOM_SHADER_STORAGE_KEY).glsl, repairedGlsl);
+  assert.equal(env.localMem.get(CUSTOM_SHADER_STORAGE_KEY).previousGlsl, starterWorking);
+  assert.equal(env.ctrl.getSettings().shader, "custom");
+  assert.equal(env.elements.get("custom-revert-btn").hidden, false);
+
+  // Revert restores starterWorking
+  await env.elements.get("custom-revert-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.localMem.get(CUSTOM_SHADER_STORAGE_KEY).glsl, starterWorking);
+
+  // Manual GLSL failure surfaces error without overwriting storage
+  env.elements.get("custom-glsl-editor").value = brokenGlsl;
+  await env.elements.get("custom-apply-glsl-btn").dispatchEvent("click");
+  assert.equal(env.elements.get("popup-error").hidden, false);
+  assert.equal(env.localMem.get(CUSTOM_SHADER_STORAGE_KEY).glsl, starterWorking);
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("Popup init promotes completed background custom generation state after popup reopen", async () => {
+  const readyGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.9,0.5,0.2,1.0);}";
+  const env = createPopupEnv({
+    initialLocal: {
+      [LLM_CONFIG_STORAGE_KEY]: { provider: "gemini", apiKey: "gem-test" },
+      [CUSTOM_GEN_STATE_KEY]: {
+        status: "ready",
+        requestId: "gen-bg-1",
+        attempt: 1,
+        error: "",
+        candidateGlsl: readyGlsl,
+        prompt: "Solar phoenix",
+        updatedAt: 50,
+      },
+    },
+  });
+
+  await env.ctrl.init();
+  assert.equal(env.localMem.get(CUSTOM_SHADER_STORAGE_KEY).glsl, readyGlsl);
+  assert.equal(env.ctrl.getSettings().shader, "custom");
+  assert.equal(env.localMem.get(CUSTOM_GEN_STATE_KEY).status, "idle");
 
   env.win.dispatchEvent("pagehide");
 });

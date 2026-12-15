@@ -1,12 +1,3 @@
-/**
- * @fileoverview Entry point for the Manifest V3 `MAIN`-world page bridge.
- * Installs {@link createAvatarMediaBridge} on `navigator.mediaDevices` at
- * `document_start` and syncs settings/status with the `ISOLATED`-world
- * `content-script.js` over an authenticated per-document session token /
- * `MessageChannel` handshake.
- * @module extension/page-bridge-entry
- */
-
 import { createAvatarMediaBridge } from "../avatar-media-bridge.js";
 
 /**
@@ -79,6 +70,8 @@ export function bootPageBridge(win = globalThis) {
 
     if (data.type === "SETTINGS_UPDATE" && data.payload) {
       void bridge.updateSettings(data.payload);
+    } else if (data.type === "CUSTOM_SHADER_UPDATE" && data.payload) {
+      bridge.updateCustomShader(typeof data.payload.glsl === "string" ? data.payload.glsl : "");
     } else if (data.type === "STATUS_REQUEST") {
       postToContentScript("STATUS_UPDATE", bridge.getStatus());
     }
@@ -127,6 +120,13 @@ export function bootPageBridge(win = globalThis) {
       // Otherwise require the unguessable per-document session token.
       if (!authPort && authToken !== null && data.token === authToken) {
         void bridge.updateSettings(data.payload);
+      }
+      return;
+    }
+
+    if (data.type === "CUSTOM_SHADER_UPDATE" && data.payload) {
+      if (!authPort && authToken !== null && data.token === authToken) {
+        bridge.updateCustomShader(typeof data.payload.glsl === "string" ? data.payload.glsl : "");
       }
       return;
     }

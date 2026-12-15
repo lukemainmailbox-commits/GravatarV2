@@ -1,14 +1,3 @@
-/**
- * @fileoverview Zero-dependency Deno build script that packages the Manifest V3
- * Shader Avatar browser extension into `extension/`:
- * 1. Bundles the `MAIN`-world `page-bridge.js` IIFE from `src/` ES modules.
- * 2. Copies popup/background ES modules into `extension/lib/`.
- * 3. Generates `extension/icons/icon-{16,48,128}.png`.
- *
- * Usage:
- *   deno run --allow-read --allow-write scripts/build-extension.js
- */
-
 const ROOT_URL = new URL("../", import.meta.url);
 
 /**
@@ -20,6 +9,7 @@ const PAGE_BRIDGE_GRAPH = [
   "src/audio-gpu.js",
   "src/camera-gpu.js",
   "src/shaders/avatar-shaders.js",
+  "src/shaders/custom-shader-validator.js",
   "src/avatar-settings.js",
   "src/avatar-audio-pipeline.js",
   "src/avatar-engine.js",
@@ -38,6 +28,9 @@ const LIB_FILES = [
   ["src/camera-capture.js", "extension/lib/camera-capture.js"],
   ["src/camera-gpu.js", "extension/lib/camera-gpu.js"],
   ["src/shaders/avatar-shaders.js", "extension/lib/shaders/avatar-shaders.js"],
+  ["src/shaders/custom-shader-validator.js", "extension/lib/shaders/custom-shader-validator.js"],
+  ["src/llm/shader-prompt.js", "extension/lib/llm/shader-prompt.js"],
+  ["src/llm/shader-llm-client.js", "extension/lib/llm/shader-llm-client.js"],
   ["src/avatar-settings.js", "extension/lib/avatar-settings.js"],
   ["src/avatar-audio-pipeline.js", "extension/lib/avatar-audio-pipeline.js"],
   ["src/avatar-engine.js", "extension/lib/avatar-engine.js"],
@@ -447,6 +440,7 @@ export async function generateOrbIconPng(size) {
  */
 export async function buildExtension() {
   await Deno.mkdir(wsUrl("extension/lib/shaders"), { recursive: true });
+  await Deno.mkdir(wsUrl("extension/lib/llm"), { recursive: true });
   await Deno.mkdir(wsUrl("extension/lib/extension"), { recursive: true });
   await Deno.mkdir(wsUrl("extension/icons"), { recursive: true });
 

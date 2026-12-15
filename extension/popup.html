@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Shader Avatar — Voice Orb &amp; Singularity</title>
+  <title>Shader Avatar — Voice Orb, Singularity &amp; Custom</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -93,6 +93,18 @@
       >
         Singularity
       </button>
+      <button
+        id="tab-custom"
+        class="tab-btn"
+        type="button"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-custom"
+        tabindex="-1"
+        data-shader="custom"
+      >
+        Custom
+      </button>
     </div>
 
     <!-- Voice Orb Controls -->
@@ -152,6 +164,87 @@
         <input id="singularity-gravity" type="range" min="0.5" max="1.8" step="0.05" value="1.0" />
         <span id="singularity-gravity-val" class="val" aria-hidden="true">1.00</span>
       </div>
+    </section>
+
+    <!-- Custom AI Controls -->
+    <section
+      id="panel-custom"
+      class="panel hidden"
+      role="tabpanel"
+      aria-labelledby="tab-custom"
+      tabindex="0"
+      hidden
+    >
+      <div class="field-group">
+        <div class="field-header">
+          <label for="custom-prompt">Avatar Description</label>
+          <span id="custom-prompt-count" class="val" aria-hidden="true">0/500</span>
+        </div>
+        <textarea
+          id="custom-prompt"
+          maxlength="500"
+          rows="3"
+          placeholder="Describe your avatar (e.g., Neon cybernetic fox pulsing to voice)"
+        ></textarea>
+      </div>
+
+      <div id="custom-presets" class="preset-chips" role="group" aria-label="Starter avatar ideas">
+        <button
+          type="button"
+          class="chip-btn"
+          data-prompt="Geometric cybernetic neon fox mask floating in dark space, glowing cyan whiskers pulsing to voice"
+        >
+          Neon Fox
+        </button>
+        <button
+          type="button"
+          class="chip-btn"
+          data-prompt="Bioluminescent deep-sea jellyfish with flowing aurora ribbons and trailing tentacles reacting to speech"
+        >
+          Aurora Jelly
+        </button>
+        <button
+          type="button"
+          class="chip-btn"
+          data-prompt="Minimalist holographic golden owl emblem with concentric audio spectrum rings and subtle scanlines"
+        >
+          Hologram Owl
+        </button>
+        <button
+          type="button"
+          class="chip-btn"
+          data-prompt="Floating faceted obsidian and solar-amber crystal core with orbiting harmonic plasma rings"
+        >
+          Solar Crystal
+        </button>
+      </div>
+
+      <div class="profile-actions">
+        <button id="custom-generate-btn" type="button" class="action-btn primary-btn">
+          Generate Avatar
+        </button>
+        <button id="custom-cancel-btn" type="button" class="action-btn" hidden>
+          Cancel
+        </button>
+        <button id="custom-revert-btn" type="button" class="action-btn" hidden>
+          Revert
+        </button>
+      </div>
+
+      <div id="custom-gen-status" class="hint-line" role="status" aria-live="polite"></div>
+      <button id="custom-setup-llm-btn" type="button" class="action-btn" hidden>
+        Configure LLM in Setup
+      </button>
+
+      <details id="custom-glsl-details" class="glsl-details">
+        <summary>View / Edit GLSL</summary>
+        <label for="custom-glsl-editor" class="sr-only">Custom GLSL ES 3.00 fragment shader source</label>
+        <textarea id="custom-glsl-editor" class="code-editor" rows="8" spellcheck="false"></textarea>
+        <div class="profile-actions">
+          <button id="custom-apply-glsl-btn" type="button" class="action-btn">Apply GLSL</button>
+          <button id="custom-reset-glsl-btn" type="button" class="action-btn">Reset Starter</button>
+        </div>
+      </details>
     </section>
 
     <!-- Outgoing Audio -->

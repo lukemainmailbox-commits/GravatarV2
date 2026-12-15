@@ -122,3 +122,38 @@ Deno.test("DEFAULT_AVATAR_SETTINGS and sanitizeAvatarSettings preserve optional 
     assert.equal(parsed.settings.audio.deviceId, "mic-scarlett");
   }
 });
+
+Deno.test("sanitizeAvatarSettings supports custom shader mode, caps prompt/title, and excludes API keys from JSON export/import", () => {
+  const longPrompt = "  " + "p".repeat(600) + "  ";
+  const longTitle = "  " + "t".repeat(120) + "  ";
+  const s = sanitizeAvatarSettings({
+    shader: "custom",
+    custom: { prompt: longPrompt, title: longTitle, updatedAt: 12345.9 },
+    apiKey: "secret-should-not-stick",
+    llmConfig: { apiKey: "secret" },
+  });
+
+  assert.equal(s.shader, "custom");
+  assert.equal(s.custom.prompt.length, 500);
+  assert.equal(s.custom.title.length, 80);
+  assert.equal(s.custom.updatedAt, 12345);
+  assert.equal("apiKey" in s, false);
+  assert.equal("llmConfig" in s, false);
+
+  const merged = mergeAvatarSettings(s, { custom: { title: "Neon Fox" } });
+  assert.equal(merged.custom.prompt.length, 500);
+  assert.equal(merged.custom.title, "Neon Fox");
+
+  const validGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }";
+  const exported = serializeAvatarSettings(merged, { customGlsl: validGlsl });
+  assert.equal(exported.includes("secret-should-not-stick"), false);
+  const imported = parseAvatarSettings(exported);
+  assert.equal(imported.ok, true);
+  if (imported.ok) {
+    assert.equal(imported.settings.shader, "custom");
+    assert.match(imported.customGlsl ?? "", /^#version 300 es/);
+  }
+
+  const badImport = parseAvatarSettings(JSON.stringify({ shader: "custom", customGlsl: "not valid glsl" }));
+  assert.equal(badImport.ok, false);
+});

@@ -44,6 +44,7 @@
         <select id="options-shader">
           <option value="voice">Voice Orb</option>
           <option value="singularity">Singularity</option>
+          <option value="custom">Custom AI</option>
         </select>
       </div>
       <div class="control-row">
@@ -63,11 +64,45 @@
       </div>
     </section>
 
+    <section id="llm-setup" class="panel" aria-labelledby="llm-setup-heading">
+      <h2 id="llm-setup-heading">Custom Avatar LLM Setup</h2>
+      <p class="options-text">
+        Optional: connect your own API key (or a local Ollama / OpenAI-compatible endpoint) to generate custom GLSL avatars from text descriptions. Only the text description and shader compile errors are sent to your chosen endpoint—your API key stays strictly in local browser storage (<code>chrome.storage.local</code>), never synced or exported, and no camera, microphone, or call data ever leaves your device.
+      </p>
+      <div class="control-row">
+        <label for="llm-provider">Provider</label>
+        <select id="llm-provider">
+          <option value="gemini">Google Gemini API</option>
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Anthropic Claude</option>
+          <option value="custom">OpenAI-Compatible / Ollama / Proxy</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="llm-endpoint">Endpoint URL</label>
+        <input id="llm-endpoint" type="url" placeholder="https://generativelanguage.googleapis.com/v1beta" />
+      </div>
+      <div class="control-row">
+        <label for="llm-model">Model</label>
+        <input id="llm-model" type="text" placeholder="gemini-3.5-flash-lite" />
+      </div>
+      <div class="control-row">
+        <label for="llm-api-key">API Key</label>
+        <input id="llm-api-key" type="password" autocomplete="off" placeholder="Optional for local Ollama" />
+      </div>
+      <div class="profile-actions">
+        <button id="llm-save-btn" type="button" class="action-btn primary-btn">Save &amp; Grant Host Access</button>
+        <button id="llm-test-btn" type="button" class="action-btn">Test Connection</button>
+        <button id="llm-clear-key-btn" type="button" class="action-btn">Clear API Key</button>
+      </div>
+      <div id="llm-status" class="hint-line" role="status" aria-live="polite"></div>
+    </section>
+
     <section class="panel" aria-labelledby="quick-start-heading">
       <h2 id="quick-start-heading">Quick Start for Video Calls</h2>
       <ol class="options-list">
         <li>Install or enable <strong>Shader Avatar</strong> and reload any already-open call tab (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, or Jitsi).</li>
-        <li>Click the <strong>Shader Avatar</strong> toolbar icon to pick <strong>Voice Orb</strong> or <strong>Singularity</strong>, adjust palettes or mic mode, and verify the live preview.</li>
+        <li>Click the <strong>Shader Avatar</strong> toolbar icon to pick <strong>Voice Orb</strong>, <strong>Singularity</strong>, or <strong>Custom</strong>, adjust palettes or mic mode, and verify the live preview.</li>
         <li>Join your call: in <strong>Replace Default Camera</strong> mode your avatar streams automatically; in <strong>Virtual Device Only</strong> mode pick <em>Shader Avatar Camera (Voice Orb / Singularity)</em> and <em>Shader Avatar Mic</em> in your call settings.</li>
       </ol>
     </section>
@@ -85,11 +120,11 @@
     <section class="panel" aria-labelledby="privacy-heading">
       <h2 id="privacy-heading">Privacy &amp; Security Guarantee</h2>
       <ul class="options-list">
-        <li><strong>Zero remote servers:</strong> All WebGL2 shaders, FFT/waveform analysis, and camera compositing execute strictly inside your browser tab on your local GPU.</li>
-        <li><strong>Zero data collection:</strong> No audio, video frames, call metadata, cookies, DOM content, or analytics ever leave your device.</li>
-        <li><strong>Camera off by default:</strong> Your physical webcam is never opened unless you explicitly check <em>Enable Camera</em>.</li>
-        <li><strong>Privacy Blur on by default:</strong> When the optional camera layer is enabled, <em>Privacy Blur</em> downsamples your feed through WebGL2 mipmaps and a wide-radius Gaussian disc into an ambient color wash.</li>
-        <li><strong>Immediate hardware teardown:</strong> Turning off the camera layer or ending your call immediately stops all underlying webcam and microphone hardware tracks.</li>
+        <li><strong>Local GPU rendering:</strong> All WebGL2 shaders (including Custom AI shaders), FFT/waveform analysis, and camera compositing execute strictly inside your browser tab on your local GPU.</li>
+        <li><strong>Optional Custom AI prompts only:</strong> If you use the optional <em>Custom</em> tab, only your typed avatar description (and GLSL compile errors during automatic repair) is sent to the LLM endpoint you configure.</li>
+        <li><strong>Zero media or call collection:</strong> No camera frames, microphone audio, call metadata, cookies, DOM content, or analytics ever leave your device.</li>
+        <li><strong>Local-only API credentials:</strong> LLM API keys are saved strictly in <code>chrome.storage.local</code>—never synced to <code>storage.sync</code>, never included in JSON exports, and never exposed to web pages.</li>
+        <li><strong>Camera off by default &amp; Privacy Blur:</strong> Your physical webcam is never opened unless you check <em>Enable Camera</em>, and <em>Privacy Blur</em> downsamples it into an ambient color wash.</li>
       </ul>
     </section>
 

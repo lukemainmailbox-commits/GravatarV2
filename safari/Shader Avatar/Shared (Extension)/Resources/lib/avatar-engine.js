@@ -1,11 +1,3 @@
-/**
- * @fileoverview Reusable WebGL2 avatar rendering engine for **Voice Orb** and
- * **Singularity**, with optional camera background compositing, audio-reactive
- * FFT/waveform texture streaming, hybrid foreground/background frame pacing,
- * and `canvas.captureStream(fps)` support for WebRTC video calls.
- * @module avatar-engine
- */
-
 import {
   AUDIO_TEX_WIDTH,
   createAudioAnalyzer,
@@ -28,9 +20,12 @@ import {
   SINGULARITY_FRAGMENT_SHADER,
   VOICE_ORB_FRAGMENT_SHADER,
   COMPOSITE_FRAGMENT_SHADER,
+  DEFAULT_CUSTOM_FRAGMENT_SHADER,
   DEFAULT_SINGULARITY_CAMERA,
   DEFAULT_VOICE_CAMERA,
+  DEFAULT_CUSTOM_CAMERA,
 } from "./shaders/avatar-shaders.js";
+import { validateCustomGlsl } from "./shaders/custom-shader-validator.js";
 import {
   DEFAULT_AVATAR_SETTINGS,
   mergeAvatarSettings,
@@ -51,6 +46,8 @@ import {
  * @property {HTMLVideoElement | null} [cameraVideo=null] - Optional `<video>` source for camera background layering.
  * @property {Document | null} [doc] - Optional `Document` reference for `visibilitychange` detection.
  * @property {boolean} [autoSizeCanvas=true] - Whether to resize `canvas.width`/`canvas.height` from `settings.resolution`.
+ * @property {string | null} [initialCustomShader=null] - Optional custom GLSL ES 3.00 fragment shader.
+ * @property {((reason: string) => void) | null} [onContextLost=null] - Optional WebGL context-lost fallback callback.
  */
 
 /**
@@ -58,6 +55,8 @@ import {
  * @typedef {Object} AvatarEngine
  * @property {(next: unknown) => AvatarSettings} setSettings
  * @property {() => AvatarSettings} getSettings
+ * @property {(glslSource: string) => { ok: boolean, error: string | null }} setCustomShader
+ * @property {() => string} getCustomShader
  * @property {(reader: (() => AvatarAudioSamples | null) | null) => void} setAudioReader
  * @property {(video: any | null) => void} setCameraVideo
  * @property {(width: number, height: number) => void} setSize
@@ -160,6 +159,7 @@ export function createAvatarEngine(canvas, options = {}) {
   const programs = {
     voice: createProgram(gl, VERTEX_SHADER, VOICE_ORB_FRAGMENT_SHADER),
     singularity: createProgram(gl, VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER),
+    custom: createProgram(gl, VERTEX_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER),
     composite: createProgram(gl, VERTEX_SHADER, COMPOSITE_FRAGMENT_SHADER),
   };
 
@@ -215,10 +215,29 @@ export function createAvatarEngine(canvas, options = {}) {
     cameraBlur: gl.getUniformLocation(programs.composite, "u_cameraBlur"),
   };
 
+  function lookupCustomUniforms(prog) {
+    return {
+      resolution: gl.getUniformLocation(prog, "u_resolution"),
+      time: gl.getUniformLocation(prog, "u_time"),
+      angles: gl.getUniformLocation(prog, "u_angles"),
+      distance: gl.getUniformLocation(prog, "u_distance"),
+      audio: gl.getUniformLocation(prog, "u_audio"),
+      beatPulse: gl.getUniformLocation(prog, "u_beatPulse"),
+      audioActive: gl.getUniformLocation(prog, "u_audioActive"),
+      audioReact: gl.getUniformLocation(prog, "u_audioReact"),
+      audioTex: gl.getUniformLocation(prog, "u_audioTex"),
+    };
+  }
+
+  let uCustom = lookupCustomUniforms(programs.custom);
+  let activeCustomGlsl = DEFAULT_CUSTOM_FRAGMENT_SHADER;
+
   const voiceCam = { ...DEFAULT_VOICE_CAMERA };
   const voiceTarget = { ...DEFAULT_VOICE_CAMERA };
   const singCam = { ...DEFAULT_SINGULARITY_CAMERA };
   const singTarget = { ...DEFAULT_SINGULARITY_CAMERA };
+  const customCam = { ...DEFAULT_CUSTOM_CAMERA };
+  const customTarget = { ...DEFAULT_CUSTOM_CAMERA };
 
   let disposed = false;
   let running = false;
@@ -307,6 +326,84 @@ export function createAvatarEngine(canvas, options = {}) {
   }
 
   /**
+   * Atomically validates, compiles, and swaps the custom fragment shader program,
+   * preserving the previously active working program on failure.
+   *
+   * @param {string} glslSource
+   * @returns {{ ok: boolean, error: string | null }}
+   */
+  function setCustomShader(glslSource) {
+    if (disposed) {
+      return { ok: false, error: "Avatar engine is disposed." };
+    }
+    const trimmed = typeof glslSource === "string" ? glslSource.trim() : "";
+    if (!trimmed) {
+      try {
+        const nextProgram = createProgram(gl, VERTEX_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER);
+        const prevProgram = programs.custom;
+        programs.custom = nextProgram;
+        uCustom = lookupCustomUniforms(nextProgram);
+        activeCustomGlsl = DEFAULT_CUSTOM_FRAGMENT_SHADER;
+        if (prevProgram) gl.deleteProgram(prevProgram);
+        return { ok: true, error: null };
+      } catch (err) {
+        const msg = err && typeof err === "object" && "message" in err ? String(err.message) : String(err);
+        return { ok: false, error: msg };
+      }
+    }
+
+    const check = validateCustomGlsl(trimmed);
+    if (!check.ok) {
+      return { ok: false, error: check.error };
+    }
+
+    let nextProgram;
+    try {
+      nextProgram = createProgram(gl, VERTEX_SHADER, check.glsl);
+    } catch (err) {
+      const msg = err && typeof err === "object" && "message" in err ? String(err.message) : String(err);
+      return { ok: false, error: msg };
+    }
+
+    const prevProgram = programs.custom;
+    programs.custom = nextProgram;
+    uCustom = lookupCustomUniforms(nextProgram);
+    activeCustomGlsl = check.glsl;
+    if (prevProgram) {
+      gl.deleteProgram(prevProgram);
+    }
+    return { ok: true, error: null };
+  }
+
+  /** @returns {string} */
+  function getCustomShader() {
+    return activeCustomGlsl;
+  }
+
+  if (typeof options.initialCustomShader === "string" && options.initialCustomShader.trim()) {
+    setCustomShader(options.initialCustomShader);
+  }
+
+  /** @param {any} event */
+  function handleContextLost(event) {
+    event?.preventDefault?.();
+    if (settings.shader === "custom") {
+      settings = mergeAvatarSettings(settings, { shader: "voice" });
+    }
+    if (typeof options.onContextLost === "function") {
+      try {
+        options.onContextLost("WebGL2 context lost; fell back to Voice Orb.");
+      } catch {
+        // Ignore callback exceptions
+      }
+    }
+  }
+
+  if (typeof canvas.addEventListener === "function") {
+    canvas.addEventListener("webglcontextlost", handleContextLost);
+  }
+
+  /**
    * Adjusts orbit angles by pixel deltas (for interactive preview drag).
    *
    * @param {number} dx
@@ -318,6 +415,9 @@ export function createAvatarEngine(canvas, options = {}) {
     if (settings.shader === "singularity") {
       singTarget.yaw -= dx * 0.007;
       singTarget.pitch = Math.max(-1.35, Math.min(1.35, singTarget.pitch + dy * 0.007));
+    } else if (settings.shader === "custom") {
+      customTarget.yaw -= dx * 0.006;
+      customTarget.pitch = Math.max(-1.25, Math.min(1.25, customTarget.pitch + dy * 0.006));
     } else {
       voiceTarget.yaw -= dx * 0.006;
       voiceTarget.pitch = Math.max(-1.2, Math.min(1.2, voiceTarget.pitch + dy * 0.006));
@@ -335,6 +435,8 @@ export function createAvatarEngine(canvas, options = {}) {
     if (!Number.isFinite(factor) || factor <= 0) return;
     if (settings.shader === "singularity") {
       singTarget.distance = Math.max(4.2, Math.min(15.0, singTarget.distance * factor));
+    } else if (settings.shader === "custom") {
+      customTarget.distance = Math.max(2.0, Math.min(12.0, customTarget.distance * factor));
     } else {
       voiceTarget.distance = Math.max(2.3, Math.min(5.6, voiceTarget.distance * factor));
     }
@@ -349,10 +451,13 @@ export function createAvatarEngine(canvas, options = {}) {
     if (allShaders) {
       Object.assign(singTarget, DEFAULT_SINGULARITY_CAMERA);
       Object.assign(voiceTarget, DEFAULT_VOICE_CAMERA);
+      Object.assign(customTarget, DEFAULT_CUSTOM_CAMERA);
       return;
     }
     if (settings.shader === "singularity") {
       Object.assign(singTarget, DEFAULT_SINGULARITY_CAMERA);
+    } else if (settings.shader === "custom") {
+      Object.assign(customTarget, DEFAULT_CUSTOM_CAMERA);
     } else {
       Object.assign(voiceTarget, DEFAULT_VOICE_CAMERA);
     }
@@ -486,6 +591,33 @@ export function createAvatarEngine(canvas, options = {}) {
       gl.uniform1f(uSingularity.audioActive, frameAudio.audioActive);
       gl.uniform1f(uSingularity.audioReact, frameAudio.audioReact);
       gl.uniform1i(uSingularity.audioTex, 0);
+    } else if (settings.shader === "custom") {
+      if (!userDragging) {
+        const drift = 0.06 + (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.25 * audioReact : 0);
+        customTarget.yaw += dt * drift;
+      }
+      customCam.yaw += (customTarget.yaw - customCam.yaw) * smooth;
+      customCam.pitch += (customTarget.pitch - customCam.pitch) * smooth;
+      customCam.distance += (customTarget.distance - customCam.distance) * smooth;
+
+      gl.useProgram(programs.custom);
+      if (uCustom.resolution !== null) gl.uniform2f(uCustom.resolution, canvas.width, canvas.height);
+      if (uCustom.time !== null) gl.uniform1f(uCustom.time, simTime);
+      if (uCustom.angles !== null) gl.uniform2f(uCustom.angles, customCam.yaw, customCam.pitch);
+      if (uCustom.distance !== null) gl.uniform1f(uCustom.distance, customCam.distance);
+      if (uCustom.audio !== null) {
+        gl.uniform4f(
+          uCustom.audio,
+          frameAudio.audio[0],
+          frameAudio.audio[1],
+          frameAudio.audio[2],
+          frameAudio.audio[3]
+        );
+      }
+      if (uCustom.beatPulse !== null) gl.uniform1f(uCustom.beatPulse, frameAudio.beatPulse);
+      if (uCustom.audioActive !== null) gl.uniform1f(uCustom.audioActive, frameAudio.audioActive);
+      if (uCustom.audioReact !== null) gl.uniform1f(uCustom.audioReact, frameAudio.audioReact);
+      if (uCustom.audioTex !== null) gl.uniform1i(uCustom.audioTex, 0);
     } else {
       if (!userDragging) {
         const speechDrift = 0.08 + (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.35 * audioReact : 0);
@@ -697,8 +829,12 @@ export function createAvatarEngine(canvas, options = {}) {
     stop();
     disposed = true;
     capturedVideoTracks.clear();
+    if (typeof canvas.removeEventListener === "function") {
+      canvas.removeEventListener("webglcontextlost", handleContextLost);
+    }
     gl.deleteProgram(programs.voice);
     gl.deleteProgram(programs.singularity);
+    if (programs.custom) gl.deleteProgram(programs.custom);
     gl.deleteProgram(programs.composite);
     if (audioTex) gl.deleteTexture(audioTex);
     if (cameraTex) gl.deleteTexture(cameraTex);
@@ -710,6 +846,8 @@ export function createAvatarEngine(canvas, options = {}) {
   return {
     setSettings,
     getSettings,
+    setCustomShader,
+    getCustomShader,
     setAudioReader,
     setCameraVideo,
     setSize,

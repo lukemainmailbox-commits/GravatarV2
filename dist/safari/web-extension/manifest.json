@@ -1,11 +1,16 @@
 {
   "manifest_version": 3,
-  "name": "Shader Avatar — Voice Orb & Singularity",
+  "name": "Shader Avatar — Voice Orb, Singularity & Custom",
   "short_name": "ShaderAvatar",
   "version": "1.0.0",
-  "description": "Apply live audio-reactive Voice Orb and Singularity GLSL shaders to your outgoing video and audio feeds on any browser video call.",
+  "description": "Apply live audio-reactive Voice Orb, Singularity, or custom AI-generated GLSL shaders to outgoing browser video and audio calls.",
   "permissions": [
     "storage"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
   ],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"

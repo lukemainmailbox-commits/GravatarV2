@@ -1,16 +1,7 @@
-/**
- * @fileoverview ISOLATED-world content script bridging WebExtension storage
- * (`browser.storage` / `chrome.storage`) and `popup.js` status queries with
- * the `MAIN`-world `page-bridge.js` over an authenticated `MessageChannel` /
- * per-document token handshake.
- *
- * Includes a `BRIDGE_PING` / `BRIDGE_PONG` handshake and automatic script-tag
- * injection fallback for Safari 16.4–17.x where static `world: "MAIN"` is not
- * supported and `web_accessible_resources` exposes `page-bridge.js`.
- */
 (() => {
   const MSG_SOURCE = "shader-avatar-extension";
   const STORAGE_KEY = "shaderAvatarSettings";
+  const CUSTOM_SHADER_KEY = "shaderAvatarCustomShader";
   const win = globalThis.window ?? globalThis;
   const doc = globalThis.document ?? win.document ?? null;
   const ext = globalThis.browser || globalThis.chrome;
@@ -101,7 +92,11 @@
   }
 
   function postToPage(type, payload) {
-    if (bridgeDetected && bridgePort && (type === "SETTINGS_UPDATE" || type === "STATUS_REQUEST")) {
+    if (
+      bridgeDetected &&
+      bridgePort &&
+      (type === "SETTINGS_UPDATE" || type === "CUSTOM_SHADER_UPDATE" || type === "STATUS_REQUEST")
+    ) {
       try {
         bridgePort.postMessage({
           source: MSG_SOURCE,
@@ -140,23 +135,34 @@
     postToPage("SETTINGS_UPDATE", settings);
   }
 
+  function postCustomShaderToPage(record) {
+    if (!record || typeof record !== "object") return;
+    const glsl = typeof record.glsl === "string" ? record.glsl : "";
+    postToPage("CUSTOM_SHADER_UPDATE", { glsl });
+  }
+
   async function pushStoredSettings() {
     if (!ext || !ext.storage) return;
 
-    async function readArea(area) {
+    async function readArea(area, key) {
       if (!area || typeof area.get !== "function") return null;
       try {
-        const data = await area.get(STORAGE_KEY);
-        return data && data[STORAGE_KEY] ? data[STORAGE_KEY] : null;
+        const data = await area.get(key);
+        return data && data[key] ? data[key] : null;
       } catch {
         return null;
       }
     }
 
-    const [syncVal, localVal] = await Promise.all([
-      readArea(ext.storage.sync),
-      readArea(ext.storage.local),
+    const [syncVal, localVal, customVal] = await Promise.all([
+      readArea(ext.storage.sync, STORAGE_KEY),
+      readArea(ext.storage.local, STORAGE_KEY),
+      readArea(ext.storage.local, CUSTOM_SHADER_KEY),
     ]);
+
+    if (customVal) {
+      postCustomShaderToPage(customVal);
+    }
 
     let chosen = null;
     if (syncVal && localVal) {
@@ -245,10 +251,16 @@
   }
 
   if (ext && ext.storage && ext.storage.onChanged) {
-    ext.storage.onChanged.addListener((changes) => {
+    ext.storage.onChanged.addListener((changes, areaName) => {
       const change = changes && changes[STORAGE_KEY];
       if (change && change.newValue) {
         postSettingsToPage(change.newValue);
+      }
+      if (!areaName || areaName === "local") {
+        const customChange = changes && changes[CUSTOM_SHADER_KEY];
+        if (customChange && customChange.newValue) {
+          postCustomShaderToPage(customChange.newValue);
+        }
       }
     });
   }

@@ -8,6 +8,10 @@ function createFakeWebGL2Canvas(options = {}) {
   let nextId = 1;
   let throwOnCameraTexImage = false;
   let throwOnAudioTexSubImage = false;
+  let compileSuccess = true;
+  let compileErrorLog = "ERROR: 0:5: syntax error";
+  const deletedPrograms = [];
+  const canvasListeners = new Map();
 
   const gl = {
     VERTEX_SHADER: 0x8b31,
@@ -38,15 +42,17 @@ function createFakeWebGL2Canvas(options = {}) {
     createShader: () => ({ id: nextId++ }),
     shaderSource() {},
     compileShader() {},
-    getShaderParameter: () => true,
-    getShaderInfoLog: () => "",
+    getShaderParameter: () => compileSuccess,
+    getShaderInfoLog: () => (compileSuccess ? "" : compileErrorLog),
     deleteShader() {},
     createProgram: () => ({ id: nextId++ }),
     attachShader() {},
     linkProgram() {},
     getProgramParameter: () => true,
     getProgramInfoLog: () => "",
-    deleteProgram() {},
+    deleteProgram(prog) {
+      deletedPrograms.push(prog);
+    },
     useProgram(prog) {
       currentProgram = prog;
     },
@@ -100,6 +106,17 @@ function createFakeWebGL2Canvas(options = {}) {
   const canvas = {
     width: 320,
     height: 180,
+    addEventListener(type, fn) {
+      const set = canvasListeners.get(type) ?? new Set();
+      set.add(fn);
+      canvasListeners.set(type, set);
+    },
+    removeEventListener(type, fn) {
+      canvasListeners.get(type)?.delete(fn);
+    },
+    dispatchCanvasEvent(type, ev = {}) {
+      for (const fn of [...(canvasListeners.get(type) ?? [])]) fn(ev);
+    },
     getContext(kind) {
       return kind === "webgl2" ? gl : null;
     },
@@ -146,6 +163,11 @@ function createFakeWebGL2Canvas(options = {}) {
     setThrowOnAudioTexSubImage(v) {
       throwOnAudioTexSubImage = v;
     },
+    setCompileSuccess(v, log = "ERROR: 0:5: syntax error") {
+      compileSuccess = v;
+      compileErrorLog = log;
+    },
+    deletedPrograms,
     getCurrentProgram: () => currentProgram,
   };
 }
@@ -310,6 +332,56 @@ Deno.test("mid-call fps increase updates captureStream track constraints or requ
     updatedConstraints || manualRequestFrame,
     "Mid-call FPS increase must apply new frameRate constraint or drive requestFrame() pacing"
   );
+
+  engine.dispose();
+});
+
+Deno.test("setCustomShader swaps custom programs atomically, preserves active program on error, and webglcontextlost falls back to voice", () => {
+  const env = createFakeWebGL2Canvas();
+  let lostReason = "";
+  const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+    initialSettings: { shader: "custom" },
+    doc: null,
+    onContextLost(reason) {
+      lostReason = reason;
+    },
+  });
+
+  const validGlsl = "#version 300 es\nprecision highp float;\nuniform float u_time;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(sin(u_time),0.0,1.0,1.0);}";
+  const okRes = engine.setCustomShader(validGlsl);
+  assert.equal(okRes.ok, true);
+  assert.equal(engine.getCustomShader(), validGlsl);
+  assert.equal(env.deletedPrograms.length, 1, "Previous custom program should be deleted after successful swap");
+
+  engine.renderFrame(1000);
+  const workingProgram = env.getCurrentProgram();
+
+  // Static validation error keeps previous program active
+  const invalidStatic = engine.setCustomShader("void main() {}");
+  assert.equal(invalidStatic.ok, false);
+  assert.equal(engine.getCustomShader(), validGlsl);
+
+  // WebGL compile error keeps previous program active
+  env.setCompileSuccess(false, "ERROR: 0:4: undeclared identifier");
+  const badCompile = engine.setCustomShader(validGlsl.replace("sin(u_time)", "badFn(u_time)"));
+  assert.equal(badCompile.ok, false);
+  assert.match(badCompile.error ?? "", /undeclared identifier/);
+  assert.equal(engine.getCustomShader(), validGlsl);
+
+  env.setCompileSuccess(true);
+  engine.renderFrame(1030);
+  assert.strictEqual(env.getCurrentProgram(), workingProgram);
+
+  // webglcontextlost falls back to voice
+  let defaultPrevented = false;
+  env.canvas.dispatchCanvasEvent("webglcontextlost", {
+    preventDefault() {
+      defaultPrevented = true;
+    },
+  });
+  assert.equal(defaultPrevented, true);
+  assert.equal(engine.getSettings().shader, "voice");
+  assert.match(lostReason, /Voice Orb/i);
 
   engine.dispose();
 });
