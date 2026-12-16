@@ -1,6 +1,6 @@
 # WebGL2 Audio-Reactive GLSL Shaders
 
-A zero-build, browser-native suite of **5 interactive WebGL2 (GLSL ES 3.00) fragment shaders** with real-time device audio sampling, optional live camera layer compositing, FFT + waveform GPU streaming, fullscreen mode, and WCAG 2.2 AA accessibility support.
+A zero-build, browser-native suite of **5 interactive WebGL2 (GLSL ES 3.00) fragment shaders** (`index.html`) paired with a **Manifest V3 Chrome & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
 
 ---
 
@@ -124,29 +124,95 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 
 ```text
 .
-├── index.html                  # UI, CSS, 5 GLSL ES 3.00 fragment shaders, camera compositor, and app wiring
+├── index.html                           # Standalone 5-shader WebGL2 showcase UI, CSS, and app wiring
+├── INSTALL.md                           # Step-by-step setup for local app, unpacked Chrome, and Safari
+├── AVATAR_EXTENSION.md                  # Manifest V3 virtual camera & mic bridge architecture guide
+├── SAFARI_EXTENSION.md                  # Safari 16.4+ Web Extension & Xcode container guide
 ├── src/
-│   ├── audio-analysis.js       # Hz-accurate band energy, RMS, smoothing, onset detection, texture packing
-│   ├── audio-capture.js        # Dependency-injected Mic/Input & Device/Tab Web Audio capture controller
-│   ├── audio-gpu.js            # WebGL2 512x2 R8 texture helpers & per-frame shader uniform builder
-│   ├── camera-capture.js       # Dependency-injected optional webcam capture controller & device picker
-│   └── camera-gpu.js           # WebGL2 camera texture, offscreen shader layer FBO, & compositing state builder
-└── tests/
-    ├── accessibility.test.js   # WCAG 2.2 AA & GOV.UK assistive technology contract tests
-    ├── audio-analysis.test.js  # Unit tests for DSP, envelopes, onset detection, and texture packing
-    ├── audio-capture.test.js   # Unit tests for capture constraints, device picker, fallback, and cleanup
-    ├── audio-gpu.test.js       # Unit tests for WebGL2 texture upload and live/synthetic/per-shader state
-    ├── camera-capture.test.js  # Unit tests for optional camera capture, frame readiness, errors, and cleanup
-    ├── camera-gpu.test.js      # Unit tests for camera texture upload, FBO resizing, and compositing gating
-    └── shader-contract.test.js # Static contract tests for DOM, GLSL uniforms, camera compositor, and fullscreen
+│   ├── audio-analysis.js                # Hz-accurate band energy, RMS, smoothing, onset detection, texture packing
+│   ├── audio-capture.js                 # Dependency-injected Mic/Input & Device/Tab Web Audio capture controller
+│   ├── audio-gpu.js                     # WebGL2 512x2 R8 texture helpers & per-frame shader uniform builder
+│   ├── camera-capture.js                # Dependency-injected optional webcam capture controller & device picker
+│   ├── camera-gpu.js                    # WebGL2 camera texture, offscreen shader layer FBO, & compositing state builder
+│   ├── avatar-audio-pipeline.js         # Outgoing WebRTC mic audio pipeline (Passthrough, Studio Voice, Mute)
+│   ├── avatar-engine.js                 # Reusable WebGL2 avatar engine with atomic custom shader hot-swap & TDR fallback
+│   ├── avatar-media-bridge.js           # navigator.mediaDevices virtual camera & mic wrapper with shared audio bus
+│   ├── avatar-settings.js               # Versioned settings schema, clamping, and portable JSON export/import
+│   ├── shaders/
+│   │   ├── avatar-shaders.js            # Single-source-of-truth Voice Orb, Singularity, Custom starter & composite GLSL
+│   │   └── custom-shader-validator.js   # GLSL ES 3.00 fence extraction, contract checks, & loop/size guardrails
+│   ├── llm/
+│   │   ├── shader-prompt.js             # GLSL ES 3.00 system prompt, starter chips, & compile-error repair prompts
+│   │   └── shader-llm-client.js         # BYOK/local LLM adapters (Gemini, OpenAI, Anthropic, Ollama/Proxy)
+│   └── extension/
+│       ├── page-bridge-entry.js         # MAIN-world bridge entry & authenticated MessageChannel/token handler
+│       ├── popup-controller.js          # Extension popup state, live preview, Custom AI loop, & profile actions
+│       └── webext-api.js                # Cross-browser storage reconciliation, local-only key/GLSL helpers, & host perms
+├── extension/                           # Built Chrome/Edge Manifest V3 extension package
+│   ├── manifest.json                    # MV3 manifest with storage & on-demand optional_host_permissions
+│   ├── background.js                    # Service worker badge sync & LLM generation/repair orchestration
+│   ├── content-script.js                # ISOLATED-world storage relay & Safari fallback injector
+│   ├── page-bridge.js                   # Bundled MAIN-world IIFE (never bundles src/llm/*)
+│   ├── popup.html / popup.css / popup.js
+│   ├── options.html / options.js        # Permissions onboarding, active shader, BYOK LLM setup, & privacy info
+│   ├── lib/                             # Synced ES modules for popup, options, and background worker
+│   └── icons/                           # Generated PNG icons (16, 32, 48, 128)
+├── scripts/
+│   ├── build-extension.js               # Bundles page-bridge.js, syncs extension/lib/, generates icons
+│   ├── package-cws.js                   # Runs CWS MV3 security audit, generates store assets, builds release ZIP
+│   └── build-safari.js                  # Builds dist/safari/web-extension/ & Safari Xcode project
+├── store/                               # Chrome Web Store listing, privacy policy (MD/HTML), & generated PNG assets
+├── dist/                                # Packaged release outputs (cws/, safari/)
+├── safari/                              # Generated macOS & iOS Safari Web Extension Xcode project
+└── tests/                               # 20 Deno unit, contract, accessibility, & packaging test suites
+    ├── accessibility.test.js
+    ├── audio-analysis.test.js
+    ├── audio-capture.test.js
+    ├── audio-gpu.test.js
+    ├── avatar-audio-pipeline.test.js
+    ├── avatar-engine.test.js
+    ├── avatar-media-bridge.test.js
+    ├── avatar-settings.test.js
+    ├── camera-capture.test.js
+    ├── camera-gpu.test.js
+    ├── content-script.test.js
+    ├── custom-shader-validator.test.js
+    ├── cws-package.test.js
+    ├── extension-package.test.js
+    ├── popup-controller.test.js
+    ├── safari-extension.test.js
+    ├── shader-contract.test.js
+    ├── shader-llm-client.test.js
+    ├── shader-prompt.test.js
+    └── webext-api.test.js
 ```
 
 ---
 
 ## Browser Extension (Personal Video Call Avatar)
 
-The **Voice Orb** and **Singularity** shaders are packaged as a Chrome Web Store–ready **Manifest V3 browser extension** in [`extension/`](./extension/) so you can take them into any browser video call (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi) as your personal outgoing video & audio avatar.
+The **Voice Orb**, **Singularity**, and **Custom AI** shaders are packaged as a Chrome Web Store–ready **Manifest V3 browser extension** in [`extension/`](./extension/) (plus a macOS/iOS **Safari Web Extension** in `safari/`) so you can stream them into any browser video call (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi) as your personal outgoing video and audio avatar.
 
+### Avatar Modes & Call Controls
+- **Three Avatar Modes**:
+  - **Voice Orb**: Calm, studio-lit 3D liquid glass sphere tuned for human speech with silence dimming.
+  - **Singularity**: Relativistic black hole with gravitational lensing, Doppler-beamed accretion disk, and waveform-rippled photon ring.
+  - **Custom AI (LLM-Generated GLSL)**: Enter a natural-language avatar description (up to 500 chars) or pick a starter prompt chip in the popup's **Custom** tab to generate a custom WebGL2 GLSL ES 3.00 fragment shader. Includes `Generate Avatar`, `Cancel`, `Revert` to the previous shader, and a collapsible **View / Edit GLSL** code editor.
+- **Call Modes**: **Replace Default Camera** (automatic `getUserMedia` interception) or **Virtual Device Only** (exposes *Shader Avatar Camera* and *Shader Avatar Mic* in `enumerateDevices()`).
+- **Mic Modes**: **Clean Passthrough**, **Studio Voice**, or **Mute (Standby)**, plus microphone/camera device pickers, a live test input level meter, decoupled preview **Test Mic** / **Test Camera** buttons, and full-tab permission onboarding (`options.html#permissions`).
+- **Portable Profiles**: Export or import `.json` avatar profiles (including optional validated custom GLSL, never API credentials).
+
+### Custom AI LLM Architecture & Safety
+- **BYOK & Local Providers (`extension/options.html`)**: Supports **Google Gemini API** (defaults to `gemini-3.5-flash-lite` and automatically migrates legacy `gemini-2.5-flash` configs), **OpenAI**, **Anthropic Claude**, and **OpenAI-Compatible / Ollama / Custom Proxy** endpoints using on-demand `optional_host_permissions`.
+- **Background Orchestration**: LLM requests run in [`extension/background.js`](./extension/background.js) with `storage.session`-backed progress (`shaderAvatarCustomGenState`) so closing and reopening the popup mid-generation preserves and promotes the result.
+- **Validation, Auto-Repair & GPU Resilience**:
+  - Static GLSL ES 3.00 validator (`src/shaders/custom-shader-validator.js`) extracts markdown fences, enforces size caps (24 KB), requires `#version 300 es`, `precision`, `void main()`, `out vec4 fragColor;`, balanced delimiters, and rejects `#extension` and unbounded loops (`while`, `do-while`, `for(;;)`).
+  - **Preview-Before-Live Safeguard**: Candidate shaders compile in the popup preview GPU canvas first (`engine.setCustomShader`); on failure, up to **2 automatic repair retries** send `gl.getShaderInfoLog()` back to the LLM before promoting live or surfacing an error.
+  - **Atomic Hot-Swap & Context-Loss Fallback**: Active video-call sessions hot-swap atomically via authenticated `MessageChannel` / per-document session token (`CUSTOM_SHADER_UPDATE`), keep the previous working shader on failure, and fall back to **Voice Orb** on `webglcontextlost`.
+- **Split Storage Security Boundary**: Synced preferences (`shaderAvatarSettings`) stay compact in `storage.sync` + `storage.local` (reconciled by monotonic `_updatedAt`), while compiled GLSL (`shaderAvatarCustomShader`) and LLM credentials (`shaderAvatarLlmConfig`) stay strictly in `storage.local`—never synced, never exported with keys, and never bundled into or exposed to `MAIN`-world `page-bridge.js`.
+
+### Build, Packaging & Docs
+- **Installation & Usage Guide**: See [INSTALL.md](./INSTALL.md).
 - **Architecture & Setup Guide**: See [AVATAR_EXTENSION.md](./AVATAR_EXTENSION.md).
 - **Safari Web Extension & Xcode App**: See [SAFARI_EXTENSION.md](./SAFARI_EXTENSION.md).
 - **Store Listing & Privacy Policy**: See [store/STORE_LISTING.md](./store/STORE_LISTING.md) and [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md).
@@ -158,13 +224,24 @@ The **Voice Orb** and **Singularity** shaders are packaged as a Chrome Web Store
   ```bash
   deno run --allow-read --allow-write scripts/package-cws.js
   ```
-  Generates store graphics in `store/assets/` and the audited upload archive [`dist/cws/shader-avatar-cws-v1.0.0.zip`](./dist/cws/shader-avatar-cws-v1.0.0.zip).
+  Runs `auditExtensionForCws`, generates store graphics in `store/assets/`, and outputs [`dist/cws/shader-avatar-cws-v1.0.0.zip`](./dist/cws/shader-avatar-cws-v1.0.0.zip).
 - **Build Safari Web Extension & Xcode Project**:
   ```bash
   deno run --allow-read --allow-write --allow-run scripts/build-safari.js
   ```
-  Generates `dist/safari/web-extension/` and the macOS/iOS Swift project in `safari/Shader Avatar/`.
+  Generates `dist/safari/web-extension/` and the macOS/iOS Swift project in `safari/Shader Avatar/` (pass `--no-xcode` to skip `xcrun safari-web-extension-converter`).
 - **Install Unpacked**: Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `extension/` folder.
+
+---
+
+## Recent Milestones
+
+Based on repository commit history:
+- **Initial Showcase (`8983703`)**: Launched the zero-build 5-shader WebGL2 showcase (`index.html`), real-time FFT/waveform GPU pipeline (`src/audio-*.js`), optional privacy-blurred camera layer (`src/camera-*.js`), and WCAG 2.2 AA accessibility suite.
+- **Browser Extension & CWS Packaging (`123983f`, `451f761`)**: Extracted shared shaders and built the Manifest V3 extension (`extension/`), `navigator.mediaDevices` virtual avatar bridge, `options.html`, store listing/privacy docs, and deterministic CWS ZIP packager (`scripts/package-cws.js`).
+- **Safari Web Extension (`c506114`)**: Added cross-browser `browser.*` / `chrome.*` storage & runtime adapter (`src/extension/webext-api.js`), Safari 16.4–17.x `BRIDGE_PING` script fallback, and Xcode project generator (`scripts/build-safari.js`).
+- **Reliability & UX Overhaul (`2af8198`, PR `#1`)**: Added authenticated `MessageChannel` + session-token handshake, monotonic `_updatedAt` storage reconciliation, `src/extension/popup-controller.js` with debounced sliders, device pickers, mic level meter, `options.html#permissions` onboarding, and [INSTALL.md](./INSTALL.md).
+- **Custom AI LLM-Generated Avatar Shaders (`29b27c2`, `4ce31f7`)**: Added the `Custom` tab, BYOK/local LLM client (Gemini `gemini-3.5-flash-lite`, OpenAI, Anthropic, Ollama/OpenAI-compatible proxy), background worker generation, static GLSL validator, 2-retry GPU compile-error repair loop, collapsible **View / Edit GLSL** editor, split local-only credential storage, and updated CWS/Safari builds.
 
 ---
 
@@ -173,12 +250,12 @@ The **Voice Orb** and **Singularity** shaders are packaged as a Chrome Web Store
 Requires [Deno](https://deno.com/) (zero external dependencies or build steps):
 
 ```bash
-# Run the full unit and contract test suite (42 tests)
+# Run the full unit and contract test suite (134 tests across 20 files)
 deno test --allow-read
 
 # Type-check JSDoc annotations across src/
-deno check src/audio-analysis.js src/audio-capture.js src/audio-gpu.js src/camera-capture.js src/camera-gpu.js
+deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js
 
 # Inspect generated JSDoc API reference
-deno doc src/audio-analysis.js src/audio-capture.js src/audio-gpu.js src/camera-capture.js src/camera-gpu.js
+deno doc src/audio-analysis.js src/audio-capture.js src/audio-gpu.js src/camera-capture.js src/camera-gpu.js src/avatar-engine.js src/avatar-media-bridge.js src/avatar-settings.js src/shaders/avatar-shaders.js src/shaders/custom-shader-validator.js src/llm/shader-prompt.js src/llm/shader-llm-client.js src/extension/webext-api.js src/extension/popup-controller.js
 ```
