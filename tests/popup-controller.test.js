@@ -111,6 +111,8 @@ function createPopupEnv(options = {}) {
     "popup-error-text",
     "permission-setup-btn",
     "popup-status",
+    "preview-frame",
+    "preview-paused-badge",
     "preview-canvas",
     "preview-fps",
     "reset-view-btn",
@@ -283,8 +285,11 @@ function createPopupEnv(options = {}) {
               shader: syncMem.get(AVATAR_STORAGE_KEY)?.shader ?? "voice",
               activeVideoSessions: options.activeVideoSessions ?? 0,
               activeAudioPipelines: options.activeAudioPipelines ?? 0,
+              videoPassthroughActive: options.videoPassthroughActive ?? false,
               cameraLayerRunning: false,
               audioReactiveRunning: false,
+              lastCameraError: options.lastCameraError ?? null,
+              ...(options.tabStatus ?? {}),
             },
           };
         },
@@ -831,6 +836,84 @@ Deno.test("Popup init promotes completed background custom generation state afte
   assert.equal(env.localMem.get(CUSTOM_SHADER_STORAGE_KEY).glsl, readyGlsl);
   assert.equal(env.ctrl.getSettings().shader, "custom");
   assert.equal(env.localMem.get(CUSTOM_GEN_STATE_KEY).status, "idle");
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("popup displays passthrough status when disabled in call and prioritizes lastCameraError notice", async () => {
+  // 1. Passthrough status when Avatar Off during active call
+  {
+    const env = createPopupEnv({
+      initialStored: { ...DEFAULT_AVATAR_SETTINGS, enabled: false },
+      activeVideoSessions: 1,
+      activeAudioPipelines: 1,
+      videoPassthroughActive: true,
+    });
+
+    await env.ctrl.init();
+    assert.equal(
+      env.elements.get("popup-status").textContent,
+      "Avatar off — passing through real camera/mic"
+    );
+
+    env.win.dispatchEvent("pagehide");
+  }
+
+  // 2. Permission error notice takes priority over passthrough status
+  {
+    const env = createPopupEnv({
+      initialStored: { ...DEFAULT_AVATAR_SETTINGS, enabled: false },
+      activeVideoSessions: 1,
+      lastCameraError: "Allow camera access on this tab to switch to real webcam (permission required)",
+    });
+
+    await env.ctrl.init();
+    assert.equal(
+      env.elements.get("popup-status").textContent,
+      "Camera notice: Allow camera access on this tab to switch to real webcam (permission required)"
+    );
+
+    env.win.dispatchEvent("pagehide");
+  }
+});
+
+Deno.test("toggling #enabled-btn sets .is-paused and PAUSED badge while keeping preview AvatarEngine enabled", async () => {
+  const env = createPopupEnv({
+    initialStored: { ...DEFAULT_AVATAR_SETTINGS, enabled: true },
+  });
+
+  await env.ctrl.init();
+  const frame = env.elements.get("preview-frame");
+  const badge = env.elements.get("preview-paused-badge");
+  const btn = env.elements.get("enabled-btn");
+
+  assert.equal(frame.classList.contains("is-paused"), false);
+  assert.equal(badge.hidden, true);
+  assert.equal(btn.textContent, "Avatar On");
+  assert.equal(btn.getAttribute("aria-pressed"), "true");
+
+  btn.dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(env.ctrl.getSettings().enabled, false);
+  assert.equal(frame.classList.contains("is-paused"), true);
+  assert.equal(badge.hidden, false);
+  assert.equal(btn.textContent, "Avatar Off");
+  assert.equal(btn.getAttribute("aria-pressed"), "false");
+  assert.equal(
+    env.engineCalls.setSettings[env.engineCalls.setSettings.length - 1].enabled,
+    true,
+    "Popup preview AvatarEngine must stay enabled: true so preview canvas does not go blank"
+  );
+
+  btn.dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(env.ctrl.getSettings().enabled, true);
+  assert.equal(frame.classList.contains("is-paused"), false);
+  assert.equal(badge.hidden, true);
+  assert.equal(btn.textContent, "Avatar On");
+  assert.equal(btn.getAttribute("aria-pressed"), "true");
 
   env.win.dispatchEvent("pagehide");
 });

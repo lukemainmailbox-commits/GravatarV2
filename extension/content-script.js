@@ -125,11 +125,12 @@
     }
   }
 
-  function postSettingsToPage(settings) {
+  function postSettingsToPage(settings, { force = false } = {}) {
     if (!settings) return;
     const stamp = readUpdatedAt(settings);
     if (stamp > 0) {
       if (stamp < latestObservedStamp) return;
+      if (!force && stamp === latestObservedStamp) return;
       latestObservedStamp = stamp;
     }
     postToPage("SETTINGS_UPDATE", settings);
@@ -141,7 +142,7 @@
     postToPage("CUSTOM_SHADER_UPDATE", { glsl });
   }
 
-  async function pushStoredSettings() {
+  async function pushStoredSettings({ force = false } = {}) {
     if (!ext || !ext.storage) return;
 
     async function readArea(area, key) {
@@ -172,7 +173,7 @@
     }
 
     if (chosen) {
-      postSettingsToPage(chosen);
+      postSettingsToPage(chosen, { force });
     }
   }
 
@@ -234,7 +235,7 @@
         bridgeDetected = true;
         clearFallbackTimer();
         ensureHandshakeChannel("BRIDGE_HANDSHAKE");
-        void pushStoredSettings();
+        void pushStoredSettings({ force: true });
       } else if (msg.type === "STATUS_UPDATE") {
         bridgeDetected = true;
         clearFallbackTimer();

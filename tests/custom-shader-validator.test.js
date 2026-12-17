@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { DEFAULT_CUSTOM_FRAGMENT_SHADER } from "../src/shaders/avatar-shaders.js";
 import {
+  CUSTOM_SHADER_UNIFORMS,
   MAX_CUSTOM_GLSL_BYTES,
   extractGlslFromResponse,
   validateCustomGlsl,
@@ -100,4 +101,34 @@ Deno.test("validateCustomGlsl rejects #extension, unbounded loops, unclosed comm
 
   const badParens = VALID_MINIMAL_SHADER.replace("vec2(1.0)", "vec2(1.0");
   assert.match(validateCustomGlsl(badParens).error ?? "", /paren/i);
+});
+
+Deno.test("CUSTOM_SHADER_UNIFORMS includes camera uniforms and camera-aware custom shaders pass validateCustomGlsl", () => {
+  for (const name of [
+    "u_cameraTex",
+    "u_cameraActive",
+    "u_cameraResolution",
+    "u_cameraBlur",
+    "u_cameraMirror",
+    "u_cameraOpacity",
+  ]) {
+    assert.ok(CUSTOM_SHADER_UNIFORMS.includes(name), `Missing ${name} in CUSTOM_SHADER_UNIFORMS`);
+  }
+
+  const cameraAwareShader = `#version 300 es
+precision highp float;
+uniform vec2 u_resolution;
+uniform sampler2D u_cameraTex;
+uniform float u_cameraActive;
+uniform float u_cameraBlur;
+uniform float u_cameraOpacity;
+out vec4 fragColor;
+void main() {
+  vec2 uv = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
+  vec3 cam = texture(u_cameraTex, uv).rgb;
+  vec3 col = mix(vec3(0.05, 0.1, 0.2), cam, u_cameraActive * u_cameraOpacity * (1.0 - 0.5 * u_cameraBlur));
+  fragColor = vec4(col, 1.0);
+}`;
+  const res = validateCustomGlsl(cameraAwareShader);
+  assert.equal(res.ok, true);
 });

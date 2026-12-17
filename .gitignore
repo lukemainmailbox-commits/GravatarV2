@@ -11,3 +11,8 @@ node_modules/
 # Local environment files
 .env
 .env.*
+
+# Generated build & release artifacts
+dist/
+safari/
+store/assets/

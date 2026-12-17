@@ -3,6 +3,7 @@ import {
   CAMERA_BLEND_MODES,
   initCameraTexture,
   uploadCameraTexture,
+  clearCameraTexture,
   createShaderLayerTarget,
   resizeShaderLayerTarget,
   computeFrameCameraUniforms,
@@ -15,6 +16,7 @@ function createMockGL() {
   const gl = {
     TEXTURE1: 0x84c1,
     TEXTURE2: 0x84c2,
+    TEXTURE3: 0x84c3,
     TEXTURE_2D: 0x0de1,
     TEXTURE_WRAP_S: 0x2802,
     TEXTURE_WRAP_T: 0x2803,
@@ -245,4 +247,36 @@ Deno.test("computeFrameCameraUniforms gates camera layering cleanly and clamps s
     videoHeight: 720,
   });
   assert.equal(clampedBlur.blur, 1.0);
+});
+
+Deno.test("createShaderLayerTarget and resizeShaderLayerTarget support explicit TEXTURE3 and reject invalid targets", () => {
+  const { gl, calls } = createMockGL();
+  const target = createShaderLayerTarget(gl, 640, 360, gl.TEXTURE3);
+  assert.equal(target.textureUnit, gl.TEXTURE3);
+  assert.ok(calls.some((c) => c.fn === "activeTexture" && c.unit === gl.TEXTURE3));
+
+  const beforeResize = calls.length;
+  assert.equal(resizeShaderLayerTarget(gl, target, 1280, 720), true);
+  assert.ok(calls.slice(beforeResize).some((c) => c.fn === "activeTexture" && c.unit === gl.TEXTURE3));
+
+  assert.equal(resizeShaderLayerTarget(gl, null, 1280, 720), false);
+  assert.equal(resizeShaderLayerTarget(gl, { texture: null, width: 10, height: 10 }, 20, 20), false);
+});
+
+Deno.test("clearCameraTexture resets TEXTURE1 to a 1x1 black pixel and returns false when tex is null", () => {
+  const { gl, calls } = createMockGL();
+  assert.equal(clearCameraTexture(gl, null), false);
+  assert.equal(calls.length, 0);
+
+  const fakeTex = { id: "cam-tex" };
+  assert.equal(clearCameraTexture(gl, fakeTex), true);
+  assert.ok(calls.some((c) => c.fn === "activeTexture" && c.unit === gl.TEXTURE1));
+  assert.ok(
+    calls.some((c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER && c.param === gl.LINEAR)
+  );
+  const imgCall = calls.find((c) => c.fn === "texImage2D");
+  assert.ok(imgCall);
+  assert.equal(imgCall.args[3], 1);
+  assert.equal(imgCall.args[4], 1);
+  assert.deepEqual(Array.from(imgCall.args[8]), [0, 0, 0, 255]);
 });

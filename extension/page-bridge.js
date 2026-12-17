@@ -498,13 +498,6 @@ function computeFrameAudioUniforms({
   })();
   // --- src/camera-gpu.js ---
   const __mod_src_camera_gpu_js = (() => {
-/**
- * @fileoverview WebGL2 camera video texture management (`TEXTURE1`), offscreen
- * shader-layer framebuffer target (`TEXTURE2`), and per-frame camera layer
- * compositing uniform builder.
- * @module camera-gpu
- */
-
 const { clamp01 } = __mod_src_audio_analysis_js;
 
 /**
@@ -538,9 +531,10 @@ const MAX_BLEND_MODE = CAMERA_BLEND_MODES.OVERLAY;
  * before compositing it as a layer on top of the live camera feed.
  * @typedef {Object} ShaderLayerTarget
  * @property {WebGLFramebuffer | null} fbo - Offscreen WebGL2 framebuffer object.
- * @property {WebGLTexture | null} texture - `RGBA8` color attachment texture (`TEXTURE2`).
+ * @property {WebGLTexture | null} texture - `RGBA8` color attachment texture.
  * @property {number} width - Current attachment width in pixels.
  * @property {number} height - Current attachment height in pixels.
+ * @property {number} textureUnit - WebGL texture unit bound to this attachment.
  */
 
 /**
@@ -649,21 +643,52 @@ function uploadCameraTexture(gl, tex, video, generateMipmap = false) {
 }
 
 /**
- * Allocates an offscreen WebGL2 framebuffer and `RGBA8` color texture on
- * `TEXTURE2` for rendering the active shader pass before compositing it over
- * the camera feed.
+ * Resets the WebGL2 camera texture on `TEXTURE1` back to a `1 x 1` black pixel
+ * and `LINEAR` filtering so stale webcam pixels are purged when the camera stops.
+ *
+ * @param {WebGL2RenderingContext} gl - Active WebGL2 rendering context.
+ * @param {WebGLTexture | null} tex - Camera texture created by {@link initCameraTexture}.
+ * @returns {boolean} `true` if cleared, `false` if `tex` is missing.
+ */
+function clearCameraTexture(gl, tex) {
+  if (!tex) {
+    return false;
+  }
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  const initial = new Uint8Array([0, 0, 0, 255]);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA,
+    1,
+    1,
+    0,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    initial
+  );
+  return true;
+}
+
+/**
+ * Allocates an offscreen WebGL2 framebuffer and `RGBA8` color texture on the
+ * specified texture unit (default `TEXTURE2`).
  *
  * @param {WebGL2RenderingContext} gl - Active WebGL2 rendering context.
  * @param {number} width - Initial render target width in pixels (`>= 1`).
  * @param {number} height - Initial render target height in pixels (`>= 1`).
- * @returns {ShaderLayerTarget} Allocated framebuffer, texture, and dimensions.
+ * @param {number} [textureUnit=gl.TEXTURE2] - Texture unit for binding the color attachment.
+ * @returns {ShaderLayerTarget} Allocated framebuffer, texture, dimensions, and texture unit.
  */
-function createShaderLayerTarget(gl, width, height) {
+function createShaderLayerTarget(gl, width, height, textureUnit = gl.TEXTURE2) {
   const safeW = Math.max(1, Math.round(Number.isFinite(width) ? width : 1));
   const safeH = Math.max(1, Math.round(Number.isFinite(height) ? height : 1));
+  const unit = textureUnit ?? gl.TEXTURE2;
 
   const texture = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE2);
+  gl.activeTexture(unit);
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -698,6 +723,7 @@ function createShaderLayerTarget(gl, width, height) {
     texture,
     width: safeW,
     height: safeH,
+    textureUnit: unit,
   };
 }
 
@@ -709,9 +735,16 @@ function createShaderLayerTarget(gl, width, height) {
  * @param {ShaderLayerTarget} target - Offscreen shader layer target to resize.
  * @param {number} width - New width in pixels (`>= 1`).
  * @param {number} height - New height in pixels (`>= 1`).
+ * @param {number} [textureUnit=target?.textureUnit ?? gl.TEXTURE2] - Texture unit for resizing.
  * @returns {boolean} `true` if storage was reallocated, `false` if already matching.
  */
-function resizeShaderLayerTarget(gl, target, width, height) {
+function resizeShaderLayerTarget(
+  gl,
+  target,
+  width,
+  height,
+  textureUnit = target?.textureUnit ?? gl.TEXTURE2
+) {
   const safeW = Math.max(1, Math.round(Number.isFinite(width) ? width : 1));
   const safeH = Math.max(1, Math.round(Number.isFinite(height) ? height : 1));
 
@@ -719,7 +752,8 @@ function resizeShaderLayerTarget(gl, target, width, height) {
     return false;
   }
 
-  gl.activeTexture(gl.TEXTURE2);
+  const unit = textureUnit ?? gl.TEXTURE2;
+  gl.activeTexture(unit);
   gl.bindTexture(gl.TEXTURE_2D, target.texture);
   gl.texImage2D(
     gl.TEXTURE_2D,
@@ -780,7 +814,7 @@ function computeFrameCameraUniforms({
   };
 }
 
-  return { CAMERA_BLEND_MODES, DEFAULT_VIDEO_CONSTRAINTS, initCameraTexture, uploadCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms };
+  return { CAMERA_BLEND_MODES, DEFAULT_VIDEO_CONSTRAINTS, initCameraTexture, uploadCameraTexture, clearCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms };
   })();
   // --- src/shaders/avatar-shaders.js ---
   const __mod_src_shaders_avatar_shaders_js = (() => {
@@ -1386,25 +1420,7 @@ void main() {
 }
 `;
 
-/**
- * Fragment Shader: Camera Layer Compositor (applies active shader over optional camera feed).
- * @type {string}
- */
-const COMPOSITE_FRAGMENT_SHADER = `#version 300 es
-precision highp float;
-
-uniform vec2      u_resolution;
-uniform vec2      u_cameraResolution;
-uniform sampler2D u_cameraTex;
-uniform sampler2D u_shaderTex;
-uniform float     u_cameraOpacity;
-uniform int       u_cameraBlend;
-uniform float     u_cameraMirror;
-uniform float     u_cameraBlur;
-
-out vec4 fragColor;
-
-vec2 coverCameraUV(vec2 uv, vec2 canvasRes, vec2 camRes) {
+const CAMERA_SAMPLING_GLSL = `vec2 coverCameraUV(vec2 uv, vec2 canvasRes, vec2 camRes) {
   float canvasAspect = canvasRes.x / max(canvasRes.y, 1.0);
   float camAspect = camRes.x / max(camRes.y, 1.0);
   vec2 scaled = uv - 0.5;
@@ -1444,7 +1460,59 @@ vec3 sampleBlurredCamera(vec2 uv, vec2 camRes, float blurAmount) {
   }
 
   return accum / totalW;
+}`;
+
+/**
+ * Fragment Shader: Pre-Normalized Camera Input Prep (aspect-cropped, mirrored, and privacy-blurred).
+ * @type {string}
+ */
+const CAMERA_PREP_FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+uniform vec2      u_resolution;
+uniform vec2      u_cameraResolution;
+uniform sampler2D u_cameraTex;
+uniform float     u_cameraMirror;
+uniform float     u_cameraBlur;
+
+out vec4 fragColor;
+
+${CAMERA_SAMPLING_GLSL}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
+  vec2 camUv = coverCameraUV(uv, u_resolution, u_cameraResolution);
+  if (u_cameraMirror > 0.5) {
+    camUv.x = 1.0 - camUv.x;
+  }
+  camUv.y = 1.0 - camUv.y;
+  vec3 camCol = u_cameraBlur > 0.001
+    ? sampleBlurredCamera(camUv, u_cameraResolution, clamp(u_cameraBlur, 0.0, 1.0))
+    : texture(u_cameraTex, clamp(camUv, 0.0, 1.0)).rgb;
+
+  fragColor = vec4(camCol, 1.0);
 }
+`;
+
+/**
+ * Fragment Shader: Camera Layer Compositor (applies active shader over optional camera feed).
+ * @type {string}
+ */
+const COMPOSITE_FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+uniform vec2      u_resolution;
+uniform vec2      u_cameraResolution;
+uniform sampler2D u_cameraTex;
+uniform sampler2D u_shaderTex;
+uniform float     u_cameraOpacity;
+uniform int       u_cameraBlend;
+uniform float     u_cameraMirror;
+uniform float     u_cameraBlur;
+
+out vec4 fragColor;
+
+${CAMERA_SAMPLING_GLSL}
 
 float luma(vec3 c) {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -1618,7 +1686,7 @@ void main() {
 }
 `;
 
-  return { AVATAR_SHADER_IDS, DEFAULT_CUSTOM_CAMERA, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, AVATAR_SHADER_META, VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER };
+  return { AVATAR_SHADER_IDS, DEFAULT_CUSTOM_CAMERA, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, AVATAR_SHADER_META, VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, CAMERA_PREP_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER };
   })();
   // --- src/shaders/custom-shader-validator.js ---
   const __mod_src_shaders_custom_shader_validator_js = (() => {
@@ -1636,6 +1704,12 @@ const CUSTOM_SHADER_UNIFORMS = Object.freeze([
   "u_audioActive",
   "u_audioReact",
   "u_audioTex",
+  "u_cameraTex",
+  "u_cameraActive",
+  "u_cameraResolution",
+  "u_cameraBlur",
+  "u_cameraMirror",
+  "u_cameraOpacity",
 ]);
 
 /**
@@ -2173,20 +2247,6 @@ function parseAvatarSettings(jsonText) {
   })();
   // --- src/avatar-audio-pipeline.js ---
   const __mod_src_avatar_audio_pipeline_js = (() => {
-/**
- * @fileoverview Outgoing Web Audio pipeline for personal call avatars.
- * Splits an input microphone stream into:
- * 1. An `AnalyserNode` branch providing live FFT & waveform samples for the shader.
- * 2. A WebRTC-AEC-safe outgoing audio track:
- *    - `"passthrough"` preserves the native microphone track directly (avoiding
- *      WebRTC Acoustic Echo Cancellation breakage and compressor lookahead delay)
- *      while tapping a cloned track into `AnalyserNode`.
- *    - `"studio"` routes through high-pass + gentle dynamics compression into a
- *      `MediaStreamAudioDestinationNode`.
- *    - `"mute"` silences the outgoing track while dimming shader reactivity.
- * @module avatar-audio-pipeline
- */
-
 const { ANALYSER_CONFIG } = __mod_src_audio_analysis_js;
 const { AVATAR_AUDIO_MODES } = __mod_src_avatar_settings_js;
 
@@ -2201,6 +2261,7 @@ const { AVATAR_AUDIO_MODES } = __mod_src_avatar_settings_js;
  * @property {typeof MediaStream | null} [MediaStreamClass] - Optional `MediaStream` constructor for dependency injection.
  * @property {EventTarget | null} [eventTarget] - Target for user-gesture unlock listeners (`pointerdown` / `keydown`).
  * @property {AvatarAudioMode} [mode="passthrough"] - Initial outgoing mic processing mode.
+ * @property {boolean} [bypassed=false] - Whether analysis and DSP conditioning start bypassed.
  * @property {number} [fftSize=1024] - AnalyserNode FFT size (default `1024`).
  * @property {number} [smoothingTimeConstant=0.76] - AnalyserNode smoothing factor.
  * @property {boolean} [ownsInputTracks=true] - Whether `dispose()` stops tracks on `inputStream`.
@@ -2223,6 +2284,8 @@ const { AVATAR_AUDIO_MODES } = __mod_src_avatar_settings_js;
  * @typedef {Object} AvatarAudioPipeline
  * @property {(mode: AvatarAudioMode) => AvatarAudioMode} setMode
  * @property {() => AvatarAudioMode} getMode
+ * @property {(bypass: boolean) => boolean} setBypass
+ * @property {() => boolean} isBypassed
  * @property {() => boolean} isMuted
  * @property {() => boolean} isDisposed
  * @property {() => string} getContextState
@@ -2303,6 +2366,8 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
     ? /** @type {AvatarAudioMode} */ (options.mode ?? "passthrough")
     : "passthrough";
 
+  let bypassed = Boolean(options.bypassed);
+  let mutedByExtension = false;
   let disposed = false;
   let gestureListenersAttached = false;
 
@@ -2315,18 +2380,18 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
 
   /** @type {any} */
   let clonedAnalysisTrack = null;
-  let analysisInputStream = inputStream;
-  if (usesNativeOutTrack && inputTrack && typeof inputTrack.clone === "function") {
-    try {
-      clonedAnalysisTrack = inputTrack.clone();
-      analysisInputStream = wrapStream(StreamCtor, [clonedAnalysisTrack]);
-    } catch {
-      clonedAnalysisTrack = null;
-      analysisInputStream = inputStream;
-    }
-  }
-
-  const audioCtx = new Ctor();
+  /** @type {any} */
+  let audioCtx = null;
+  /** @type {any} */
+  let source = null;
+  /** @type {any} */
+  let analyser = null;
+  /** @type {any} */
+  let silentSink = null;
+  /** @type {Uint8Array | null} */
+  let freqData = null;
+  /** @type {Uint8Array | null} */
+  let timeData = null;
 
   const handleUserGesture = () => {
     ensureContextRunning();
@@ -2360,20 +2425,22 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
   }
 
   function needsContextUnlock() {
-    return audioCtx.state === "suspended" || audioCtx.state === "interrupted";
+    return Boolean(audioCtx && (audioCtx.state === "suspended" || audioCtx.state === "interrupted"));
   }
 
   function ensureContextRunning() {
-    if (disposed) return;
+    if (disposed || !audioCtx) return;
     if (needsContextUnlock()) {
       attachGestureUnlock();
       if (typeof audioCtx.resume === "function") {
         Promise.resolve(audioCtx.resume())
           .then(() => {
-            if (!disposed && audioCtx.state === "running") {
+            if (!disposed && audioCtx && audioCtx.state === "running") {
               detachGestureUnlock();
             }
-            options.onStateChange?.(audioCtx.state);
+            if (audioCtx) {
+              options.onStateChange?.(audioCtx.state);
+            }
           })
           .catch(() => {});
       }
@@ -2383,7 +2450,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
   }
 
   const handleCtxStateChange = () => {
-    if (disposed) return;
+    if (disposed || !audioCtx) return;
     if (audioCtx.state === "running") {
       detachGestureUnlock();
     } else if (needsContextUnlock()) {
@@ -2392,28 +2459,45 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
     options.onStateChange?.(audioCtx.state);
   };
 
-  if (typeof audioCtx.addEventListener === "function") {
-    audioCtx.addEventListener("statechange", handleCtxStateChange);
-  }
-  ensureContextRunning();
+  function ensureAudioGraph() {
+    if (audioCtx || disposed) return;
 
-  const source = audioCtx.createMediaStreamSource(analysisInputStream);
-  const analyser = audioCtx.createAnalyser();
-  analyser.fftSize = fftSize;
-  analyser.smoothingTimeConstant = smoothingTimeConstant;
-  analyser.minDecibels = ANALYSER_CONFIG.minDecibels;
-  analyser.maxDecibels = ANALYSER_CONFIG.maxDecibels;
+    let analysisInputStream = inputStream;
+    if (usesNativeOutTrack && inputTrack && typeof inputTrack.clone === "function") {
+      try {
+        clonedAnalysisTrack = inputTrack.clone();
+        analysisInputStream = wrapStream(StreamCtor, [clonedAnalysisTrack]);
+      } catch {
+        clonedAnalysisTrack = null;
+        analysisInputStream = inputStream;
+      }
+    }
 
-  // Connect analysis branch (plus a zero-gain sink so WebKit pulls the graph
-  // without echoing microphone audio to speakers).
-  source.connect(analyser);
-  /** @type {any} */
-  let silentSink = null;
-  if (audioCtx.destination && typeof audioCtx.createGain === "function") {
-    silentSink = audioCtx.createGain();
-    if (silentSink.gain) silentSink.gain.value = 0;
-    analyser.connect(silentSink);
-    silentSink.connect(audioCtx.destination);
+    audioCtx = new Ctor();
+    if (typeof audioCtx.addEventListener === "function") {
+      audioCtx.addEventListener("statechange", handleCtxStateChange);
+    }
+    ensureContextRunning();
+
+    source = audioCtx.createMediaStreamSource(analysisInputStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = fftSize;
+    analyser.smoothingTimeConstant = smoothingTimeConstant;
+    analyser.minDecibels = ANALYSER_CONFIG.minDecibels;
+    analyser.maxDecibels = ANALYSER_CONFIG.maxDecibels;
+
+    // Connect analysis branch (plus a zero-gain sink so WebKit pulls the graph
+    // without echoing microphone audio to speakers).
+    source.connect(analyser);
+    if (audioCtx.destination && typeof audioCtx.createGain === "function") {
+      silentSink = audioCtx.createGain();
+      if (silentSink.gain) silentSink.gain.value = 0;
+      analyser.connect(silentSink);
+      silentSink.connect(audioCtx.destination);
+    }
+
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+    timeData = new Uint8Array(analyser.fftSize);
   }
 
   /** @type {any} */
@@ -2429,7 +2513,11 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
 
   if (usesNativeOutTrack) {
     outgoingStream = wrapStream(StreamCtor, [inputTrack]);
+    if (!bypassed) {
+      ensureAudioGraph();
+    }
   } else {
+    ensureAudioGraph();
     highpass = typeof audioCtx.createBiquadFilter === "function"
       ? audioCtx.createBiquadFilter()
       : null;
@@ -2459,9 +2547,6 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
     outGain.connect(destination);
     outgoingStream = destination.stream;
   }
-
-  const freqData = new Uint8Array(analyser.frequencyBinCount);
-  const timeData = new Uint8Array(analyser.fftSize);
 
   /** @type {Set<any>} */
   const liveOutputTracks = new Set();
@@ -2545,15 +2630,37 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
   function applyMode(nextMode) {
     const safeMode = AVATAR_AUDIO_MODES.includes(nextMode) ? nextMode : "passthrough";
     mode = safeMode;
-    const now = typeof audioCtx.currentTime === "number" ? audioCtx.currentTime : 0;
+    const now = audioCtx && typeof audioCtx.currentTime === "number" ? audioCtx.currentTime : 0;
 
     if (usesNativeOutTrack) {
-      if (inputTrack) {
-        inputTrack.enabled = safeMode !== "mute";
+      if (bypassed || safeMode !== "mute") {
+        // Only unmute if this pipeline itself muted the track; preserve call-app mutes.
+        if (mutedByExtension) {
+          mutedByExtension = false;
+          if (inputTrack) inputTrack.enabled = true;
+          for (const t of liveOutputTracks) t.enabled = true;
+        }
+      } else {
+        const anyLiveEnabled =
+          (inputTrack && inputTrack.enabled !== false) ||
+          [...liveOutputTracks].some((t) => t.enabled !== false);
+        if (anyLiveEnabled) {
+          mutedByExtension = true;
+          if (inputTrack) inputTrack.enabled = false;
+          for (const t of liveOutputTracks) t.enabled = false;
+        }
       }
-      for (const t of liveOutputTracks) {
-        t.enabled = safeMode !== "mute";
+      return mode;
+    }
+
+    if (bypassed) {
+      if (highpass) setParamSmooth(highpass.frequency, 10, now);
+      if (compressor) {
+        setParamSmooth(compressor.threshold, 0, now);
+        setParamSmooth(compressor.knee, 0, now);
+        setParamSmooth(compressor.ratio, 1, now);
       }
+      if (outGain) setParamSmooth(outGain.gain, 1.0, now);
       return mode;
     }
 
@@ -2591,8 +2698,34 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
    */
   function setMode(nextMode) {
     if (disposed) return mode;
-    ensureContextRunning();
+    if (!bypassed) {
+      ensureContextRunning();
+    }
     return applyMode(nextMode);
+  }
+
+  /**
+   * Toggles non-destructive bypass of audio analysis and outgoing conditioning.
+   *
+   * @param {boolean} nextBypass
+   * @returns {boolean}
+   */
+  function setBypass(nextBypass) {
+    if (disposed) return bypassed;
+    const next = Boolean(nextBypass);
+    if (next === bypassed) return bypassed;
+    bypassed = next;
+    if (!bypassed) {
+      ensureAudioGraph();
+      ensureContextRunning();
+    }
+    applyMode(mode);
+    return bypassed;
+  }
+
+  /** @returns {boolean} */
+  function isBypassed() {
+    return bypassed;
   }
 
   /** @returns {AvatarAudioMode} */
@@ -2602,7 +2735,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
 
   /** @returns {boolean} */
   function isMuted() {
-    return mode === "mute";
+    return !bypassed && mode === "mute";
   }
 
   /** @returns {boolean} */
@@ -2612,7 +2745,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
 
   /** @returns {string} */
   function getContextState() {
-    return String(audioCtx.state ?? "unknown");
+    return audioCtx ? String(audioCtx.state ?? "unknown") : "none";
   }
 
   /**
@@ -2641,7 +2774,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
    * @returns {AvatarAudioSamples | null}
    */
   function readSamples() {
-    if (disposed) return null;
+    if (disposed || bypassed || !audioCtx || !analyser || !freqData || !timeData) return null;
     if (audioCtx.state !== "running") {
       return null;
     }
@@ -2683,7 +2816,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
     disposed = true;
     detachGestureUnlock();
 
-    if (typeof audioCtx.removeEventListener === "function") {
+    if (audioCtx && typeof audioCtx.removeEventListener === "function") {
       audioCtx.removeEventListener("statechange", handleCtxStateChange);
     }
     if (inputTrack && typeof inputTrack.removeEventListener === "function") {
@@ -2718,7 +2851,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
       }
     }
 
-    if (typeof audioCtx.close === "function" && audioCtx.state !== "closed") {
+    if (audioCtx && typeof audioCtx.close === "function" && audioCtx.state !== "closed") {
       try {
         await audioCtx.close();
       } catch {
@@ -2732,6 +2865,8 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
   return {
     setMode,
     getMode,
+    setBypass,
+    isBypassed,
     isMuted,
     isDisposed,
     getContextState,
@@ -2751,8 +2886,8 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
   const __mod_src_avatar_engine_js = (() => {
 const { AUDIO_TEX_WIDTH, createAudioAnalyzer, packAudioTextureData } = __mod_src_audio_analysis_js;
 const { initAudioTexture, uploadAudioTexture, computeFrameAudioUniforms } = __mod_src_audio_gpu_js;
-const { initCameraTexture, uploadCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms } = __mod_src_camera_gpu_js;
-const { VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, DEFAULT_CUSTOM_CAMERA } = __mod_src_shaders_avatar_shaders_js;
+const { initCameraTexture, uploadCameraTexture, clearCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms } = __mod_src_camera_gpu_js;
+const { VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, CAMERA_PREP_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, DEFAULT_CUSTOM_CAMERA } = __mod_src_shaders_avatar_shaders_js;
 const { validateCustomGlsl } = __mod_src_shaders_custom_shader_validator_js;
 const { DEFAULT_AVATAR_SETTINGS, mergeAvatarSettings, resolveAvatarDimensions, sanitizeAvatarSettings } = __mod_src_avatar_settings_js;
 
@@ -2883,6 +3018,7 @@ function createAvatarEngine(canvas, options = {}) {
     voice: createProgram(gl, VERTEX_SHADER, VOICE_ORB_FRAGMENT_SHADER),
     singularity: createProgram(gl, VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER),
     custom: createProgram(gl, VERTEX_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER),
+    cameraPrep: createProgram(gl, VERTEX_SHADER, CAMERA_PREP_FRAGMENT_SHADER),
     composite: createProgram(gl, VERTEX_SHADER, COMPOSITE_FRAGMENT_SHADER),
   };
 
@@ -2896,6 +3032,13 @@ function createAvatarEngine(canvas, options = {}) {
 
   const cameraTex = initCameraTexture(gl);
   const shaderLayerTarget = createShaderLayerTarget(gl, canvas.width, canvas.height);
+  const cameraInputTexUnit = gl.TEXTURE3 ?? (gl.TEXTURE2 + 1);
+  const cameraInputTarget = createShaderLayerTarget(
+    gl,
+    canvas.width,
+    canvas.height,
+    cameraInputTexUnit
+  );
 
   const uVoice = {
     resolution: gl.getUniformLocation(programs.voice, "u_resolution"),
@@ -2927,6 +3070,14 @@ function createAvatarEngine(canvas, options = {}) {
     audioTex: gl.getUniformLocation(programs.singularity, "u_audioTex"),
   };
 
+  const uCameraPrep = {
+    resolution: gl.getUniformLocation(programs.cameraPrep, "u_resolution"),
+    cameraResolution: gl.getUniformLocation(programs.cameraPrep, "u_cameraResolution"),
+    cameraTex: gl.getUniformLocation(programs.cameraPrep, "u_cameraTex"),
+    cameraMirror: gl.getUniformLocation(programs.cameraPrep, "u_cameraMirror"),
+    cameraBlur: gl.getUniformLocation(programs.cameraPrep, "u_cameraBlur"),
+  };
+
   const uComposite = {
     resolution: gl.getUniformLocation(programs.composite, "u_resolution"),
     cameraResolution: gl.getUniformLocation(programs.composite, "u_cameraResolution"),
@@ -2949,6 +3100,12 @@ function createAvatarEngine(canvas, options = {}) {
       audioActive: gl.getUniformLocation(prog, "u_audioActive"),
       audioReact: gl.getUniformLocation(prog, "u_audioReact"),
       audioTex: gl.getUniformLocation(prog, "u_audioTex"),
+      cameraTex: gl.getUniformLocation(prog, "u_cameraTex"),
+      cameraActive: gl.getUniformLocation(prog, "u_cameraActive"),
+      cameraResolution: gl.getUniformLocation(prog, "u_cameraResolution"),
+      cameraBlur: gl.getUniformLocation(prog, "u_cameraBlur"),
+      cameraMirror: gl.getUniformLocation(prog, "u_cameraMirror"),
+      cameraOpacity: gl.getUniformLocation(prog, "u_cameraOpacity"),
     };
   }
 
@@ -2975,6 +3132,7 @@ function createAvatarEngine(canvas, options = {}) {
   let fpsWindowFrames = 0;
   let measuredFps = 0;
   let userDragging = false;
+  let cameraTexHasLivePixels = false;
   /** @type {Set<any>} */
   const capturedVideoTracks = new Set();
 
@@ -2994,6 +3152,7 @@ function createAvatarEngine(canvas, options = {}) {
       canvas.height = h;
       gl.viewport(0, 0, w, h);
       resizeShaderLayerTarget(gl, shaderLayerTarget, w, h);
+      resizeShaderLayerTarget(gl, cameraInputTarget, w, h);
     }
   }
 
@@ -3004,10 +3163,11 @@ function createAvatarEngine(canvas, options = {}) {
    * @returns {AvatarSettings}
    */
   function setSettings(next) {
+    const prevEnabled = settings.enabled;
     const prevRes = settings.resolution;
     const prevFps = settings.fps;
     settings = mergeAvatarSettings(settings, next);
-    if (autoSizeCanvas && settings.resolution !== prevRes) {
+    if (autoSizeCanvas && ((!prevEnabled && settings.enabled) || settings.resolution !== prevRes)) {
       const dims = resolveAvatarDimensions(settings.resolution);
       setSize(dims.width, dims.height);
     }
@@ -3186,6 +3346,26 @@ function createAvatarEngine(canvas, options = {}) {
     }
   }
 
+  function finishFrame(now) {
+    for (const track of capturedVideoTracks) {
+      if (typeof track.requestFrame === "function") {
+        try {
+          track.requestFrame();
+        } catch {
+          // Ignore manual frame push errors on ended tracks
+        }
+      }
+    }
+
+    framesRendered++;
+    fpsWindowFrames++;
+    if (now - fpsWindowStart >= 500) {
+      measuredFps = Math.round((fpsWindowFrames * 1000) / (now - fpsWindowStart));
+      fpsWindowFrames = 0;
+      fpsWindowStart = now;
+    }
+  }
+
   /**
    * Renders a single frame of the active avatar shader (and optional camera composite).
    *
@@ -3194,6 +3374,70 @@ function createAvatarEngine(canvas, options = {}) {
    */
   function renderFrame(now = performance.now()) {
     if (disposed) return;
+
+    if (!settings.enabled) {
+      lastFrameNow = now;
+      analyzer.reset();
+
+      let camUploaded = false;
+      if (cameraVideo) {
+        try {
+          camUploaded = uploadCameraTexture(gl, cameraTex, cameraVideo, false);
+          if (camUploaded) {
+            cameraTexHasLivePixels = true;
+          }
+        } catch {
+          camUploaded = false;
+        }
+      } else if (cameraTexHasLivePixels) {
+        try {
+          clearCameraTexture(gl, cameraTex);
+        } catch {
+          // Ignore transient GPU texture reset errors
+        }
+        cameraTexHasLivePixels = false;
+      }
+
+      const hasLiveCamera = camUploaded || (Boolean(cameraVideo) && cameraTexHasLivePixels);
+      if (hasLiveCamera) {
+        const camW = cameraVideo?.videoWidth ?? 0;
+        const camH = cameraVideo?.videoHeight ?? 0;
+        if (autoSizeCanvas && camW > 0 && camH > 0) {
+          setSize(camW, camH);
+        }
+        gl.bindVertexArray(vao);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.useProgram(programs.cameraPrep);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, cameraTex);
+
+        if (uCameraPrep.resolution !== null) gl.uniform2f(uCameraPrep.resolution, canvas.width, canvas.height);
+        if (uCameraPrep.cameraResolution !== null) {
+          gl.uniform2f(
+            uCameraPrep.cameraResolution,
+            camW > 0 ? camW : canvas.width,
+            camH > 0 ? camH : canvas.height
+          );
+        }
+        if (uCameraPrep.cameraTex !== null) gl.uniform1i(uCameraPrep.cameraTex, 1);
+        if (uCameraPrep.cameraMirror !== null) gl.uniform1f(uCameraPrep.cameraMirror, 0.0);
+        if (uCameraPrep.cameraBlur !== null) gl.uniform1f(uCameraPrep.cameraBlur, 0.0);
+
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        if (typeof gl.clearColor === "function" && typeof gl.clear === "function") {
+          gl.clearColor(0.04, 0.05, 0.07, 1.0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        }
+      }
+
+      finishFrame(now);
+      return;
+    }
 
     const rawDt = Math.max(0, Math.min((now - lastFrameNow) * 0.001, 0.1));
     lastFrameNow = now;
@@ -3258,9 +3502,19 @@ function createAvatarEngine(canvas, options = {}) {
     if (camEnabled) {
       try {
         camUploaded = uploadCameraTexture(gl, cameraTex, cameraVideo, settings.camera.blur);
+        if (camUploaded) {
+          cameraTexHasLivePixels = true;
+        }
       } catch {
         camUploaded = false;
       }
+    } else if (cameraTexHasLivePixels) {
+      try {
+        clearCameraTexture(gl, cameraTex);
+      } catch {
+        // Ignore transient GPU texture reset errors
+      }
+      cameraTexHasLivePixels = false;
     }
     const frameCamera = computeFrameCameraUniforms({
       cameraActive: camEnabled,
@@ -3276,7 +3530,37 @@ function createAvatarEngine(canvas, options = {}) {
 
     gl.bindVertexArray(vao);
 
-    if (frameCamera.active) {
+    const customHandlesCamera = settings.shader === "custom" && uCustom.cameraTex !== null;
+    const usePostComposite = frameCamera.active && !customHandlesCamera;
+
+    if (customHandlesCamera && frameCamera.active) {
+      resizeShaderLayerTarget(gl, cameraInputTarget, canvas.width, canvas.height);
+      // Unbind TEXTURE3 before rendering into its FBO attachment to avoid WebGL feedback loops.
+      gl.activeTexture(cameraInputTexUnit);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, cameraInputTarget.fbo);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.useProgram(programs.cameraPrep);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, cameraTex);
+
+      if (uCameraPrep.resolution !== null) gl.uniform2f(uCameraPrep.resolution, canvas.width, canvas.height);
+      if (uCameraPrep.cameraResolution !== null) {
+        gl.uniform2f(
+          uCameraPrep.cameraResolution,
+          frameCamera.videoResolution[0],
+          frameCamera.videoResolution[1]
+        );
+      }
+      if (uCameraPrep.cameraTex !== null) gl.uniform1i(uCameraPrep.cameraTex, 1);
+      if (uCameraPrep.cameraMirror !== null) gl.uniform1f(uCameraPrep.cameraMirror, frameCamera.mirror);
+      if (uCameraPrep.cameraBlur !== null) gl.uniform1f(uCameraPrep.cameraBlur, frameCamera.blur);
+
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    if (usePostComposite) {
       resizeShaderLayerTarget(gl, shaderLayerTarget, canvas.width, canvas.height);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -3341,6 +3625,28 @@ function createAvatarEngine(canvas, options = {}) {
       if (uCustom.audioActive !== null) gl.uniform1f(uCustom.audioActive, frameAudio.audioActive);
       if (uCustom.audioReact !== null) gl.uniform1f(uCustom.audioReact, frameAudio.audioReact);
       if (uCustom.audioTex !== null) gl.uniform1i(uCustom.audioTex, 0);
+      if (uCustom.cameraTex !== null) {
+        if (frameCamera.active) {
+          gl.activeTexture(cameraInputTexUnit);
+          gl.bindTexture(gl.TEXTURE_2D, cameraInputTarget.texture);
+          gl.uniform1i(uCustom.cameraTex, 3);
+        } else {
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, cameraTex);
+          gl.uniform1i(uCustom.cameraTex, 1);
+        }
+      }
+      if (uCustom.cameraActive !== null) gl.uniform1f(uCustom.cameraActive, frameCamera.cameraActive);
+      if (uCustom.cameraResolution !== null) {
+        gl.uniform2f(
+          uCustom.cameraResolution,
+          frameCamera.videoResolution[0],
+          frameCamera.videoResolution[1]
+        );
+      }
+      if (uCustom.cameraBlur !== null) gl.uniform1f(uCustom.cameraBlur, frameCamera.blur);
+      if (uCustom.cameraMirror !== null) gl.uniform1f(uCustom.cameraMirror, frameCamera.mirror);
+      if (uCustom.cameraOpacity !== null) gl.uniform1f(uCustom.cameraOpacity, frameCamera.opacity);
     } else {
       if (!userDragging) {
         const speechDrift = 0.08 + (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.35 * audioReact : 0);
@@ -3373,7 +3679,7 @@ function createAvatarEngine(canvas, options = {}) {
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    if (frameCamera.active) {
+    if (usePostComposite) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.useProgram(programs.composite);
@@ -3399,23 +3705,7 @@ function createAvatarEngine(canvas, options = {}) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    for (const track of capturedVideoTracks) {
-      if (typeof track.requestFrame === "function") {
-        try {
-          track.requestFrame();
-        } catch {
-          // Ignore manual frame push errors on ended tracks
-        }
-      }
-    }
-
-    framesRendered++;
-    fpsWindowFrames++;
-    if (now - fpsWindowStart >= 500) {
-      measuredFps = Math.round((fpsWindowFrames * 1000) / (now - fpsWindowStart));
-      fpsWindowFrames = 0;
-      fpsWindowStart = now;
-    }
+    finishFrame(now);
   }
 
   function clearLoopTimers() {
@@ -3558,11 +3848,14 @@ function createAvatarEngine(canvas, options = {}) {
     gl.deleteProgram(programs.voice);
     gl.deleteProgram(programs.singularity);
     if (programs.custom) gl.deleteProgram(programs.custom);
+    gl.deleteProgram(programs.cameraPrep);
     gl.deleteProgram(programs.composite);
     if (audioTex) gl.deleteTexture(audioTex);
     if (cameraTex) gl.deleteTexture(cameraTex);
     if (shaderLayerTarget.texture) gl.deleteTexture(shaderLayerTarget.texture);
     if (shaderLayerTarget.fbo) gl.deleteFramebuffer(shaderLayerTarget.fbo);
+    if (cameraInputTarget.texture) gl.deleteTexture(cameraInputTarget.texture);
+    if (cameraInputTarget.fbo) gl.deleteFramebuffer(cameraInputTarget.fbo);
     if (vao) gl.deleteVertexArray(vao);
   }
 
@@ -3638,6 +3931,7 @@ const VIRTUAL_GROUP_ID = "shader-avatar-group";
  * @property {string} shader
  * @property {number} activeVideoSessions
  * @property {number} activeAudioPipelines
+ * @property {boolean} videoPassthroughActive
  * @property {boolean} cameraLayerRunning
  * @property {boolean} audioReactiveRunning
  * @property {string} audioContextState
@@ -3798,9 +4092,8 @@ function stripVirtualDeviceId(trackConstraint, virtualId) {
  */
 function shouldInterceptVideo(constraints, settings) {
   if (!constraints || !constraints.video) return false;
-  if (!settings.enabled) return false;
   if (extractRequestedDeviceId(constraints.video) === VIRTUAL_CAMERA_ID) {
-    return true;
+    return Boolean(settings.enabled);
   }
   return settings.interceptMode === "replace";
 }
@@ -3814,11 +4107,11 @@ function shouldInterceptVideo(constraints, settings) {
  */
 function shouldInterceptAudio(constraints, settings) {
   if (!constraints || !constraints.audio) return false;
-  if (!settings.enabled) return false;
   if (extractRequestedDeviceId(constraints.audio) === VIRTUAL_MIC_ID) {
-    return true;
+    return Boolean(settings.enabled);
   }
   if (settings.interceptMode !== "replace") return false;
+  if (!settings.enabled) return true;
   return Boolean(settings.audio.reactive || settings.audio.mode !== "passthrough");
 }
 
@@ -4092,6 +4385,7 @@ function createAvatarMediaBridge(options) {
       shader: settings.shader,
       activeVideoSessions: videoSessions.size,
       activeAudioPipelines: audioSessions.size,
+      videoPassthroughActive: Boolean(!settings.enabled && videoSessions.size > 0),
       cameraLayerRunning,
       audioReactiveRunning,
       audioContextState,
@@ -4112,10 +4406,14 @@ function createAvatarMediaBridge(options) {
     }
   }
 
-  function syncAudioReaderAcrossVideos() {
-    const reader = primaryAudioPipeline && !primaryAudioPipeline.isDisposed()
+  function getActiveAudioReader() {
+    return settings.enabled && primaryAudioPipeline && !primaryAudioPipeline.isDisposed()
       ? primaryAudioPipeline.readSamples
       : null;
+  }
+
+  function syncAudioReaderAcrossVideos() {
+    const reader = getActiveAudioReader();
     for (const session of videoSessions) {
       session.engine.setAudioReader(reader);
     }
@@ -4247,6 +4545,10 @@ function createAvatarMediaBridge(options) {
     emitStatus();
   }
 
+  function needsPhysicalCamera() {
+    return Boolean(videoSessions.size > 0 && (!settings.enabled || settings.camera.enabled));
+  }
+
   /**
    * Coordinates a single shared physical webcam stream across all active
    * `VideoSession`s, handling rapid toggles via `sharedCamDirty` re-sync,
@@ -4260,9 +4562,10 @@ function createAvatarMediaBridge(options) {
     const desiredDeviceId = typeof settings.camera.deviceId === "string"
       ? settings.camera.deviceId.trim()
       : "";
-    const wantsCamera = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+    const wantsCamera = needsPhysicalCamera();
 
     if (!wantsCamera) {
+      lastCameraError = null;
       if (preAcquiredCamStream) teardownHardwareStream(preAcquiredCamStream);
       if (sharedCamPending) {
         sharedCamDirty = true;
@@ -4299,7 +4602,7 @@ function createAvatarMediaBridge(options) {
     try {
       do {
         sharedCamDirty = false;
-        const stillWants = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+        const stillWants = needsPhysicalCamera();
         if (!stillWants) {
           if (localPreStream) {
             teardownHardwareStream(localPreStream);
@@ -4337,7 +4640,7 @@ function createAvatarMediaBridge(options) {
         const camStream = localPreStream ?? await acquirePhysicalCameraStream(constraintToUse);
         localPreStream = null;
 
-        const postAcquireWants = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+        const postAcquireWants = needsPhysicalCamera();
         const postAcquireDeviceId = typeof settings.camera.deviceId === "string"
           ? settings.camera.deviceId.trim()
           : "";
@@ -4360,7 +4663,7 @@ function createAvatarMediaBridge(options) {
           await videoEl.play();
         }
 
-        const postPlayWants = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+        const postPlayWants = needsPhysicalCamera();
         const postPlayDeviceId = typeof settings.camera.deviceId === "string"
           ? settings.camera.deviceId.trim()
           : "";
@@ -4433,8 +4736,11 @@ function createAvatarMediaBridge(options) {
         localPreStream = null;
       }
       const errName = err && typeof err === "object" && "name" in err ? String(err.name) : "";
+      const isPermDenied = errName === "NotAllowedError" || errName === "PermissionDeniedError";
       const baseMsg = toErrorMessage(err, "Camera capture failed.");
-      lastCameraError = errName === "NotAllowedError" || errName === "PermissionDeniedError"
+      lastCameraError = isPermDenied && !settings.enabled
+        ? "Allow camera access on this tab to switch to real webcam (permission required)"
+        : isPermDenied
         ? `${baseMsg} (user gesture or camera permission required)`
         : baseMsg;
       teardownSharedCamera();
@@ -4454,9 +4760,7 @@ function createAvatarMediaBridge(options) {
   async function createVideoSession(videoConstraint, preAcquiredCamStream = null) {
     const dims = resolveAvatarDimensions(settings.resolution);
     const canvas = createOffscreenCanvas(dims.width, dims.height);
-    const reader = primaryAudioPipeline && !primaryAudioPipeline.isDisposed()
-      ? primaryAudioPipeline.readSamples
-      : null;
+    const reader = getActiveAudioReader();
 
     const engine = engineFactory(canvas, {
       initialSettings: settings,
@@ -4587,6 +4891,7 @@ function createAvatarMediaBridge(options) {
         AudioContextClass: options.AudioContextClass,
         MediaStreamClass: StreamCtor,
         mode: settings.audio.mode,
+        bypassed: !settings.enabled,
         ownsInputTracks: true,
         onStateChange() {
           emitStatus();
@@ -4724,7 +5029,7 @@ function createAvatarMediaBridge(options) {
         interceptVideo &&
         constraints.audio &&
         constraints.video &&
-        settings.camera.enabled &&
+        (!settings.enabled || settings.camera.enabled) &&
         !sharedCamStream
       ) {
         const cleanedAudio = stripVirtualDeviceId(constraints.audio, VIRTUAL_MIC_ID);
@@ -4821,25 +5126,20 @@ function createAvatarMediaBridge(options) {
    * @returns {Promise<AvatarSettings>}
    */
   async function updateSettings(patch) {
+    const prevEnabled = settings.enabled;
     settings = mergeAvatarSettings(settings, patch);
 
-    if (!settings.enabled) {
-      for (const session of [...videoSessions]) {
-        session.dispose();
-      }
-      for (const entry of [...audioSessions]) {
-        await entry.dispose();
-      }
-      primaryAudioPipeline = null;
-      syncAudioReaderAcrossVideos();
-      emitStatus();
-      return getSettings();
-    }
-
     for (const entry of audioSessions) {
-      entry.pipeline.setMode(settings.audio.mode);
+      if (!settings.enabled) {
+        entry.pipeline.setBypass?.(true);
+        entry.pipeline.setMode(settings.audio.mode);
+      } else {
+        entry.pipeline.setMode(settings.audio.mode);
+        entry.pipeline.setBypass?.(false);
+      }
     }
     if (
+      settings.enabled &&
       settings.audio.reactive &&
       settings.interceptMode === "replace" &&
       videoSessions.size > 0 &&
@@ -4862,6 +5162,17 @@ function createAvatarMediaBridge(options) {
     }
 
     emitStatus();
+    if (
+      prevEnabled !== settings.enabled &&
+      typeof mediaDevices.dispatchEvent === "function" &&
+      typeof Event === "function"
+    ) {
+      try {
+        mediaDevices.dispatchEvent(new Event("devicechange"));
+      } catch {
+        // Ignore EventTarget dispatch errors on minimal mediaDevices mocks
+      }
+    }
     return getSettings();
   }
 

@@ -1,10 +1,3 @@
-/**
- * @fileoverview WebGL2 camera video texture management (`TEXTURE1`), offscreen
- * shader-layer framebuffer target (`TEXTURE2`), and per-frame camera layer
- * compositing uniform builder.
- * @module camera-gpu
- */
-
 import { clamp01 } from "./audio-analysis.js";
 
 /**
@@ -38,9 +31,10 @@ const MAX_BLEND_MODE = CAMERA_BLEND_MODES.OVERLAY;
  * before compositing it as a layer on top of the live camera feed.
  * @typedef {Object} ShaderLayerTarget
  * @property {WebGLFramebuffer | null} fbo - Offscreen WebGL2 framebuffer object.
- * @property {WebGLTexture | null} texture - `RGBA8` color attachment texture (`TEXTURE2`).
+ * @property {WebGLTexture | null} texture - `RGBA8` color attachment texture.
  * @property {number} width - Current attachment width in pixels.
  * @property {number} height - Current attachment height in pixels.
+ * @property {number} textureUnit - WebGL texture unit bound to this attachment.
  */
 
 /**
@@ -149,21 +143,52 @@ export function uploadCameraTexture(gl, tex, video, generateMipmap = false) {
 }
 
 /**
- * Allocates an offscreen WebGL2 framebuffer and `RGBA8` color texture on
- * `TEXTURE2` for rendering the active shader pass before compositing it over
- * the camera feed.
+ * Resets the WebGL2 camera texture on `TEXTURE1` back to a `1 x 1` black pixel
+ * and `LINEAR` filtering so stale webcam pixels are purged when the camera stops.
+ *
+ * @param {WebGL2RenderingContext} gl - Active WebGL2 rendering context.
+ * @param {WebGLTexture | null} tex - Camera texture created by {@link initCameraTexture}.
+ * @returns {boolean} `true` if cleared, `false` if `tex` is missing.
+ */
+export function clearCameraTexture(gl, tex) {
+  if (!tex) {
+    return false;
+  }
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  const initial = new Uint8Array([0, 0, 0, 255]);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA,
+    1,
+    1,
+    0,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    initial
+  );
+  return true;
+}
+
+/**
+ * Allocates an offscreen WebGL2 framebuffer and `RGBA8` color texture on the
+ * specified texture unit (default `TEXTURE2`).
  *
  * @param {WebGL2RenderingContext} gl - Active WebGL2 rendering context.
  * @param {number} width - Initial render target width in pixels (`>= 1`).
  * @param {number} height - Initial render target height in pixels (`>= 1`).
- * @returns {ShaderLayerTarget} Allocated framebuffer, texture, and dimensions.
+ * @param {number} [textureUnit=gl.TEXTURE2] - Texture unit for binding the color attachment.
+ * @returns {ShaderLayerTarget} Allocated framebuffer, texture, dimensions, and texture unit.
  */
-export function createShaderLayerTarget(gl, width, height) {
+export function createShaderLayerTarget(gl, width, height, textureUnit = gl.TEXTURE2) {
   const safeW = Math.max(1, Math.round(Number.isFinite(width) ? width : 1));
   const safeH = Math.max(1, Math.round(Number.isFinite(height) ? height : 1));
+  const unit = textureUnit ?? gl.TEXTURE2;
 
   const texture = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE2);
+  gl.activeTexture(unit);
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -198,6 +223,7 @@ export function createShaderLayerTarget(gl, width, height) {
     texture,
     width: safeW,
     height: safeH,
+    textureUnit: unit,
   };
 }
 
@@ -209,9 +235,16 @@ export function createShaderLayerTarget(gl, width, height) {
  * @param {ShaderLayerTarget} target - Offscreen shader layer target to resize.
  * @param {number} width - New width in pixels (`>= 1`).
  * @param {number} height - New height in pixels (`>= 1`).
+ * @param {number} [textureUnit=target?.textureUnit ?? gl.TEXTURE2] - Texture unit for resizing.
  * @returns {boolean} `true` if storage was reallocated, `false` if already matching.
  */
-export function resizeShaderLayerTarget(gl, target, width, height) {
+export function resizeShaderLayerTarget(
+  gl,
+  target,
+  width,
+  height,
+  textureUnit = target?.textureUnit ?? gl.TEXTURE2
+) {
   const safeW = Math.max(1, Math.round(Number.isFinite(width) ? width : 1));
   const safeH = Math.max(1, Math.round(Number.isFinite(height) ? height : 1));
 
@@ -219,7 +252,8 @@ export function resizeShaderLayerTarget(gl, target, width, height) {
     return false;
   }
 
-  gl.activeTexture(gl.TEXTURE2);
+  const unit = textureUnit ?? gl.TEXTURE2;
+  gl.activeTexture(unit);
   gl.bindTexture(gl.TEXTURE_2D, target.texture);
   gl.texImage2D(
     gl.TEXTURE_2D,

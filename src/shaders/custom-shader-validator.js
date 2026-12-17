@@ -12,6 +12,12 @@ export const CUSTOM_SHADER_UNIFORMS = Object.freeze([
   "u_audioActive",
   "u_audioReact",
   "u_audioTex",
+  "u_cameraTex",
+  "u_cameraActive",
+  "u_cameraResolution",
+  "u_cameraBlur",
+  "u_cameraMirror",
+  "u_cameraOpacity",
 ]);
 
 /**

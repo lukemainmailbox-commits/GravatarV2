@@ -600,25 +600,7 @@ void main() {
 }
 `;
 
-/**
- * Fragment Shader: Camera Layer Compositor (applies active shader over optional camera feed).
- * @type {string}
- */
-export const COMPOSITE_FRAGMENT_SHADER = `#version 300 es
-precision highp float;
-
-uniform vec2      u_resolution;
-uniform vec2      u_cameraResolution;
-uniform sampler2D u_cameraTex;
-uniform sampler2D u_shaderTex;
-uniform float     u_cameraOpacity;
-uniform int       u_cameraBlend;
-uniform float     u_cameraMirror;
-uniform float     u_cameraBlur;
-
-out vec4 fragColor;
-
-vec2 coverCameraUV(vec2 uv, vec2 canvasRes, vec2 camRes) {
+const CAMERA_SAMPLING_GLSL = `vec2 coverCameraUV(vec2 uv, vec2 canvasRes, vec2 camRes) {
   float canvasAspect = canvasRes.x / max(canvasRes.y, 1.0);
   float camAspect = camRes.x / max(camRes.y, 1.0);
   vec2 scaled = uv - 0.5;
@@ -658,7 +640,59 @@ vec3 sampleBlurredCamera(vec2 uv, vec2 camRes, float blurAmount) {
   }
 
   return accum / totalW;
+}`;
+
+/**
+ * Fragment Shader: Pre-Normalized Camera Input Prep (aspect-cropped, mirrored, and privacy-blurred).
+ * @type {string}
+ */
+export const CAMERA_PREP_FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+uniform vec2      u_resolution;
+uniform vec2      u_cameraResolution;
+uniform sampler2D u_cameraTex;
+uniform float     u_cameraMirror;
+uniform float     u_cameraBlur;
+
+out vec4 fragColor;
+
+${CAMERA_SAMPLING_GLSL}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
+  vec2 camUv = coverCameraUV(uv, u_resolution, u_cameraResolution);
+  if (u_cameraMirror > 0.5) {
+    camUv.x = 1.0 - camUv.x;
+  }
+  camUv.y = 1.0 - camUv.y;
+  vec3 camCol = u_cameraBlur > 0.001
+    ? sampleBlurredCamera(camUv, u_cameraResolution, clamp(u_cameraBlur, 0.0, 1.0))
+    : texture(u_cameraTex, clamp(camUv, 0.0, 1.0)).rgb;
+
+  fragColor = vec4(camCol, 1.0);
 }
+`;
+
+/**
+ * Fragment Shader: Camera Layer Compositor (applies active shader over optional camera feed).
+ * @type {string}
+ */
+export const COMPOSITE_FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+uniform vec2      u_resolution;
+uniform vec2      u_cameraResolution;
+uniform sampler2D u_cameraTex;
+uniform sampler2D u_shaderTex;
+uniform float     u_cameraOpacity;
+uniform int       u_cameraBlend;
+uniform float     u_cameraMirror;
+uniform float     u_cameraBlur;
+
+out vec4 fragColor;
+
+${CAMERA_SAMPLING_GLSL}
 
 float luma(vec3 c) {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
