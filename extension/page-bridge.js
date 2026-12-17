@@ -2247,20 +2247,6 @@ function parseAvatarSettings(jsonText) {
   })();
   // --- src/avatar-audio-pipeline.js ---
   const __mod_src_avatar_audio_pipeline_js = (() => {
-/**
- * @fileoverview Outgoing Web Audio pipeline for personal call avatars.
- * Splits an input microphone stream into:
- * 1. An `AnalyserNode` branch providing live FFT & waveform samples for the shader.
- * 2. A WebRTC-AEC-safe outgoing audio track:
- *    - `"passthrough"` preserves the native microphone track directly (avoiding
- *      WebRTC Acoustic Echo Cancellation breakage and compressor lookahead delay)
- *      while tapping a cloned track into `AnalyserNode`.
- *    - `"studio"` routes through high-pass + gentle dynamics compression into a
- *      `MediaStreamAudioDestinationNode`.
- *    - `"mute"` silences the outgoing track while dimming shader reactivity.
- * @module avatar-audio-pipeline
- */
-
 const { ANALYSER_CONFIG } = __mod_src_audio_analysis_js;
 const { AVATAR_AUDIO_MODES } = __mod_src_avatar_settings_js;
 
@@ -2275,6 +2261,7 @@ const { AVATAR_AUDIO_MODES } = __mod_src_avatar_settings_js;
  * @property {typeof MediaStream | null} [MediaStreamClass] - Optional `MediaStream` constructor for dependency injection.
  * @property {EventTarget | null} [eventTarget] - Target for user-gesture unlock listeners (`pointerdown` / `keydown`).
  * @property {AvatarAudioMode} [mode="passthrough"] - Initial outgoing mic processing mode.
+ * @property {boolean} [bypassed=false] - Whether analysis and DSP conditioning start bypassed.
  * @property {number} [fftSize=1024] - AnalyserNode FFT size (default `1024`).
  * @property {number} [smoothingTimeConstant=0.76] - AnalyserNode smoothing factor.
  * @property {boolean} [ownsInputTracks=true] - Whether `dispose()` stops tracks on `inputStream`.
@@ -2297,6 +2284,8 @@ const { AVATAR_AUDIO_MODES } = __mod_src_avatar_settings_js;
  * @typedef {Object} AvatarAudioPipeline
  * @property {(mode: AvatarAudioMode) => AvatarAudioMode} setMode
  * @property {() => AvatarAudioMode} getMode
+ * @property {(bypass: boolean) => boolean} setBypass
+ * @property {() => boolean} isBypassed
  * @property {() => boolean} isMuted
  * @property {() => boolean} isDisposed
  * @property {() => string} getContextState
@@ -2377,6 +2366,8 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
     ? /** @type {AvatarAudioMode} */ (options.mode ?? "passthrough")
     : "passthrough";
 
+  let bypassed = Boolean(options.bypassed);
+  let mutedByExtension = false;
   let disposed = false;
   let gestureListenersAttached = false;
 
@@ -2389,18 +2380,18 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
 
   /** @type {any} */
   let clonedAnalysisTrack = null;
-  let analysisInputStream = inputStream;
-  if (usesNativeOutTrack && inputTrack && typeof inputTrack.clone === "function") {
-    try {
-      clonedAnalysisTrack = inputTrack.clone();
-      analysisInputStream = wrapStream(StreamCtor, [clonedAnalysisTrack]);
-    } catch {
-      clonedAnalysisTrack = null;
-      analysisInputStream = inputStream;
-    }
-  }
-
-  const audioCtx = new Ctor();
+  /** @type {any} */
+  let audioCtx = null;
+  /** @type {any} */
+  let source = null;
+  /** @type {any} */
+  let analyser = null;
+  /** @type {any} */
+  let silentSink = null;
+  /** @type {Uint8Array | null} */
+  let freqData = null;
+  /** @type {Uint8Array | null} */
+  let timeData = null;
 
   const handleUserGesture = () => {
     ensureContextRunning();
@@ -2434,20 +2425,22 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
   }
 
   function needsContextUnlock() {
-    return audioCtx.state === "suspended" || audioCtx.state === "interrupted";
+    return Boolean(audioCtx && (audioCtx.state === "suspended" || audioCtx.state === "interrupted"));
   }
 
   function ensureContextRunning() {
-    if (disposed) return;
+    if (disposed || !audioCtx) return;
     if (needsContextUnlock()) {
       attachGestureUnlock();
       if (typeof audioCtx.resume === "function") {
         Promise.resolve(audioCtx.resume())
           .then(() => {
-            if (!disposed && audioCtx.state === "running") {
+            if (!disposed && audioCtx && audioCtx.state === "running") {
               detachGestureUnlock();
             }
-            options.onStateChange?.(audioCtx.state);
+            if (audioCtx) {
+              options.onStateChange?.(audioCtx.state);
+            }
           })
           .catch(() => {});
       }
@@ -2457,7 +2450,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
   }
 
   const handleCtxStateChange = () => {
-    if (disposed) return;
+    if (disposed || !audioCtx) return;
     if (audioCtx.state === "running") {
       detachGestureUnlock();
     } else if (needsContextUnlock()) {
@@ -2466,28 +2459,45 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
     options.onStateChange?.(audioCtx.state);
   };
 
-  if (typeof audioCtx.addEventListener === "function") {
-    audioCtx.addEventListener("statechange", handleCtxStateChange);
-  }
-  ensureContextRunning();
+  function ensureAudioGraph() {
+    if (audioCtx || disposed) return;
 
-  const source = audioCtx.createMediaStreamSource(analysisInputStream);
-  const analyser = audioCtx.createAnalyser();
-  analyser.fftSize = fftSize;
-  analyser.smoothingTimeConstant = smoothingTimeConstant;
-  analyser.minDecibels = ANALYSER_CONFIG.minDecibels;
-  analyser.maxDecibels = ANALYSER_CONFIG.maxDecibels;
+    let analysisInputStream = inputStream;
+    if (usesNativeOutTrack && inputTrack && typeof inputTrack.clone === "function") {
+      try {
+        clonedAnalysisTrack = inputTrack.clone();
+        analysisInputStream = wrapStream(StreamCtor, [clonedAnalysisTrack]);
+      } catch {
+        clonedAnalysisTrack = null;
+        analysisInputStream = inputStream;
+      }
+    }
 
-  // Connect analysis branch (plus a zero-gain sink so WebKit pulls the graph
-  // without echoing microphone audio to speakers).
-  source.connect(analyser);
-  /** @type {any} */
-  let silentSink = null;
-  if (audioCtx.destination && typeof audioCtx.createGain === "function") {
-    silentSink = audioCtx.createGain();
-    if (silentSink.gain) silentSink.gain.value = 0;
-    analyser.connect(silentSink);
-    silentSink.connect(audioCtx.destination);
+    audioCtx = new Ctor();
+    if (typeof audioCtx.addEventListener === "function") {
+      audioCtx.addEventListener("statechange", handleCtxStateChange);
+    }
+    ensureContextRunning();
+
+    source = audioCtx.createMediaStreamSource(analysisInputStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = fftSize;
+    analyser.smoothingTimeConstant = smoothingTimeConstant;
+    analyser.minDecibels = ANALYSER_CONFIG.minDecibels;
+    analyser.maxDecibels = ANALYSER_CONFIG.maxDecibels;
+
+    // Connect analysis branch (plus a zero-gain sink so WebKit pulls the graph
+    // without echoing microphone audio to speakers).
+    source.connect(analyser);
+    if (audioCtx.destination && typeof audioCtx.createGain === "function") {
+      silentSink = audioCtx.createGain();
+      if (silentSink.gain) silentSink.gain.value = 0;
+      analyser.connect(silentSink);
+      silentSink.connect(audioCtx.destination);
+    }
+
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+    timeData = new Uint8Array(analyser.fftSize);
   }
 
   /** @type {any} */
@@ -2503,7 +2513,11 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
 
   if (usesNativeOutTrack) {
     outgoingStream = wrapStream(StreamCtor, [inputTrack]);
+    if (!bypassed) {
+      ensureAudioGraph();
+    }
   } else {
+    ensureAudioGraph();
     highpass = typeof audioCtx.createBiquadFilter === "function"
       ? audioCtx.createBiquadFilter()
       : null;
@@ -2533,9 +2547,6 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
     outGain.connect(destination);
     outgoingStream = destination.stream;
   }
-
-  const freqData = new Uint8Array(analyser.frequencyBinCount);
-  const timeData = new Uint8Array(analyser.fftSize);
 
   /** @type {Set<any>} */
   const liveOutputTracks = new Set();
@@ -2619,15 +2630,37 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
   function applyMode(nextMode) {
     const safeMode = AVATAR_AUDIO_MODES.includes(nextMode) ? nextMode : "passthrough";
     mode = safeMode;
-    const now = typeof audioCtx.currentTime === "number" ? audioCtx.currentTime : 0;
+    const now = audioCtx && typeof audioCtx.currentTime === "number" ? audioCtx.currentTime : 0;
 
     if (usesNativeOutTrack) {
-      if (inputTrack) {
-        inputTrack.enabled = safeMode !== "mute";
+      if (bypassed || safeMode !== "mute") {
+        // Only unmute if this pipeline itself muted the track; preserve call-app mutes.
+        if (mutedByExtension) {
+          mutedByExtension = false;
+          if (inputTrack) inputTrack.enabled = true;
+          for (const t of liveOutputTracks) t.enabled = true;
+        }
+      } else {
+        const anyLiveEnabled =
+          (inputTrack && inputTrack.enabled !== false) ||
+          [...liveOutputTracks].some((t) => t.enabled !== false);
+        if (anyLiveEnabled) {
+          mutedByExtension = true;
+          if (inputTrack) inputTrack.enabled = false;
+          for (const t of liveOutputTracks) t.enabled = false;
+        }
       }
-      for (const t of liveOutputTracks) {
-        t.enabled = safeMode !== "mute";
+      return mode;
+    }
+
+    if (bypassed) {
+      if (highpass) setParamSmooth(highpass.frequency, 10, now);
+      if (compressor) {
+        setParamSmooth(compressor.threshold, 0, now);
+        setParamSmooth(compressor.knee, 0, now);
+        setParamSmooth(compressor.ratio, 1, now);
       }
+      if (outGain) setParamSmooth(outGain.gain, 1.0, now);
       return mode;
     }
 
@@ -2665,8 +2698,34 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
    */
   function setMode(nextMode) {
     if (disposed) return mode;
-    ensureContextRunning();
+    if (!bypassed) {
+      ensureContextRunning();
+    }
     return applyMode(nextMode);
+  }
+
+  /**
+   * Toggles non-destructive bypass of audio analysis and outgoing conditioning.
+   *
+   * @param {boolean} nextBypass
+   * @returns {boolean}
+   */
+  function setBypass(nextBypass) {
+    if (disposed) return bypassed;
+    const next = Boolean(nextBypass);
+    if (next === bypassed) return bypassed;
+    bypassed = next;
+    if (!bypassed) {
+      ensureAudioGraph();
+      ensureContextRunning();
+    }
+    applyMode(mode);
+    return bypassed;
+  }
+
+  /** @returns {boolean} */
+  function isBypassed() {
+    return bypassed;
   }
 
   /** @returns {AvatarAudioMode} */
@@ -2676,7 +2735,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
 
   /** @returns {boolean} */
   function isMuted() {
-    return mode === "mute";
+    return !bypassed && mode === "mute";
   }
 
   /** @returns {boolean} */
@@ -2686,7 +2745,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
 
   /** @returns {string} */
   function getContextState() {
-    return String(audioCtx.state ?? "unknown");
+    return audioCtx ? String(audioCtx.state ?? "unknown") : "none";
   }
 
   /**
@@ -2715,7 +2774,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
    * @returns {AvatarAudioSamples | null}
    */
   function readSamples() {
-    if (disposed) return null;
+    if (disposed || bypassed || !audioCtx || !analyser || !freqData || !timeData) return null;
     if (audioCtx.state !== "running") {
       return null;
     }
@@ -2757,7 +2816,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
     disposed = true;
     detachGestureUnlock();
 
-    if (typeof audioCtx.removeEventListener === "function") {
+    if (audioCtx && typeof audioCtx.removeEventListener === "function") {
       audioCtx.removeEventListener("statechange", handleCtxStateChange);
     }
     if (inputTrack && typeof inputTrack.removeEventListener === "function") {
@@ -2792,7 +2851,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
       }
     }
 
-    if (typeof audioCtx.close === "function" && audioCtx.state !== "closed") {
+    if (audioCtx && typeof audioCtx.close === "function" && audioCtx.state !== "closed") {
       try {
         await audioCtx.close();
       } catch {
@@ -2806,6 +2865,8 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
   return {
     setMode,
     getMode,
+    setBypass,
+    isBypassed,
     isMuted,
     isDisposed,
     getContextState,
@@ -3102,10 +3163,11 @@ function createAvatarEngine(canvas, options = {}) {
    * @returns {AvatarSettings}
    */
   function setSettings(next) {
+    const prevEnabled = settings.enabled;
     const prevRes = settings.resolution;
     const prevFps = settings.fps;
     settings = mergeAvatarSettings(settings, next);
-    if (autoSizeCanvas && settings.resolution !== prevRes) {
+    if (autoSizeCanvas && ((!prevEnabled && settings.enabled) || settings.resolution !== prevRes)) {
       const dims = resolveAvatarDimensions(settings.resolution);
       setSize(dims.width, dims.height);
     }
@@ -3284,6 +3346,26 @@ function createAvatarEngine(canvas, options = {}) {
     }
   }
 
+  function finishFrame(now) {
+    for (const track of capturedVideoTracks) {
+      if (typeof track.requestFrame === "function") {
+        try {
+          track.requestFrame();
+        } catch {
+          // Ignore manual frame push errors on ended tracks
+        }
+      }
+    }
+
+    framesRendered++;
+    fpsWindowFrames++;
+    if (now - fpsWindowStart >= 500) {
+      measuredFps = Math.round((fpsWindowFrames * 1000) / (now - fpsWindowStart));
+      fpsWindowFrames = 0;
+      fpsWindowStart = now;
+    }
+  }
+
   /**
    * Renders a single frame of the active avatar shader (and optional camera composite).
    *
@@ -3292,6 +3374,70 @@ function createAvatarEngine(canvas, options = {}) {
    */
   function renderFrame(now = performance.now()) {
     if (disposed) return;
+
+    if (!settings.enabled) {
+      lastFrameNow = now;
+      analyzer.reset();
+
+      let camUploaded = false;
+      if (cameraVideo) {
+        try {
+          camUploaded = uploadCameraTexture(gl, cameraTex, cameraVideo, false);
+          if (camUploaded) {
+            cameraTexHasLivePixels = true;
+          }
+        } catch {
+          camUploaded = false;
+        }
+      } else if (cameraTexHasLivePixels) {
+        try {
+          clearCameraTexture(gl, cameraTex);
+        } catch {
+          // Ignore transient GPU texture reset errors
+        }
+        cameraTexHasLivePixels = false;
+      }
+
+      const hasLiveCamera = camUploaded || (Boolean(cameraVideo) && cameraTexHasLivePixels);
+      if (hasLiveCamera) {
+        const camW = cameraVideo?.videoWidth ?? 0;
+        const camH = cameraVideo?.videoHeight ?? 0;
+        if (autoSizeCanvas && camW > 0 && camH > 0) {
+          setSize(camW, camH);
+        }
+        gl.bindVertexArray(vao);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.useProgram(programs.cameraPrep);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, cameraTex);
+
+        if (uCameraPrep.resolution !== null) gl.uniform2f(uCameraPrep.resolution, canvas.width, canvas.height);
+        if (uCameraPrep.cameraResolution !== null) {
+          gl.uniform2f(
+            uCameraPrep.cameraResolution,
+            camW > 0 ? camW : canvas.width,
+            camH > 0 ? camH : canvas.height
+          );
+        }
+        if (uCameraPrep.cameraTex !== null) gl.uniform1i(uCameraPrep.cameraTex, 1);
+        if (uCameraPrep.cameraMirror !== null) gl.uniform1f(uCameraPrep.cameraMirror, 0.0);
+        if (uCameraPrep.cameraBlur !== null) gl.uniform1f(uCameraPrep.cameraBlur, 0.0);
+
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        if (typeof gl.clearColor === "function" && typeof gl.clear === "function") {
+          gl.clearColor(0.04, 0.05, 0.07, 1.0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        }
+      }
+
+      finishFrame(now);
+      return;
+    }
 
     const rawDt = Math.max(0, Math.min((now - lastFrameNow) * 0.001, 0.1));
     lastFrameNow = now;
@@ -3559,23 +3705,7 @@ function createAvatarEngine(canvas, options = {}) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    for (const track of capturedVideoTracks) {
-      if (typeof track.requestFrame === "function") {
-        try {
-          track.requestFrame();
-        } catch {
-          // Ignore manual frame push errors on ended tracks
-        }
-      }
-    }
-
-    framesRendered++;
-    fpsWindowFrames++;
-    if (now - fpsWindowStart >= 500) {
-      measuredFps = Math.round((fpsWindowFrames * 1000) / (now - fpsWindowStart));
-      fpsWindowFrames = 0;
-      fpsWindowStart = now;
-    }
+    finishFrame(now);
   }
 
   function clearLoopTimers() {
@@ -3801,6 +3931,7 @@ const VIRTUAL_GROUP_ID = "shader-avatar-group";
  * @property {string} shader
  * @property {number} activeVideoSessions
  * @property {number} activeAudioPipelines
+ * @property {boolean} videoPassthroughActive
  * @property {boolean} cameraLayerRunning
  * @property {boolean} audioReactiveRunning
  * @property {string} audioContextState
@@ -3961,9 +4092,8 @@ function stripVirtualDeviceId(trackConstraint, virtualId) {
  */
 function shouldInterceptVideo(constraints, settings) {
   if (!constraints || !constraints.video) return false;
-  if (!settings.enabled) return false;
   if (extractRequestedDeviceId(constraints.video) === VIRTUAL_CAMERA_ID) {
-    return true;
+    return Boolean(settings.enabled);
   }
   return settings.interceptMode === "replace";
 }
@@ -3977,11 +4107,11 @@ function shouldInterceptVideo(constraints, settings) {
  */
 function shouldInterceptAudio(constraints, settings) {
   if (!constraints || !constraints.audio) return false;
-  if (!settings.enabled) return false;
   if (extractRequestedDeviceId(constraints.audio) === VIRTUAL_MIC_ID) {
-    return true;
+    return Boolean(settings.enabled);
   }
   if (settings.interceptMode !== "replace") return false;
+  if (!settings.enabled) return true;
   return Boolean(settings.audio.reactive || settings.audio.mode !== "passthrough");
 }
 
@@ -4255,6 +4385,7 @@ function createAvatarMediaBridge(options) {
       shader: settings.shader,
       activeVideoSessions: videoSessions.size,
       activeAudioPipelines: audioSessions.size,
+      videoPassthroughActive: Boolean(!settings.enabled && videoSessions.size > 0),
       cameraLayerRunning,
       audioReactiveRunning,
       audioContextState,
@@ -4275,10 +4406,14 @@ function createAvatarMediaBridge(options) {
     }
   }
 
-  function syncAudioReaderAcrossVideos() {
-    const reader = primaryAudioPipeline && !primaryAudioPipeline.isDisposed()
+  function getActiveAudioReader() {
+    return settings.enabled && primaryAudioPipeline && !primaryAudioPipeline.isDisposed()
       ? primaryAudioPipeline.readSamples
       : null;
+  }
+
+  function syncAudioReaderAcrossVideos() {
+    const reader = getActiveAudioReader();
     for (const session of videoSessions) {
       session.engine.setAudioReader(reader);
     }
@@ -4410,6 +4545,10 @@ function createAvatarMediaBridge(options) {
     emitStatus();
   }
 
+  function needsPhysicalCamera() {
+    return Boolean(videoSessions.size > 0 && (!settings.enabled || settings.camera.enabled));
+  }
+
   /**
    * Coordinates a single shared physical webcam stream across all active
    * `VideoSession`s, handling rapid toggles via `sharedCamDirty` re-sync,
@@ -4423,9 +4562,10 @@ function createAvatarMediaBridge(options) {
     const desiredDeviceId = typeof settings.camera.deviceId === "string"
       ? settings.camera.deviceId.trim()
       : "";
-    const wantsCamera = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+    const wantsCamera = needsPhysicalCamera();
 
     if (!wantsCamera) {
+      lastCameraError = null;
       if (preAcquiredCamStream) teardownHardwareStream(preAcquiredCamStream);
       if (sharedCamPending) {
         sharedCamDirty = true;
@@ -4462,7 +4602,7 @@ function createAvatarMediaBridge(options) {
     try {
       do {
         sharedCamDirty = false;
-        const stillWants = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+        const stillWants = needsPhysicalCamera();
         if (!stillWants) {
           if (localPreStream) {
             teardownHardwareStream(localPreStream);
@@ -4500,7 +4640,7 @@ function createAvatarMediaBridge(options) {
         const camStream = localPreStream ?? await acquirePhysicalCameraStream(constraintToUse);
         localPreStream = null;
 
-        const postAcquireWants = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+        const postAcquireWants = needsPhysicalCamera();
         const postAcquireDeviceId = typeof settings.camera.deviceId === "string"
           ? settings.camera.deviceId.trim()
           : "";
@@ -4523,7 +4663,7 @@ function createAvatarMediaBridge(options) {
           await videoEl.play();
         }
 
-        const postPlayWants = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+        const postPlayWants = needsPhysicalCamera();
         const postPlayDeviceId = typeof settings.camera.deviceId === "string"
           ? settings.camera.deviceId.trim()
           : "";
@@ -4596,8 +4736,11 @@ function createAvatarMediaBridge(options) {
         localPreStream = null;
       }
       const errName = err && typeof err === "object" && "name" in err ? String(err.name) : "";
+      const isPermDenied = errName === "NotAllowedError" || errName === "PermissionDeniedError";
       const baseMsg = toErrorMessage(err, "Camera capture failed.");
-      lastCameraError = errName === "NotAllowedError" || errName === "PermissionDeniedError"
+      lastCameraError = isPermDenied && !settings.enabled
+        ? "Allow camera access on this tab to switch to real webcam (permission required)"
+        : isPermDenied
         ? `${baseMsg} (user gesture or camera permission required)`
         : baseMsg;
       teardownSharedCamera();
@@ -4617,9 +4760,7 @@ function createAvatarMediaBridge(options) {
   async function createVideoSession(videoConstraint, preAcquiredCamStream = null) {
     const dims = resolveAvatarDimensions(settings.resolution);
     const canvas = createOffscreenCanvas(dims.width, dims.height);
-    const reader = primaryAudioPipeline && !primaryAudioPipeline.isDisposed()
-      ? primaryAudioPipeline.readSamples
-      : null;
+    const reader = getActiveAudioReader();
 
     const engine = engineFactory(canvas, {
       initialSettings: settings,
@@ -4750,6 +4891,7 @@ function createAvatarMediaBridge(options) {
         AudioContextClass: options.AudioContextClass,
         MediaStreamClass: StreamCtor,
         mode: settings.audio.mode,
+        bypassed: !settings.enabled,
         ownsInputTracks: true,
         onStateChange() {
           emitStatus();
@@ -4887,7 +5029,7 @@ function createAvatarMediaBridge(options) {
         interceptVideo &&
         constraints.audio &&
         constraints.video &&
-        settings.camera.enabled &&
+        (!settings.enabled || settings.camera.enabled) &&
         !sharedCamStream
       ) {
         const cleanedAudio = stripVirtualDeviceId(constraints.audio, VIRTUAL_MIC_ID);
@@ -4984,25 +5126,20 @@ function createAvatarMediaBridge(options) {
    * @returns {Promise<AvatarSettings>}
    */
   async function updateSettings(patch) {
+    const prevEnabled = settings.enabled;
     settings = mergeAvatarSettings(settings, patch);
 
-    if (!settings.enabled) {
-      for (const session of [...videoSessions]) {
-        session.dispose();
-      }
-      for (const entry of [...audioSessions]) {
-        await entry.dispose();
-      }
-      primaryAudioPipeline = null;
-      syncAudioReaderAcrossVideos();
-      emitStatus();
-      return getSettings();
-    }
-
     for (const entry of audioSessions) {
-      entry.pipeline.setMode(settings.audio.mode);
+      if (!settings.enabled) {
+        entry.pipeline.setBypass?.(true);
+        entry.pipeline.setMode(settings.audio.mode);
+      } else {
+        entry.pipeline.setMode(settings.audio.mode);
+        entry.pipeline.setBypass?.(false);
+      }
     }
     if (
+      settings.enabled &&
       settings.audio.reactive &&
       settings.interceptMode === "replace" &&
       videoSessions.size > 0 &&
@@ -5025,6 +5162,17 @@ function createAvatarMediaBridge(options) {
     }
 
     emitStatus();
+    if (
+      prevEnabled !== settings.enabled &&
+      typeof mediaDevices.dispatchEvent === "function" &&
+      typeof Event === "function"
+    ) {
+      try {
+        mediaDevices.dispatchEvent(new Event("devicechange"));
+      } catch {
+        // Ignore EventTarget dispatch errors on minimal mediaDevices mocks
+      }
+    }
     return getSettings();
   }
 

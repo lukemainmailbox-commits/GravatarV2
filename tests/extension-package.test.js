@@ -211,7 +211,11 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
   const optionsHtml = await readText("extension/options.html");
 
   assert.match(popupHtml, /class="popup-sticky-top"/);
+  assert.match(popupHtml, /id="preview-frame"/);
+  assert.match(popupHtml, /id="preview-paused-badge"/);
   assert.match(popupCss, /\.popup-sticky-top\s*\{[\s\S]*?position:\s*sticky;/);
+  assert.match(popupCss, /\.preview-frame\.is-paused/);
+  assert.match(popupCss, /\.preview-paused-badge/);
   assert.match(popupCss, /#preview-canvas\s*\{[\s\S]*?touch-action:\s*none;/);
   assert.match(popupHtml, /<label[^>]*for="audio-gain"[^>]*>Shader Gain<\/label>/);
   assert.match(popupHtml, /id="audio-device"/);

@@ -1,17 +1,3 @@
-/**
- * @fileoverview Outgoing Web Audio pipeline for personal call avatars.
- * Splits an input microphone stream into:
- * 1. An `AnalyserNode` branch providing live FFT & waveform samples for the shader.
- * 2. A WebRTC-AEC-safe outgoing audio track:
- *    - `"passthrough"` preserves the native microphone track directly (avoiding
- *      WebRTC Acoustic Echo Cancellation breakage and compressor lookahead delay)
- *      while tapping a cloned track into `AnalyserNode`.
- *    - `"studio"` routes through high-pass + gentle dynamics compression into a
- *      `MediaStreamAudioDestinationNode`.
- *    - `"mute"` silences the outgoing track while dimming shader reactivity.
- * @module avatar-audio-pipeline
- */
-
 import { ANALYSER_CONFIG } from "./audio-analysis.js";
 import { AVATAR_AUDIO_MODES } from "./avatar-settings.js";
 
@@ -26,6 +12,7 @@ import { AVATAR_AUDIO_MODES } from "./avatar-settings.js";
  * @property {typeof MediaStream | null} [MediaStreamClass] - Optional `MediaStream` constructor for dependency injection.
  * @property {EventTarget | null} [eventTarget] - Target for user-gesture unlock listeners (`pointerdown` / `keydown`).
  * @property {AvatarAudioMode} [mode="passthrough"] - Initial outgoing mic processing mode.
+ * @property {boolean} [bypassed=false] - Whether analysis and DSP conditioning start bypassed.
  * @property {number} [fftSize=1024] - AnalyserNode FFT size (default `1024`).
  * @property {number} [smoothingTimeConstant=0.76] - AnalyserNode smoothing factor.
  * @property {boolean} [ownsInputTracks=true] - Whether `dispose()` stops tracks on `inputStream`.
@@ -48,6 +35,8 @@ import { AVATAR_AUDIO_MODES } from "./avatar-settings.js";
  * @typedef {Object} AvatarAudioPipeline
  * @property {(mode: AvatarAudioMode) => AvatarAudioMode} setMode
  * @property {() => AvatarAudioMode} getMode
+ * @property {(bypass: boolean) => boolean} setBypass
+ * @property {() => boolean} isBypassed
  * @property {() => boolean} isMuted
  * @property {() => boolean} isDisposed
  * @property {() => string} getContextState
@@ -128,6 +117,8 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
     ? /** @type {AvatarAudioMode} */ (options.mode ?? "passthrough")
     : "passthrough";
 
+  let bypassed = Boolean(options.bypassed);
+  let mutedByExtension = false;
   let disposed = false;
   let gestureListenersAttached = false;
 
@@ -140,18 +131,18 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
 
   /** @type {any} */
   let clonedAnalysisTrack = null;
-  let analysisInputStream = inputStream;
-  if (usesNativeOutTrack && inputTrack && typeof inputTrack.clone === "function") {
-    try {
-      clonedAnalysisTrack = inputTrack.clone();
-      analysisInputStream = wrapStream(StreamCtor, [clonedAnalysisTrack]);
-    } catch {
-      clonedAnalysisTrack = null;
-      analysisInputStream = inputStream;
-    }
-  }
-
-  const audioCtx = new Ctor();
+  /** @type {any} */
+  let audioCtx = null;
+  /** @type {any} */
+  let source = null;
+  /** @type {any} */
+  let analyser = null;
+  /** @type {any} */
+  let silentSink = null;
+  /** @type {Uint8Array | null} */
+  let freqData = null;
+  /** @type {Uint8Array | null} */
+  let timeData = null;
 
   const handleUserGesture = () => {
     ensureContextRunning();
@@ -185,20 +176,22 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
   }
 
   function needsContextUnlock() {
-    return audioCtx.state === "suspended" || audioCtx.state === "interrupted";
+    return Boolean(audioCtx && (audioCtx.state === "suspended" || audioCtx.state === "interrupted"));
   }
 
   function ensureContextRunning() {
-    if (disposed) return;
+    if (disposed || !audioCtx) return;
     if (needsContextUnlock()) {
       attachGestureUnlock();
       if (typeof audioCtx.resume === "function") {
         Promise.resolve(audioCtx.resume())
           .then(() => {
-            if (!disposed && audioCtx.state === "running") {
+            if (!disposed && audioCtx && audioCtx.state === "running") {
               detachGestureUnlock();
             }
-            options.onStateChange?.(audioCtx.state);
+            if (audioCtx) {
+              options.onStateChange?.(audioCtx.state);
+            }
           })
           .catch(() => {});
       }
@@ -208,7 +201,7 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
   }
 
   const handleCtxStateChange = () => {
-    if (disposed) return;
+    if (disposed || !audioCtx) return;
     if (audioCtx.state === "running") {
       detachGestureUnlock();
     } else if (needsContextUnlock()) {
@@ -217,28 +210,45 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
     options.onStateChange?.(audioCtx.state);
   };
 
-  if (typeof audioCtx.addEventListener === "function") {
-    audioCtx.addEventListener("statechange", handleCtxStateChange);
-  }
-  ensureContextRunning();
+  function ensureAudioGraph() {
+    if (audioCtx || disposed) return;
 
-  const source = audioCtx.createMediaStreamSource(analysisInputStream);
-  const analyser = audioCtx.createAnalyser();
-  analyser.fftSize = fftSize;
-  analyser.smoothingTimeConstant = smoothingTimeConstant;
-  analyser.minDecibels = ANALYSER_CONFIG.minDecibels;
-  analyser.maxDecibels = ANALYSER_CONFIG.maxDecibels;
+    let analysisInputStream = inputStream;
+    if (usesNativeOutTrack && inputTrack && typeof inputTrack.clone === "function") {
+      try {
+        clonedAnalysisTrack = inputTrack.clone();
+        analysisInputStream = wrapStream(StreamCtor, [clonedAnalysisTrack]);
+      } catch {
+        clonedAnalysisTrack = null;
+        analysisInputStream = inputStream;
+      }
+    }
 
-  // Connect analysis branch (plus a zero-gain sink so WebKit pulls the graph
-  // without echoing microphone audio to speakers).
-  source.connect(analyser);
-  /** @type {any} */
-  let silentSink = null;
-  if (audioCtx.destination && typeof audioCtx.createGain === "function") {
-    silentSink = audioCtx.createGain();
-    if (silentSink.gain) silentSink.gain.value = 0;
-    analyser.connect(silentSink);
-    silentSink.connect(audioCtx.destination);
+    audioCtx = new Ctor();
+    if (typeof audioCtx.addEventListener === "function") {
+      audioCtx.addEventListener("statechange", handleCtxStateChange);
+    }
+    ensureContextRunning();
+
+    source = audioCtx.createMediaStreamSource(analysisInputStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = fftSize;
+    analyser.smoothingTimeConstant = smoothingTimeConstant;
+    analyser.minDecibels = ANALYSER_CONFIG.minDecibels;
+    analyser.maxDecibels = ANALYSER_CONFIG.maxDecibels;
+
+    // Connect analysis branch (plus a zero-gain sink so WebKit pulls the graph
+    // without echoing microphone audio to speakers).
+    source.connect(analyser);
+    if (audioCtx.destination && typeof audioCtx.createGain === "function") {
+      silentSink = audioCtx.createGain();
+      if (silentSink.gain) silentSink.gain.value = 0;
+      analyser.connect(silentSink);
+      silentSink.connect(audioCtx.destination);
+    }
+
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+    timeData = new Uint8Array(analyser.fftSize);
   }
 
   /** @type {any} */
@@ -254,7 +264,11 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
 
   if (usesNativeOutTrack) {
     outgoingStream = wrapStream(StreamCtor, [inputTrack]);
+    if (!bypassed) {
+      ensureAudioGraph();
+    }
   } else {
+    ensureAudioGraph();
     highpass = typeof audioCtx.createBiquadFilter === "function"
       ? audioCtx.createBiquadFilter()
       : null;
@@ -284,9 +298,6 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
     outGain.connect(destination);
     outgoingStream = destination.stream;
   }
-
-  const freqData = new Uint8Array(analyser.frequencyBinCount);
-  const timeData = new Uint8Array(analyser.fftSize);
 
   /** @type {Set<any>} */
   const liveOutputTracks = new Set();
@@ -370,15 +381,37 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
   function applyMode(nextMode) {
     const safeMode = AVATAR_AUDIO_MODES.includes(nextMode) ? nextMode : "passthrough";
     mode = safeMode;
-    const now = typeof audioCtx.currentTime === "number" ? audioCtx.currentTime : 0;
+    const now = audioCtx && typeof audioCtx.currentTime === "number" ? audioCtx.currentTime : 0;
 
     if (usesNativeOutTrack) {
-      if (inputTrack) {
-        inputTrack.enabled = safeMode !== "mute";
+      if (bypassed || safeMode !== "mute") {
+        // Only unmute if this pipeline itself muted the track; preserve call-app mutes.
+        if (mutedByExtension) {
+          mutedByExtension = false;
+          if (inputTrack) inputTrack.enabled = true;
+          for (const t of liveOutputTracks) t.enabled = true;
+        }
+      } else {
+        const anyLiveEnabled =
+          (inputTrack && inputTrack.enabled !== false) ||
+          [...liveOutputTracks].some((t) => t.enabled !== false);
+        if (anyLiveEnabled) {
+          mutedByExtension = true;
+          if (inputTrack) inputTrack.enabled = false;
+          for (const t of liveOutputTracks) t.enabled = false;
+        }
       }
-      for (const t of liveOutputTracks) {
-        t.enabled = safeMode !== "mute";
+      return mode;
+    }
+
+    if (bypassed) {
+      if (highpass) setParamSmooth(highpass.frequency, 10, now);
+      if (compressor) {
+        setParamSmooth(compressor.threshold, 0, now);
+        setParamSmooth(compressor.knee, 0, now);
+        setParamSmooth(compressor.ratio, 1, now);
       }
+      if (outGain) setParamSmooth(outGain.gain, 1.0, now);
       return mode;
     }
 
@@ -416,8 +449,34 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
    */
   function setMode(nextMode) {
     if (disposed) return mode;
-    ensureContextRunning();
+    if (!bypassed) {
+      ensureContextRunning();
+    }
     return applyMode(nextMode);
+  }
+
+  /**
+   * Toggles non-destructive bypass of audio analysis and outgoing conditioning.
+   *
+   * @param {boolean} nextBypass
+   * @returns {boolean}
+   */
+  function setBypass(nextBypass) {
+    if (disposed) return bypassed;
+    const next = Boolean(nextBypass);
+    if (next === bypassed) return bypassed;
+    bypassed = next;
+    if (!bypassed) {
+      ensureAudioGraph();
+      ensureContextRunning();
+    }
+    applyMode(mode);
+    return bypassed;
+  }
+
+  /** @returns {boolean} */
+  function isBypassed() {
+    return bypassed;
   }
 
   /** @returns {AvatarAudioMode} */
@@ -427,7 +486,7 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
 
   /** @returns {boolean} */
   function isMuted() {
-    return mode === "mute";
+    return !bypassed && mode === "mute";
   }
 
   /** @returns {boolean} */
@@ -437,7 +496,7 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
 
   /** @returns {string} */
   function getContextState() {
-    return String(audioCtx.state ?? "unknown");
+    return audioCtx ? String(audioCtx.state ?? "unknown") : "none";
   }
 
   /**
@@ -466,7 +525,7 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
    * @returns {AvatarAudioSamples | null}
    */
   function readSamples() {
-    if (disposed) return null;
+    if (disposed || bypassed || !audioCtx || !analyser || !freqData || !timeData) return null;
     if (audioCtx.state !== "running") {
       return null;
     }
@@ -508,7 +567,7 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
     disposed = true;
     detachGestureUnlock();
 
-    if (typeof audioCtx.removeEventListener === "function") {
+    if (audioCtx && typeof audioCtx.removeEventListener === "function") {
       audioCtx.removeEventListener("statechange", handleCtxStateChange);
     }
     if (inputTrack && typeof inputTrack.removeEventListener === "function") {
@@ -543,7 +602,7 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
       }
     }
 
-    if (typeof audioCtx.close === "function" && audioCtx.state !== "closed") {
+    if (audioCtx && typeof audioCtx.close === "function" && audioCtx.state !== "closed") {
       try {
         await audioCtx.close();
       } catch {
@@ -557,6 +616,8 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
   return {
     setMode,
     getMode,
+    setBypass,
+    isBypassed,
     isMuted,
     isDisposed,
     getContextState,

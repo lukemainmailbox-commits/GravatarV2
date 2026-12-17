@@ -534,66 +534,133 @@ Deno.test("getUserMedia preserves combined { audio, video } acquisition when phy
   await bridge.uninstall();
 });
 
-Deno.test("updateSettings tears down active sessions when enabled becomes false", async () => {
+Deno.test("updateSettings preserves active sessions in passthrough mode when enabled becomes false and recovers on re-enable", async () => {
   const hwMic = makeFakeTrack("audio", "hw-mic");
+  const hwCam = makeFakeTrack("video", "hw-cam");
   const mediaDevices = {
     async enumerateDevices() {
       return [{ deviceId: "hw-cam", kind: "videoinput", label: "FaceTime" }];
     },
     async getUserMedia(c) {
-      return makeFakeStream(c.audio ? [hwMic] : []);
+      const tracks = [];
+      if (c.audio) tracks.push(hwMic);
+      if (c.video) tracks.push(hwCam);
+      return makeFakeStream(tracks);
     },
   };
 
   let engineDisposed = false;
   let pipelineDisposed = false;
+  const bypassCalls = [];
+  const createdEngines = [];
+  const createdPipelines = [];
+
   const bridge = createAvatarMediaBridge({
     mediaDevices: /** @type {any} */ (mediaDevices),
     doc: null,
+    initialSettings: { enabled: true, camera: { enabled: false } },
     createCanvasElement: () => ({ width: 0, height: 0 }),
+    createVideoElement: () => ({
+      muted: false,
+      playsInline: false,
+      autoplay: false,
+      readyState: 4,
+      videoWidth: 1280,
+      videoHeight: 720,
+      srcObject: null,
+      play: async () => {},
+      pause: () => {},
+    }),
     MediaStreamClass: /** @type {any} */ (function (tracks) {
       return makeFakeStream(tracks);
     }),
     createEngine(_canvas, opts) {
       const outTrack = makeFakeTrack("video", "av-vid");
-      return /** @type {any} */ ({
+      const eng = {
         settings: opts.initialSettings,
-        setSettings() {},
-        setAudioReader() {},
-        setCameraVideo() {},
+        audioReader: opts.audioReader ?? null,
+        cameraVideo: null,
+        setSettings(next) {
+          eng.settings = next;
+        },
+        setAudioReader(fn) {
+          eng.audioReader = fn;
+        },
+        setCameraVideo(v) {
+          eng.cameraVideo = v;
+        },
         start() {},
         captureStream: () => makeFakeStream([outTrack]),
         dispose() {
           engineDisposed = true;
         },
-      });
+      };
+      createdEngines.push(eng);
+      return /** @type {any} */ (eng);
     },
     createAudioPipeline(stream, opts) {
       const outTrack = makeFakeTrack("audio", "av-aud");
-      return /** @type {any} */ ({
+      const reader = () => ({
+        freqData: new Uint8Array(512),
+        timeData: new Uint8Array(1024),
+        sampleRate: 48000,
+        fftSize: 1024,
+      });
+      const pipe = {
         mode: opts.mode,
-        setMode: (m) => m,
+        bypassed: Boolean(opts.bypassed),
+        setMode: (m) => {
+          pipe.mode = m;
+          return m;
+        },
+        setBypass(b) {
+          pipe.bypassed = b;
+          bypassCalls.push(b);
+          return b;
+        },
+        isBypassed: () => pipe.bypassed,
         isDisposed: () => pipelineDisposed,
-        readSamples: () => null,
+        getContextState: () => "running",
+        readSamples: reader,
         getOutputTrack: () => outTrack,
         async dispose() {
           pipelineDisposed = true;
           for (const t of stream.getTracks()) t.stop();
         },
-      });
+      };
+      createdPipelines.push(pipe);
+      return /** @type {any} */ (pipe);
     },
   });
 
   await mediaDevices.getUserMedia({ audio: true, video: true });
   assert.equal(bridge.getStatus().activeVideoSessions, 1);
   assert.equal(bridge.getStatus().activeAudioPipelines, 1);
+  assert.equal(bridge.getStatus().videoPassthroughActive, false);
+  assert.equal(bridge.getStatus().cameraLayerRunning, false);
 
   await bridge.updateSettings({ enabled: false });
-  assert.equal(bridge.getStatus().activeVideoSessions, 0);
-  assert.equal(bridge.getStatus().activeAudioPipelines, 0);
-  assert.equal(engineDisposed, true);
-  assert.equal(pipelineDisposed, true);
-  assert.equal(hwMic.stopped, true);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(bridge.getStatus().activeVideoSessions, 1);
+  assert.equal(bridge.getStatus().activeAudioPipelines, 1);
+  assert.equal(engineDisposed, false);
+  assert.equal(pipelineDisposed, false);
+  assert.equal(hwMic.stopped, false);
+  assert.equal(bridge.getStatus().videoPassthroughActive, true);
+  assert.equal(bridge.getStatus().audioReactiveRunning, false);
+  assert.equal(bypassCalls[bypassCalls.length - 1], true);
+  assert.equal(createdEngines[0].audioReader, null);
+  assert.equal(bridge.getStatus().cameraLayerRunning, true);
+  assert.equal(hwCam.stopped, false);
+  assert.ok(createdEngines[0].cameraVideo !== null);
+
+  await bridge.updateSettings({ enabled: true });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(bypassCalls[bypassCalls.length - 1], false);
+  assert.strictEqual(createdEngines[0].audioReader, createdPipelines[0].readSamples);
+  assert.equal(bridge.getStatus().videoPassthroughActive, false);
+  assert.equal(hwCam.stopped, true);
+  assert.equal(bridge.getStatus().cameraLayerRunning, false);
 
   await bridge.uninstall();
 });
@@ -1357,4 +1424,287 @@ Deno.test("updateCustomShader hot-swaps active video sessions and exposes lastSh
   assert.match(bridge.getStatus().lastShaderError ?? "", /WebGL2 context lost/);
 
   await bridge.uninstall();
+});
+
+Deno.test("shouldInterceptVideo and shouldInterceptAudio allow switchable sessions in replace mode when disabled while staying non-intercepting in virtual-device mode", () => {
+  const replaceOff = { ...DEFAULT_AVATAR_SETTINGS, enabled: false, interceptMode: /** @type {const} */ ("replace") };
+  assert.equal(shouldInterceptVideo({ video: true }, replaceOff), true);
+  assert.equal(shouldInterceptAudio({ audio: true }, replaceOff), true);
+  assert.equal(shouldInterceptVideo({ video: { deviceId: VIRTUAL_CAMERA_ID } }, replaceOff), false);
+  assert.equal(shouldInterceptAudio({ audio: { deviceId: VIRTUAL_MIC_ID } }, replaceOff), false);
+
+  const vdOff = { ...DEFAULT_AVATAR_SETTINGS, enabled: false, interceptMode: /** @type {const} */ ("virtual-device") };
+  assert.equal(shouldInterceptVideo({ video: true }, vdOff), false);
+  assert.equal(shouldInterceptAudio({ audio: true }, vdOff), false);
+  assert.equal(shouldInterceptVideo({ video: { deviceId: VIRTUAL_CAMERA_ID } }, vdOff), false);
+  assert.equal(shouldInterceptAudio({ audio: { deviceId: VIRTUAL_MIC_ID } }, vdOff), false);
+});
+
+Deno.test("OFF -> ON mid-call in replace mode acquires combined stream once, starts in bypass, and activates shader on toggle", async () => {
+  const rawCalls = [];
+  const hwMic = makeFakeTrack("audio", "hw-mic-off");
+  const hwCam = makeFakeTrack("video", "hw-cam-off");
+
+  const mediaDevices = {
+    async getUserMedia(constraints) {
+      rawCalls.push(constraints);
+      const tracks = [];
+      if (constraints.audio) tracks.push(hwMic);
+      if (constraints.video) tracks.push(hwCam);
+      return makeFakeStream(tracks);
+    },
+  };
+
+  const createdEngines = [];
+  const pipelineOpts = [];
+  const bypassCalls = [];
+
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: { enabled: false, camera: { enabled: false }, audio: { reactive: true, mode: "passthrough" } },
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    createVideoElement: () => ({
+      muted: false,
+      playsInline: false,
+      autoplay: false,
+      readyState: 4,
+      videoWidth: 1280,
+      videoHeight: 720,
+      srcObject: null,
+      play: async () => {},
+      pause: () => {},
+    }),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", "av-vid-off");
+      const eng = {
+        settings: opts.initialSettings,
+        audioReader: opts.audioReader ?? null,
+        cameraVideo: null,
+        setSettings(next) {
+          eng.settings = next;
+        },
+        setAudioReader(fn) {
+          eng.audioReader = fn;
+        },
+        setCameraVideo(v) {
+          eng.cameraVideo = v;
+        },
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      };
+      createdEngines.push(eng);
+      return /** @type {any} */ (eng);
+    },
+    createAudioPipeline(stream, opts) {
+      pipelineOpts.push(opts);
+      const outTrack = makeFakeTrack("audio", "av-aud-off");
+      const reader = () => ({ freqData: new Uint8Array(512), timeData: new Uint8Array(1024), sampleRate: 48000, fftSize: 1024 });
+      const pipe = {
+        bypassed: Boolean(opts.bypassed),
+        setMode: (m) => m,
+        setBypass(b) {
+          pipe.bypassed = b;
+          bypassCalls.push(b);
+          return b;
+        },
+        isDisposed: () => false,
+        getContextState: () => (pipe.bypassed ? "none" : "running"),
+        readSamples: reader,
+        getOutputTrack: () => outTrack,
+        async dispose() {
+          for (const t of stream.getTracks()) t.stop();
+        },
+      };
+      return /** @type {any} */ (pipe);
+    },
+  });
+
+  const callStream = await mediaDevices.getUserMedia({ audio: true, video: true });
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(callStream.getAudioTracks().length, 1);
+  assert.equal(callStream.getVideoTracks().length, 1);
+  assert.equal(rawCalls.length, 1, "Starting OFF must acquire audio+video in one combined prompt");
+  assert.ok(rawCalls[0].audio && rawCalls[0].video);
+  assert.equal(pipelineOpts[0].bypassed, true);
+  assert.equal(bridge.getStatus().videoPassthroughActive, true);
+  assert.equal(bridge.getStatus().cameraLayerRunning, true);
+  assert.equal(createdEngines[0].audioReader, null);
+
+  await bridge.updateSettings({ enabled: true });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(createdEngines[0].settings.enabled, true);
+  assert.equal(bypassCalls[bypassCalls.length - 1], false);
+  assert.ok(createdEngines[0].audioReader !== null);
+  assert.equal(bridge.getStatus().videoPassthroughActive, false);
+  assert.equal(hwCam.stopped, true);
+  assert.equal(bridge.getStatus().cameraLayerRunning, false);
+
+  await bridge.uninstall();
+});
+
+Deno.test("updateSettings dispatches devicechange event only when enabled toggles and tolerates missing dispatchEvent", async () => {
+  const dispatched = [];
+  const mediaDevices = {
+    async getUserMedia() {
+      return makeFakeStream([]);
+    },
+    dispatchEvent(ev) {
+      dispatched.push(ev.type);
+      return true;
+    },
+  };
+
+  for (const interceptMode of [/** @type {const} */ ("replace"), /** @type {const} */ ("virtual-device")]) {
+    dispatched.length = 0;
+    const bridge = createAvatarMediaBridge({
+      mediaDevices: /** @type {any} */ (mediaDevices),
+      doc: null,
+      initialSettings: { enabled: true, interceptMode },
+    });
+
+    await bridge.updateSettings({ shader: "singularity", fps: 60 });
+    assert.equal(dispatched.length, 0, "Non-enabled patches must not dispatch devicechange");
+
+    await bridge.updateSettings({ enabled: false });
+    await bridge.updateSettings({ enabled: true });
+    assert.deepEqual(dispatched, ["devicechange", "devicechange"]);
+
+    await bridge.uninstall();
+  }
+
+  // Missing dispatchEvent must not throw
+  const minimalDevices = {
+    async getUserMedia() {
+      return makeFakeStream([]);
+    },
+  };
+  const minimalBridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (minimalDevices),
+    doc: null,
+  });
+  await minimalBridge.updateSettings({ enabled: false });
+  assert.equal(minimalBridge.getSettings().enabled, false);
+  await minimalBridge.uninstall();
+});
+
+Deno.test("rapid ON -> OFF -> ON stops late pending camera track and NotAllowedError on ON -> OFF preserves videoSession", async () => {
+  // 1. Rapid ON -> OFF -> ON while acquirePhysicalCameraStream is pending
+  {
+    let resolveCam;
+    let camTrack;
+    const mediaDevices = {
+      async getUserMedia(c) {
+        if (c.video) {
+          return await new Promise((r) => {
+            resolveCam = (stream) => r(stream);
+          });
+        }
+        return makeFakeStream([]);
+      },
+    };
+
+    const bridge = createAvatarMediaBridge({
+      mediaDevices: /** @type {any} */ (mediaDevices),
+      doc: null,
+      initialSettings: { enabled: true, camera: { enabled: false }, audio: { reactive: false } },
+      createCanvasElement: () => ({ width: 0, height: 0 }),
+      createVideoElement: () => ({
+        muted: false,
+        playsInline: false,
+        autoplay: false,
+        readyState: 4,
+        videoWidth: 1280,
+        videoHeight: 720,
+        srcObject: null,
+        play: async () => {},
+        pause: () => {},
+      }),
+      MediaStreamClass: /** @type {any} */ (function (tracks) {
+        return makeFakeStream(tracks);
+      }),
+      createEngine(_canvas, opts) {
+        const outTrack = makeFakeTrack("video", "av-vid");
+        return /** @type {any} */ ({
+          settings: opts.initialSettings,
+          setSettings() {},
+          setAudioReader() {},
+          setCameraVideo() {},
+          start() {},
+          captureStream: () => makeFakeStream([outTrack]),
+          dispose() {},
+        });
+      },
+    });
+
+    await mediaDevices.getUserMedia({ video: true });
+    const pOff = bridge.updateSettings({ enabled: false });
+    await new Promise((r) => setTimeout(r, 0));
+    const pOn = bridge.updateSettings({ enabled: true });
+
+    camTrack = makeFakeTrack("video", "late-hw-cam");
+    resolveCam(makeFakeStream([camTrack]));
+    await Promise.all([pOff, pOn]);
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(camTrack.stopped, true, "Late hardware camera track must be stopped when already back ON");
+    assert.equal(bridge.getStatus().cameraLayerRunning, false);
+
+    await bridge.uninstall();
+  }
+
+  // 2. NotAllowedError when switching ON -> OFF preserves session and sets actionable lastCameraError
+  {
+    const mediaDevices = {
+      async getUserMedia(c) {
+        if (c.video) {
+          const err = new Error("Permission denied");
+          err.name = "NotAllowedError";
+          throw err;
+        }
+        return makeFakeStream([]);
+      },
+    };
+
+    const bridge = createAvatarMediaBridge({
+      mediaDevices: /** @type {any} */ (mediaDevices),
+      doc: null,
+      initialSettings: { enabled: true, camera: { enabled: false }, audio: { reactive: false } },
+      createCanvasElement: () => ({ width: 0, height: 0 }),
+      MediaStreamClass: /** @type {any} */ (function (tracks) {
+        return makeFakeStream(tracks);
+      }),
+      createEngine(_canvas, opts) {
+        const outTrack = makeFakeTrack("video", "av-vid-perm");
+        return /** @type {any} */ ({
+          settings: opts.initialSettings,
+          setSettings() {},
+          setAudioReader() {},
+          setCameraVideo() {},
+          start() {},
+          captureStream: () => makeFakeStream([outTrack]),
+          dispose() {},
+        });
+      },
+    });
+
+    await mediaDevices.getUserMedia({ video: true });
+    await bridge.updateSettings({ enabled: false });
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(bridge.getStatus().activeVideoSessions, 1);
+    assert.match(bridge.getStatus().lastCameraError ?? "", /camera access|permission/i);
+
+    // Toggling back ON clears the passthrough camera notice and recovers immediately
+    await bridge.updateSettings({ enabled: true });
+    assert.equal(bridge.getStatus().activeVideoSessions, 1);
+    assert.equal(bridge.getStatus().lastCameraError, null);
+
+    await bridge.uninstall();
+  }
 });

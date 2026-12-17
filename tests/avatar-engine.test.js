@@ -16,6 +16,10 @@ function createFakeWebGL2Canvas(options = {}) {
   const deletedPrograms = [];
   const deletedTextures = [];
   const deletedFramebuffers = [];
+  const clearCalls = [];
+  const drawCalls = [];
+  let lastClearColor = null;
+  let currentFramebuffer = null;
   const canvasListeners = new Map();
 
   const gl = {
@@ -43,6 +47,7 @@ function createFakeWebGL2Canvas(options = {}) {
     UNSIGNED_BYTE: 0x1401,
     FRAMEBUFFER: 0x8d40,
     COLOR_ATTACHMENT0: 0x8ce0,
+    COLOR_BUFFER_BIT: 0x4000,
     TRIANGLES: 0x0004,
 
     createShader: (type) => ({ id: nextId++, type, source: "" }),
@@ -132,16 +137,25 @@ function createFakeWebGL2Canvas(options = {}) {
     },
     generateMipmap() {},
     createFramebuffer: () => ({ id: nextId++ }),
-    bindFramebuffer() {},
+    bindFramebuffer(_target, fbo) {
+      currentFramebuffer = fbo ?? null;
+    },
     framebufferTexture2D() {},
     deleteFramebuffer(fbo) {
       deletedFramebuffers.push(fbo);
+    },
+    clearColor(r, g, b, a) {
+      lastClearColor = [r, g, b, a];
+    },
+    clear(mask) {
+      clearCalls.push({ mask, fbo: currentFramebuffer, color: lastClearColor });
     },
     viewport() {},
     drawArrays() {
       if (currentProgram) {
         currentProgram.drawCount++;
       }
+      drawCalls.push({ program: currentProgram, fbo: currentFramebuffer });
     },
   };
 
@@ -215,6 +229,8 @@ function createFakeWebGL2Canvas(options = {}) {
     deletedPrograms,
     deletedTextures,
     deletedFramebuffers,
+    clearCalls,
+    drawCalls,
     getCurrentProgram: () => currentProgram,
   };
 }
@@ -569,4 +585,125 @@ void main() {
   assert.ok(env.deletedPrograms.length >= 5);
   assert.ok(env.deletedTextures.length >= 4);
   assert.ok(env.deletedFramebuffers.length >= 2);
+});
+
+Deno.test("enabled: false renders raw unmirrored/unblurred camera passthrough directly to default framebuffer and resizes canvas", () => {
+  const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+  let audioReaderCalls = 0;
+
+  const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+    initialSettings: {
+      enabled: false,
+      shader: "voice",
+      resolution: "720p",
+      camera: { enabled: true, mirror: true, blur: true },
+    },
+    cameraVideo: { readyState: 4, videoWidth: 1920, videoHeight: 1080 },
+    audioReader: () => {
+      audioReaderCalls++;
+      return null;
+    },
+    doc: null,
+  });
+
+  const stream = engine.captureStream(30);
+  assert.equal(stream.getVideoTracks().length, 1);
+
+  engine.renderFrame(1000);
+
+  const cameraPrepProg = env.createdPrograms.find((p) => p.fsSource === CAMERA_PREP_FRAGMENT_SHADER);
+  const compositeProg = env.createdPrograms.find((p) => p.fsSource.includes("u_shaderTex"));
+  assert.ok(cameraPrepProg && compositeProg);
+
+  assert.equal(audioReaderCalls, 0, "Disabled engine must not poll audioReader()");
+  assert.equal(cameraPrepProg.drawCount, 1);
+  assert.equal(compositeProg.drawCount, 0);
+  assert.equal(env.drawCalls.length, 1);
+  assert.strictEqual(env.drawCalls[0].program, cameraPrepProg);
+  assert.equal(env.drawCalls[0].fbo, null, "Passthrough must draw directly to default framebuffer");
+  assert.equal(cameraPrepProg.uniformValues.get("u_cameraMirror"), 0);
+  assert.equal(cameraPrepProg.uniformValues.get("u_cameraBlur"), 0);
+  assert.deepEqual(cameraPrepProg.uniformValues.get("u_cameraResolution"), [1920, 1080]);
+  assert.equal(env.canvas.width, 1920);
+  assert.equal(env.canvas.height, 1080);
+
+  if (env.capturedTracks[0].initialFps === 0) {
+    assert.equal(env.capturedTracks[0].requestFrameCalls, 1);
+  }
+
+  // Re-enabling restores configured avatar resolution and renders active shader again
+  engine.setSettings({ enabled: true });
+  assert.equal(env.canvas.width, 1280);
+  assert.equal(env.canvas.height, 720);
+
+  engine.renderFrame(1033);
+  assert.equal(env.drawCalls.length > 1, true);
+  assert.notStrictEqual(env.drawCalls[env.drawCalls.length - 1].program, cameraPrepProg);
+
+  engine.dispose();
+});
+
+Deno.test("enabled: false without ready camera clears default framebuffer, purges stale pixels, and survives upload errors", () => {
+  const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+  const rafQueue = [];
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+
+  globalThis.requestAnimationFrame = (cb) => {
+    rafQueue.push(cb);
+    return rafQueue.length;
+  };
+  globalThis.cancelAnimationFrame = () => {};
+
+  try {
+    const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+      initialSettings: { enabled: false, shader: "singularity" },
+      cameraVideo: null,
+      doc: /** @type {any} */ ({
+        hidden: false,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    });
+
+    engine.captureStream(30);
+    engine.renderFrame(1000);
+
+    assert.equal(env.drawCalls.length, 0, "No shader draw when disabled with no camera");
+    assert.equal(env.clearCalls.length, 1);
+    assert.equal(env.clearCalls[0].fbo, null);
+    assert.equal(env.clearCalls[0].mask, env.gl.COLOR_BUFFER_BIT);
+    assert.deepEqual(env.clearCalls[0].color, [0.04, 0.05, 0.07, 1.0]);
+
+    // Upload live camera pixels, then remove cameraVideo -> stale texture must be cleared
+    engine.setCameraVideo({ readyState: 4, videoWidth: 640, videoHeight: 480 });
+    engine.renderFrame(1033);
+    assert.equal(env.drawCalls.length, 1);
+
+    const uploadsBeforeClear = env.texImageCalls.length;
+    engine.setCameraVideo(null);
+    engine.renderFrame(1066);
+    const clearUploads = env.texImageCalls
+      .slice(uploadsBeforeClear)
+      .filter((args) => args[3] === 1 && args[4] === 1 && args[8] instanceof Uint8Array);
+    assert.equal(clearUploads.length, 1);
+    assert.deepEqual(Array.from(clearUploads[0][8]), [0, 0, 0, 255]);
+    assert.equal(env.clearCalls.length, 2);
+
+    // Throwing uploadCameraTexture in disabled mode keeps RAF loop and requestFrame alive
+    engine.setCameraVideo({ readyState: 4, videoWidth: 640, videoHeight: 480 });
+    engine.start();
+    const callsBeforeErr = env.capturedTracks[0].requestFrameCalls;
+    env.setThrowOnCameraTexImage(true);
+    rafQueue.shift()(performance.now() + 50);
+    assert.equal(rafQueue.length, 1, "RAF loop must continue when uploadCameraTexture throws while disabled");
+    if (env.capturedTracks[0].initialFps === 0) {
+      assert.equal(env.capturedTracks[0].requestFrameCalls, callsBeforeErr + 1);
+    }
+
+    engine.dispose();
+  } finally {
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancelRaf;
+  }
 });

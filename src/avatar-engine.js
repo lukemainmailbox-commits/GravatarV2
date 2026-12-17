@@ -307,10 +307,11 @@ export function createAvatarEngine(canvas, options = {}) {
    * @returns {AvatarSettings}
    */
   function setSettings(next) {
+    const prevEnabled = settings.enabled;
     const prevRes = settings.resolution;
     const prevFps = settings.fps;
     settings = mergeAvatarSettings(settings, next);
-    if (autoSizeCanvas && settings.resolution !== prevRes) {
+    if (autoSizeCanvas && ((!prevEnabled && settings.enabled) || settings.resolution !== prevRes)) {
       const dims = resolveAvatarDimensions(settings.resolution);
       setSize(dims.width, dims.height);
     }
@@ -489,6 +490,26 @@ export function createAvatarEngine(canvas, options = {}) {
     }
   }
 
+  function finishFrame(now) {
+    for (const track of capturedVideoTracks) {
+      if (typeof track.requestFrame === "function") {
+        try {
+          track.requestFrame();
+        } catch {
+          // Ignore manual frame push errors on ended tracks
+        }
+      }
+    }
+
+    framesRendered++;
+    fpsWindowFrames++;
+    if (now - fpsWindowStart >= 500) {
+      measuredFps = Math.round((fpsWindowFrames * 1000) / (now - fpsWindowStart));
+      fpsWindowFrames = 0;
+      fpsWindowStart = now;
+    }
+  }
+
   /**
    * Renders a single frame of the active avatar shader (and optional camera composite).
    *
@@ -497,6 +518,70 @@ export function createAvatarEngine(canvas, options = {}) {
    */
   function renderFrame(now = performance.now()) {
     if (disposed) return;
+
+    if (!settings.enabled) {
+      lastFrameNow = now;
+      analyzer.reset();
+
+      let camUploaded = false;
+      if (cameraVideo) {
+        try {
+          camUploaded = uploadCameraTexture(gl, cameraTex, cameraVideo, false);
+          if (camUploaded) {
+            cameraTexHasLivePixels = true;
+          }
+        } catch {
+          camUploaded = false;
+        }
+      } else if (cameraTexHasLivePixels) {
+        try {
+          clearCameraTexture(gl, cameraTex);
+        } catch {
+          // Ignore transient GPU texture reset errors
+        }
+        cameraTexHasLivePixels = false;
+      }
+
+      const hasLiveCamera = camUploaded || (Boolean(cameraVideo) && cameraTexHasLivePixels);
+      if (hasLiveCamera) {
+        const camW = cameraVideo?.videoWidth ?? 0;
+        const camH = cameraVideo?.videoHeight ?? 0;
+        if (autoSizeCanvas && camW > 0 && camH > 0) {
+          setSize(camW, camH);
+        }
+        gl.bindVertexArray(vao);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.useProgram(programs.cameraPrep);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, cameraTex);
+
+        if (uCameraPrep.resolution !== null) gl.uniform2f(uCameraPrep.resolution, canvas.width, canvas.height);
+        if (uCameraPrep.cameraResolution !== null) {
+          gl.uniform2f(
+            uCameraPrep.cameraResolution,
+            camW > 0 ? camW : canvas.width,
+            camH > 0 ? camH : canvas.height
+          );
+        }
+        if (uCameraPrep.cameraTex !== null) gl.uniform1i(uCameraPrep.cameraTex, 1);
+        if (uCameraPrep.cameraMirror !== null) gl.uniform1f(uCameraPrep.cameraMirror, 0.0);
+        if (uCameraPrep.cameraBlur !== null) gl.uniform1f(uCameraPrep.cameraBlur, 0.0);
+
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        if (typeof gl.clearColor === "function" && typeof gl.clear === "function") {
+          gl.clearColor(0.04, 0.05, 0.07, 1.0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        }
+      }
+
+      finishFrame(now);
+      return;
+    }
 
     const rawDt = Math.max(0, Math.min((now - lastFrameNow) * 0.001, 0.1));
     lastFrameNow = now;
@@ -764,23 +849,7 @@ export function createAvatarEngine(canvas, options = {}) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    for (const track of capturedVideoTracks) {
-      if (typeof track.requestFrame === "function") {
-        try {
-          track.requestFrame();
-        } catch {
-          // Ignore manual frame push errors on ended tracks
-        }
-      }
-    }
-
-    framesRendered++;
-    fpsWindowFrames++;
-    if (now - fpsWindowStart >= 500) {
-      measuredFps = Math.round((fpsWindowFrames * 1000) / (now - fpsWindowStart));
-      fpsWindowFrames = 0;
-      fpsWindowStart = now;
-    }
+    finishFrame(now);
   }
 
   function clearLoopTimers() {

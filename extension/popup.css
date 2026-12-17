@@ -191,6 +191,30 @@ body.options-page {
   background: #05070b;
 }
 
+.preview-frame.is-paused #preview-canvas {
+  opacity: 0.4;
+  filter: grayscale(0.6);
+}
+
+.preview-paused-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: rgba(11, 13, 18, 0.85);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+}
+
+.preview-paused-badge[hidden] {
+  display: none;
+}
+
 #preview-canvas {
   display: block;
   width: 100%;
@@ -473,6 +497,7 @@ textarea {
   .panel,
   .group-box,
   .preview-frame,
+  .preview-paused-badge,
   .status-line,
   .control-row select,
   .control-row input[type="text"],

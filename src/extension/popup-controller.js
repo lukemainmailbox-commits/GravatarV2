@@ -148,6 +148,8 @@ export function createPopupController(deps = {}) {
     errorText: /** @type {HTMLElement | null} */ (doc.getElementById("popup-error-text")),
     permissionSetupBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("permission-setup-btn")),
     statusLine: /** @type {HTMLElement} */ (doc.getElementById("popup-status")),
+    previewFrame: /** @type {HTMLElement | null} */ (doc.getElementById("preview-frame")),
+    previewPausedBadge: /** @type {HTMLElement | null} */ (doc.getElementById("preview-paused-badge")),
     canvas: /** @type {HTMLCanvasElement} */ (doc.getElementById("preview-canvas")),
     previewFps: /** @type {HTMLElement} */ (doc.getElementById("preview-fps")),
     resetViewBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("reset-view-btn")),
@@ -288,10 +290,11 @@ export function createPopupController(deps = {}) {
    */
   function getPreviewEngineSettings() {
     if (!previewCameraActive || settings.camera.enabled) {
-      return settings;
+      return settings.enabled ? settings : { ...settings, enabled: true };
     }
     return {
       ...settings,
+      enabled: true,
       camera: {
         ...settings.camera,
         enabled: true,
@@ -529,6 +532,10 @@ export function createPopupController(deps = {}) {
     el.statusDot.classList.toggle("active", settings.enabled);
     el.enabledBtn.setAttribute("aria-pressed", String(settings.enabled));
     el.enabledBtn.textContent = settings.enabled ? "Avatar On" : "Avatar Off";
+    el.previewFrame?.classList?.toggle("is-paused", !settings.enabled);
+    if (el.previewPausedBadge) {
+      el.previewPausedBadge.hidden = settings.enabled;
+    }
 
     el.motionBtn.setAttribute("aria-pressed", String(settings.reducedMotion));
     el.motionBtn.textContent = settings.reducedMotion ? "Motion Reduced" : "Reduce Motion";
@@ -823,6 +830,10 @@ export function createPopupController(deps = {}) {
       return;
     }
     if (s.activeVideoSessions > 0 || s.activeAudioPipelines > 0) {
+      if (!s.enabled || s.videoPassthroughActive) {
+        el.statusLine.textContent = "Avatar off — passing through real camera/mic";
+        return;
+      }
       const parts = [
         `Live in call (${formatShaderLabel(s.shader)})`,
         s.activeVideoSessions > 0 ? `${s.activeVideoSessions} video` : null,

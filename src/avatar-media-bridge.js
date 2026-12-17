@@ -51,6 +51,7 @@ export const VIRTUAL_GROUP_ID = "shader-avatar-group";
  * @property {string} shader
  * @property {number} activeVideoSessions
  * @property {number} activeAudioPipelines
+ * @property {boolean} videoPassthroughActive
  * @property {boolean} cameraLayerRunning
  * @property {boolean} audioReactiveRunning
  * @property {string} audioContextState
@@ -211,9 +212,8 @@ export function stripVirtualDeviceId(trackConstraint, virtualId) {
  */
 export function shouldInterceptVideo(constraints, settings) {
   if (!constraints || !constraints.video) return false;
-  if (!settings.enabled) return false;
   if (extractRequestedDeviceId(constraints.video) === VIRTUAL_CAMERA_ID) {
-    return true;
+    return Boolean(settings.enabled);
   }
   return settings.interceptMode === "replace";
 }
@@ -227,11 +227,11 @@ export function shouldInterceptVideo(constraints, settings) {
  */
 export function shouldInterceptAudio(constraints, settings) {
   if (!constraints || !constraints.audio) return false;
-  if (!settings.enabled) return false;
   if (extractRequestedDeviceId(constraints.audio) === VIRTUAL_MIC_ID) {
-    return true;
+    return Boolean(settings.enabled);
   }
   if (settings.interceptMode !== "replace") return false;
+  if (!settings.enabled) return true;
   return Boolean(settings.audio.reactive || settings.audio.mode !== "passthrough");
 }
 
@@ -505,6 +505,7 @@ export function createAvatarMediaBridge(options) {
       shader: settings.shader,
       activeVideoSessions: videoSessions.size,
       activeAudioPipelines: audioSessions.size,
+      videoPassthroughActive: Boolean(!settings.enabled && videoSessions.size > 0),
       cameraLayerRunning,
       audioReactiveRunning,
       audioContextState,
@@ -525,10 +526,14 @@ export function createAvatarMediaBridge(options) {
     }
   }
 
-  function syncAudioReaderAcrossVideos() {
-    const reader = primaryAudioPipeline && !primaryAudioPipeline.isDisposed()
+  function getActiveAudioReader() {
+    return settings.enabled && primaryAudioPipeline && !primaryAudioPipeline.isDisposed()
       ? primaryAudioPipeline.readSamples
       : null;
+  }
+
+  function syncAudioReaderAcrossVideos() {
+    const reader = getActiveAudioReader();
     for (const session of videoSessions) {
       session.engine.setAudioReader(reader);
     }
@@ -660,6 +665,10 @@ export function createAvatarMediaBridge(options) {
     emitStatus();
   }
 
+  function needsPhysicalCamera() {
+    return Boolean(videoSessions.size > 0 && (!settings.enabled || settings.camera.enabled));
+  }
+
   /**
    * Coordinates a single shared physical webcam stream across all active
    * `VideoSession`s, handling rapid toggles via `sharedCamDirty` re-sync,
@@ -673,9 +682,10 @@ export function createAvatarMediaBridge(options) {
     const desiredDeviceId = typeof settings.camera.deviceId === "string"
       ? settings.camera.deviceId.trim()
       : "";
-    const wantsCamera = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+    const wantsCamera = needsPhysicalCamera();
 
     if (!wantsCamera) {
+      lastCameraError = null;
       if (preAcquiredCamStream) teardownHardwareStream(preAcquiredCamStream);
       if (sharedCamPending) {
         sharedCamDirty = true;
@@ -712,7 +722,7 @@ export function createAvatarMediaBridge(options) {
     try {
       do {
         sharedCamDirty = false;
-        const stillWants = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+        const stillWants = needsPhysicalCamera();
         if (!stillWants) {
           if (localPreStream) {
             teardownHardwareStream(localPreStream);
@@ -750,7 +760,7 @@ export function createAvatarMediaBridge(options) {
         const camStream = localPreStream ?? await acquirePhysicalCameraStream(constraintToUse);
         localPreStream = null;
 
-        const postAcquireWants = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+        const postAcquireWants = needsPhysicalCamera();
         const postAcquireDeviceId = typeof settings.camera.deviceId === "string"
           ? settings.camera.deviceId.trim()
           : "";
@@ -773,7 +783,7 @@ export function createAvatarMediaBridge(options) {
           await videoEl.play();
         }
 
-        const postPlayWants = Boolean(settings.enabled && settings.camera.enabled && videoSessions.size > 0);
+        const postPlayWants = needsPhysicalCamera();
         const postPlayDeviceId = typeof settings.camera.deviceId === "string"
           ? settings.camera.deviceId.trim()
           : "";
@@ -846,8 +856,11 @@ export function createAvatarMediaBridge(options) {
         localPreStream = null;
       }
       const errName = err && typeof err === "object" && "name" in err ? String(err.name) : "";
+      const isPermDenied = errName === "NotAllowedError" || errName === "PermissionDeniedError";
       const baseMsg = toErrorMessage(err, "Camera capture failed.");
-      lastCameraError = errName === "NotAllowedError" || errName === "PermissionDeniedError"
+      lastCameraError = isPermDenied && !settings.enabled
+        ? "Allow camera access on this tab to switch to real webcam (permission required)"
+        : isPermDenied
         ? `${baseMsg} (user gesture or camera permission required)`
         : baseMsg;
       teardownSharedCamera();
@@ -867,9 +880,7 @@ export function createAvatarMediaBridge(options) {
   async function createVideoSession(videoConstraint, preAcquiredCamStream = null) {
     const dims = resolveAvatarDimensions(settings.resolution);
     const canvas = createOffscreenCanvas(dims.width, dims.height);
-    const reader = primaryAudioPipeline && !primaryAudioPipeline.isDisposed()
-      ? primaryAudioPipeline.readSamples
-      : null;
+    const reader = getActiveAudioReader();
 
     const engine = engineFactory(canvas, {
       initialSettings: settings,
@@ -1000,6 +1011,7 @@ export function createAvatarMediaBridge(options) {
         AudioContextClass: options.AudioContextClass,
         MediaStreamClass: StreamCtor,
         mode: settings.audio.mode,
+        bypassed: !settings.enabled,
         ownsInputTracks: true,
         onStateChange() {
           emitStatus();
@@ -1137,7 +1149,7 @@ export function createAvatarMediaBridge(options) {
         interceptVideo &&
         constraints.audio &&
         constraints.video &&
-        settings.camera.enabled &&
+        (!settings.enabled || settings.camera.enabled) &&
         !sharedCamStream
       ) {
         const cleanedAudio = stripVirtualDeviceId(constraints.audio, VIRTUAL_MIC_ID);
@@ -1234,25 +1246,20 @@ export function createAvatarMediaBridge(options) {
    * @returns {Promise<AvatarSettings>}
    */
   async function updateSettings(patch) {
+    const prevEnabled = settings.enabled;
     settings = mergeAvatarSettings(settings, patch);
 
-    if (!settings.enabled) {
-      for (const session of [...videoSessions]) {
-        session.dispose();
-      }
-      for (const entry of [...audioSessions]) {
-        await entry.dispose();
-      }
-      primaryAudioPipeline = null;
-      syncAudioReaderAcrossVideos();
-      emitStatus();
-      return getSettings();
-    }
-
     for (const entry of audioSessions) {
-      entry.pipeline.setMode(settings.audio.mode);
+      if (!settings.enabled) {
+        entry.pipeline.setBypass?.(true);
+        entry.pipeline.setMode(settings.audio.mode);
+      } else {
+        entry.pipeline.setMode(settings.audio.mode);
+        entry.pipeline.setBypass?.(false);
+      }
     }
     if (
+      settings.enabled &&
       settings.audio.reactive &&
       settings.interceptMode === "replace" &&
       videoSessions.size > 0 &&
@@ -1275,6 +1282,17 @@ export function createAvatarMediaBridge(options) {
     }
 
     emitStatus();
+    if (
+      prevEnabled !== settings.enabled &&
+      typeof mediaDevices.dispatchEvent === "function" &&
+      typeof Event === "function"
+    ) {
+      try {
+        mediaDevices.dispatchEvent(new Event("devicechange"));
+      } catch {
+        // Ignore EventTarget dispatch errors on minimal mediaDevices mocks
+      }
+    }
     return getSettings();
   }
 

@@ -58,6 +58,7 @@ function createHarness(options = {}) {
   const runtimeMessageListeners = new Set();
   const appendedScripts = [];
   const postedMessages = [];
+  const portMessages = [];
 
   const syncData = options.syncData ?? {};
   const localData = options.localData ?? {};
@@ -173,6 +174,11 @@ function createHarness(options = {}) {
       value: class FakeMessageChannel {
         constructor() {
           const pair = createFakeChannelPair();
+          const origPost = pair.port1.postMessage.bind(pair.port1);
+          pair.port1.postMessage = (data) => {
+            portMessages.push(data);
+            origPost(data);
+          };
           this.port1 = pair.port1;
           this.port2 = pair.port2;
         }
@@ -198,6 +204,7 @@ function createHarness(options = {}) {
     fakeWindow,
     appendedScripts,
     postedMessages,
+    portMessages,
     bridgeResult,
     triggerStorageChange(changes) {
       for (const fn of storageChangedListeners) fn(changes);
@@ -389,5 +396,97 @@ Deno.test("content-script relays CUSTOM_SHADER_UPDATE from storage.local while r
   assert.equal(respStatus.installed, true);
 
   hWithBridge.cleanup();
+  h.cleanup();
+});
+
+Deno.test("content-script deduplicates identical _updatedAt echoes across storage.local and storage.sync while allowing newer stamps", async () => {
+  const h = createHarness({
+    syncData: { shaderAvatarSettings: { enabled: true, shader: "voice", _updatedAt: 100 } },
+  });
+
+  await new Promise((r) => setTimeout(r, 15));
+  const countSettingsUpdates = () =>
+    [...h.postedMessages, ...h.portMessages].filter((m) => m.type === "SETTINGS_UPDATE").length;
+
+  const initialCount = countSettingsUpdates();
+
+  // Two storage.onChanged events with identical _updatedAt (local + sync mirror)
+  h.triggerStorageChange({
+    shaderAvatarSettings: {
+      newValue: { enabled: false, shader: "voice", _updatedAt: 500 },
+    },
+  });
+  h.triggerStorageChange({
+    shaderAvatarSettings: {
+      newValue: { enabled: false, shader: "voice", _updatedAt: 500 },
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(
+    countSettingsUpdates() - initialCount,
+    1,
+    "Duplicate _updatedAt storage.onChanged echo must emit only 1 SETTINGS_UPDATE"
+  );
+  assert.equal(h.bridgeResult.bridge.getSettings().enabled, false);
+
+  // Older stamp is ignored
+  h.triggerStorageChange({
+    shaderAvatarSettings: {
+      newValue: { enabled: true, shader: "voice", _updatedAt: 400 },
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(countSettingsUpdates() - initialCount, 1);
+  assert.equal(h.bridgeResult.bridge.getSettings().enabled, false);
+
+  // Newer stamp propagates normally
+  h.triggerStorageChange({
+    shaderAvatarSettings: {
+      newValue: { enabled: true, shader: "singularity", _updatedAt: 600 },
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(countSettingsUpdates() - initialCount, 2);
+  assert.equal(h.bridgeResult.bridge.getSettings().enabled, true);
+  assert.equal(h.bridgeResult.bridge.getSettings().shader, "singularity");
+
+  h.cleanup();
+});
+
+Deno.test("late SETTINGS_REQUEST still forces hydration for same _updatedAt and missing _updatedAt relays safely", async () => {
+  const h = createHarness({
+    bootBridge: false,
+    syncData: { shaderAvatarSettings: { enabled: false, shader: "singularity", _updatedAt: 500 } },
+  });
+
+  // Initial pushStoredSettings() runs on content-script startup and sets latestObservedStamp = 500
+  await new Promise((r) => setTimeout(r, 15));
+  const beforeBridgeCount = h.postedMessages.filter((m) => m.type === "SETTINGS_UPDATE").length;
+  assert.equal(beforeBridgeCount, 1);
+
+  // Late-booting page-bridge sends SETTINGS_REQUEST -> must force-deliver _updatedAt: 500
+  const lateBridge = bootPageBridge(h.fakeWindow);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(lateBridge.bridge?.getSettings().enabled, false);
+  assert.equal(lateBridge.bridge?.getSettings().shader, "singularity");
+
+  // Payloads lacking _updatedAt (stamp === 0) must still relay safely
+  const updatesBeforeNoStamp = [...h.postedMessages, ...h.portMessages].filter(
+    (m) => m.type === "SETTINGS_UPDATE"
+  ).length;
+  h.triggerStorageChange({
+    shaderAvatarSettings: {
+      newValue: { enabled: true, shader: "voice" },
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  const updatesAfterNoStamp = [...h.postedMessages, ...h.portMessages].filter(
+    (m) => m.type === "SETTINGS_UPDATE"
+  ).length;
+  assert.equal(updatesAfterNoStamp - updatesBeforeNoStamp, 1);
+  assert.equal(lateBridge.bridge?.getSettings().enabled, true);
+
+  lateBridge.dispose();
   h.cleanup();
 });

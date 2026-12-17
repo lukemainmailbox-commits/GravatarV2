@@ -65,6 +65,10 @@ function createFakeAudioEnv(initialState = "running") {
   const sourceStreams = [];
   let closed = false;
   let resumeCalls = 0;
+  let contextCount = 0;
+  let highpassNode = null;
+  let compressorNode = null;
+  const gainNodes = [];
 
   function makeParam(initial = 0) {
     const param = {
@@ -103,6 +107,7 @@ function createFakeAudioEnv(initialState = "running") {
 
   class FakeAudioContext {
     constructor() {
+      contextCount++;
       this.state = initialState;
       this.sampleRate = 48000;
       this.currentTime = 1.5;
@@ -147,6 +152,7 @@ function createFakeAudioEnv(initialState = "running") {
       const node = makeNode("highpass");
       node.type = "lowpass";
       node.frequency = makeParam(350);
+      highpassNode = node;
       return node;
     }
     createDynamicsCompressor() {
@@ -156,11 +162,13 @@ function createFakeAudioEnv(initialState = "running") {
       node.ratio = makeParam(1);
       node.attack = makeParam(0.003);
       node.release = makeParam(0.25);
+      compressorNode = node;
       return node;
     }
     createGain() {
       const node = makeNode("gain");
       node.gain = makeParam(1);
+      gainNodes.push(node);
       return node;
     }
     createMediaStreamDestination() {
@@ -179,7 +187,11 @@ function createFakeAudioEnv(initialState = "running") {
     sourceStreams,
     isClosed: () => closed,
     getResumeCalls: () => resumeCalls,
+    getContextCount: () => contextCount,
     getContext: () => ctxInstance,
+    getHighpass: () => highpassNode,
+    getCompressor: () => compressorNode,
+    getOutGain: () => (gainNodes.length > 1 ? gainNodes[gainNodes.length - 1] : null),
     outStream,
     outTrack,
   };
@@ -464,4 +476,201 @@ Deno.test("handles track cloning (clone -> stop original) without killing live c
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(pipeline.isDisposed(), true);
   assert.equal(inTrack.stopped, true);
+});
+
+Deno.test("setBypass(true)/setBypass(false) preserves inputTrack and toggles readSamples cleanly", async () => {
+  const env = createFakeAudioEnv("running");
+  const inTrack = createFakeTrack("audio", "bypass-mic");
+  const inStream = {
+    getTracks: () => [inTrack],
+    getAudioTracks: () => [inTrack],
+  };
+
+  const pipeline = createAvatarAudioPipeline(/** @type {any} */ (inStream), {
+    AudioContextClass: /** @type {any} */ (env.FakeAudioContext),
+    mode: "passthrough",
+  });
+
+  assert.equal(pipeline.isBypassed(), false);
+  assert.ok(pipeline.readSamples() !== null);
+
+  assert.equal(pipeline.setBypass(true), true);
+  assert.equal(pipeline.isBypassed(), true);
+  assert.equal(pipeline.isMuted(), false);
+  assert.equal(pipeline.isDisposed(), false);
+  assert.equal(inTrack.stopped, false);
+  assert.equal(pipeline.readSamples(), null);
+
+  assert.equal(pipeline.setBypass(false), false);
+  assert.equal(pipeline.isBypassed(), false);
+  assert.ok(pipeline.readSamples() !== null);
+
+  await pipeline.dispose();
+});
+
+Deno.test("studio mode setBypass(true) flattens DSP nodes and restores studio or mute on setBypass(false)", async () => {
+  const env = createFakeAudioEnv("running");
+  const inTrack = createFakeTrack("audio", "studio-bypass-mic");
+  const inStream = {
+    getTracks: () => [inTrack],
+    getAudioTracks: () => [inTrack],
+  };
+
+  const pipeline = createAvatarAudioPipeline(/** @type {any} */ (inStream), {
+    AudioContextClass: /** @type {any} */ (env.FakeAudioContext),
+    mode: "studio",
+  });
+
+  const hp = env.getHighpass();
+  const comp = env.getCompressor();
+  const outGain = env.getOutGain();
+  assert.ok(hp && comp && outGain);
+  assert.equal(hp.frequency.value, 85);
+  assert.equal(comp.threshold.value, -18);
+  assert.equal(comp.knee.value, 12);
+  assert.equal(comp.ratio.value, 3);
+  assert.equal(outGain.gain.value, 1.05);
+
+  // Even when mode is "mute", setBypass(true) flattens DSP to 1.0 passthrough
+  pipeline.setMode("mute");
+  assert.equal(outGain.gain.value, 0.0);
+  pipeline.setBypass(true);
+  assert.equal(hp.frequency.value, 10);
+  assert.equal(comp.threshold.value, 0);
+  assert.equal(comp.knee.value, 0);
+  assert.equal(comp.ratio.value, 1);
+  assert.equal(outGain.gain.value, 1.0);
+  assert.equal(pipeline.isMuted(), false);
+
+  // Restoring bypass re-applies "mute" gain, and switching back to "studio" restores DSP
+  pipeline.setBypass(false);
+  assert.equal(outGain.gain.value, 0.0);
+  assert.equal(pipeline.isMuted(), true);
+
+  pipeline.setMode("studio");
+  assert.equal(hp.frequency.value, 85);
+  assert.equal(comp.threshold.value, -18);
+  assert.equal(comp.knee.value, 12);
+  assert.equal(comp.ratio.value, 3);
+  assert.equal(outGain.gain.value, 1.05);
+
+  await pipeline.dispose();
+});
+
+Deno.test("native passthrough with bypassed: true defers AudioContext creation until setBypass(false) and disposes cleanly while bypassed", async () => {
+  // 1. Deferred creation until setBypass(false)
+  {
+    const env = createFakeAudioEnv("running");
+    const nativeTrack = createFakeTrack("audio", "lazy-mic-1");
+    const inStream = {
+      getTracks: () => [nativeTrack],
+      getAudioTracks: () => [nativeTrack],
+    };
+
+    const pipeline = createAvatarAudioPipeline(/** @type {any} */ (inStream), {
+      AudioContextClass: /** @type {any} */ (env.FakeAudioContext),
+      MediaStreamClass: /** @type {any} */ (function (tracks) {
+        return { getAudioTracks: () => tracks, getTracks: () => tracks };
+      }),
+      mode: "passthrough",
+      bypassed: true,
+    });
+
+    assert.strictEqual(pipeline.getOutputTrack(), nativeTrack);
+    assert.equal(env.getContextCount(), 0);
+    assert.equal(pipeline.getContextState(), "none");
+    assert.equal(pipeline.readSamples(), null);
+    assert.equal(env.sourceStreams.length, 0);
+
+    pipeline.setBypass(false);
+    assert.equal(env.getContextCount(), 1);
+    assert.equal(pipeline.getContextState(), "running");
+    assert.equal(env.sourceStreams.length, 1);
+    assert.notStrictEqual(env.sourceStreams[0].getAudioTracks()[0], nativeTrack);
+    assert.ok(pipeline.readSamples() !== null);
+
+    await pipeline.dispose();
+  }
+
+  // 2. Dispose while still bypassed (audioCtx === null)
+  {
+    const env = createFakeAudioEnv("running");
+    const nativeTrack = createFakeTrack("audio", "lazy-mic-2");
+    const inStream = {
+      getTracks: () => [nativeTrack],
+      getAudioTracks: () => [nativeTrack],
+    };
+
+    const pipeline = createAvatarAudioPipeline(/** @type {any} */ (inStream), {
+      AudioContextClass: /** @type {any} */ (env.FakeAudioContext),
+      mode: "passthrough",
+      bypassed: true,
+      ownsInputTracks: true,
+    });
+
+    await pipeline.dispose();
+    assert.equal(pipeline.isDisposed(), true);
+    assert.equal(env.getContextCount(), 0);
+    assert.equal(nativeTrack.stopped, true);
+  }
+});
+
+Deno.test("mutedByExtension preserves call-app mute across bypass while restoring extension mute on bypass", async () => {
+  const env = createFakeAudioEnv("running");
+  const nativeTrack = createFakeTrack("audio", "mute-ownership-mic");
+  const inStream = {
+    getTracks: () => [nativeTrack],
+    getAudioTracks: () => [nativeTrack],
+  };
+
+  const pipeline = createAvatarAudioPipeline(/** @type {any} */ (inStream), {
+    AudioContextClass: /** @type {any} */ (env.FakeAudioContext),
+    mode: "passthrough",
+  });
+
+  // 1. External call-app mute must survive setBypass(true) and setBypass(false)
+  nativeTrack.enabled = false;
+  pipeline.setBypass(true);
+  assert.equal(nativeTrack.enabled, false, "External call-app mute must not be overwritten on bypass");
+  pipeline.setBypass(false);
+  assert.equal(nativeTrack.enabled, false, "External call-app mute must remain preserved after un-bypass");
+
+  // Re-enable from call app, then mute via extension mode = "mute"
+  nativeTrack.enabled = true;
+  pipeline.setMode("mute");
+  assert.equal(nativeTrack.enabled, false);
+  pipeline.setBypass(true);
+  assert.equal(nativeTrack.enabled, true, "Bypass must unmute track when mutedByExtension === true");
+  pipeline.setBypass(false);
+  assert.equal(nativeTrack.enabled, false, "Un-bypass must re-apply mode === 'mute'");
+
+  await pipeline.dispose();
+});
+
+Deno.test("setMode('mute') while bypassed defers track muting until setBypass(false), and setBypass after dispose is a no-op", async () => {
+  const env = createFakeAudioEnv("running");
+  const nativeTrack = createFakeTrack("audio", "deferred-mute-mic");
+  const inStream = {
+    getTracks: () => [nativeTrack],
+    getAudioTracks: () => [nativeTrack],
+  };
+
+  const pipeline = createAvatarAudioPipeline(/** @type {any} */ (inStream), {
+    AudioContextClass: /** @type {any} */ (env.FakeAudioContext),
+    mode: "passthrough",
+    bypassed: true,
+  });
+
+  assert.equal(pipeline.setMode("mute"), "mute");
+  assert.equal(pipeline.getMode(), "mute");
+  assert.equal(nativeTrack.enabled, true, "Must not mute inputTrack while bypassed");
+  assert.equal(env.getContextCount(), 0, "setMode while bypassed must not instantiate AudioContext");
+
+  pipeline.setBypass(false);
+  assert.equal(env.getContextCount(), 1);
+  assert.equal(nativeTrack.enabled, false, "Track mutes once bypass is cleared");
+
+  await pipeline.dispose();
+  assert.equal(pipeline.setBypass(true), false);
+  assert.equal(pipeline.isBypassed(), false);
 });
