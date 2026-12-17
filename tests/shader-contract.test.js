@@ -3,6 +3,7 @@ import {
   VERTEX_SHADER,
   SINGULARITY_FRAGMENT_SHADER,
   VOICE_ORB_FRAGMENT_SHADER,
+  CAMERA_PREP_FRAGMENT_SHADER,
   COMPOSITE_FRAGMENT_SHADER,
 } from "../src/shaders/avatar-shaders.js";
 
@@ -273,4 +274,20 @@ Deno.test("index.html passes rawDt (not reduced-motion-scaled dt) to analyzer.up
     /analyzer\.update\([\s\S]*?,\s*rawDt\s*\)/,
     "index.html should pass rawDt to analyzer.update() so reducedMotion does not slow audio envelopes"
   );
+});
+
+Deno.test("CAMERA_PREP_FRAGMENT_SHADER has valid GLSL ES 3.00 structure and required privacy-blur uniforms", () => {
+  assert.ok(
+    CAMERA_PREP_FRAGMENT_SHADER.trimStart().startsWith("#version 300 es"),
+    "CAMERA_PREP_FRAGMENT_SHADER must start with #version 300 es"
+  );
+  assertBalancedDelimiters(CAMERA_PREP_FRAGMENT_SHADER, "fs-camera-prep");
+  assert.match(CAMERA_PREP_FRAGMENT_SHADER, /uniform\s+vec2\s+u_resolution\s*;/);
+  assert.match(CAMERA_PREP_FRAGMENT_SHADER, /uniform\s+vec2\s+u_cameraResolution\s*;/);
+  assert.match(CAMERA_PREP_FRAGMENT_SHADER, /uniform\s+sampler2D\s+u_cameraTex\s*;/);
+  assert.match(CAMERA_PREP_FRAGMENT_SHADER, /uniform\s+float\s+u_cameraMirror\s*;/);
+  assert.match(CAMERA_PREP_FRAGMENT_SHADER, /uniform\s+float\s+u_cameraBlur\s*;/);
+  assert.match(CAMERA_PREP_FRAGMENT_SHADER, /out\s+vec4\s+fragColor\s*;/);
+  assert.match(CAMERA_PREP_FRAGMENT_SHADER, /texture\s*\(\s*u_cameraTex/);
+  assert.match(CAMERA_PREP_FRAGMENT_SHADER, /textureLod\s*\(\s*u_cameraTex/);
 });

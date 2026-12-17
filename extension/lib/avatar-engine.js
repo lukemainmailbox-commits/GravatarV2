@@ -11,6 +11,7 @@ import {
 import {
   initCameraTexture,
   uploadCameraTexture,
+  clearCameraTexture,
   createShaderLayerTarget,
   resizeShaderLayerTarget,
   computeFrameCameraUniforms,
@@ -19,6 +20,7 @@ import {
   VERTEX_SHADER,
   SINGULARITY_FRAGMENT_SHADER,
   VOICE_ORB_FRAGMENT_SHADER,
+  CAMERA_PREP_FRAGMENT_SHADER,
   COMPOSITE_FRAGMENT_SHADER,
   DEFAULT_CUSTOM_FRAGMENT_SHADER,
   DEFAULT_SINGULARITY_CAMERA,
@@ -160,6 +162,7 @@ export function createAvatarEngine(canvas, options = {}) {
     voice: createProgram(gl, VERTEX_SHADER, VOICE_ORB_FRAGMENT_SHADER),
     singularity: createProgram(gl, VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER),
     custom: createProgram(gl, VERTEX_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER),
+    cameraPrep: createProgram(gl, VERTEX_SHADER, CAMERA_PREP_FRAGMENT_SHADER),
     composite: createProgram(gl, VERTEX_SHADER, COMPOSITE_FRAGMENT_SHADER),
   };
 
@@ -173,6 +176,13 @@ export function createAvatarEngine(canvas, options = {}) {
 
   const cameraTex = initCameraTexture(gl);
   const shaderLayerTarget = createShaderLayerTarget(gl, canvas.width, canvas.height);
+  const cameraInputTexUnit = gl.TEXTURE3 ?? (gl.TEXTURE2 + 1);
+  const cameraInputTarget = createShaderLayerTarget(
+    gl,
+    canvas.width,
+    canvas.height,
+    cameraInputTexUnit
+  );
 
   const uVoice = {
     resolution: gl.getUniformLocation(programs.voice, "u_resolution"),
@@ -204,6 +214,14 @@ export function createAvatarEngine(canvas, options = {}) {
     audioTex: gl.getUniformLocation(programs.singularity, "u_audioTex"),
   };
 
+  const uCameraPrep = {
+    resolution: gl.getUniformLocation(programs.cameraPrep, "u_resolution"),
+    cameraResolution: gl.getUniformLocation(programs.cameraPrep, "u_cameraResolution"),
+    cameraTex: gl.getUniformLocation(programs.cameraPrep, "u_cameraTex"),
+    cameraMirror: gl.getUniformLocation(programs.cameraPrep, "u_cameraMirror"),
+    cameraBlur: gl.getUniformLocation(programs.cameraPrep, "u_cameraBlur"),
+  };
+
   const uComposite = {
     resolution: gl.getUniformLocation(programs.composite, "u_resolution"),
     cameraResolution: gl.getUniformLocation(programs.composite, "u_cameraResolution"),
@@ -226,6 +244,12 @@ export function createAvatarEngine(canvas, options = {}) {
       audioActive: gl.getUniformLocation(prog, "u_audioActive"),
       audioReact: gl.getUniformLocation(prog, "u_audioReact"),
       audioTex: gl.getUniformLocation(prog, "u_audioTex"),
+      cameraTex: gl.getUniformLocation(prog, "u_cameraTex"),
+      cameraActive: gl.getUniformLocation(prog, "u_cameraActive"),
+      cameraResolution: gl.getUniformLocation(prog, "u_cameraResolution"),
+      cameraBlur: gl.getUniformLocation(prog, "u_cameraBlur"),
+      cameraMirror: gl.getUniformLocation(prog, "u_cameraMirror"),
+      cameraOpacity: gl.getUniformLocation(prog, "u_cameraOpacity"),
     };
   }
 
@@ -252,6 +276,7 @@ export function createAvatarEngine(canvas, options = {}) {
   let fpsWindowFrames = 0;
   let measuredFps = 0;
   let userDragging = false;
+  let cameraTexHasLivePixels = false;
   /** @type {Set<any>} */
   const capturedVideoTracks = new Set();
 
@@ -271,6 +296,7 @@ export function createAvatarEngine(canvas, options = {}) {
       canvas.height = h;
       gl.viewport(0, 0, w, h);
       resizeShaderLayerTarget(gl, shaderLayerTarget, w, h);
+      resizeShaderLayerTarget(gl, cameraInputTarget, w, h);
     }
   }
 
@@ -535,9 +561,19 @@ export function createAvatarEngine(canvas, options = {}) {
     if (camEnabled) {
       try {
         camUploaded = uploadCameraTexture(gl, cameraTex, cameraVideo, settings.camera.blur);
+        if (camUploaded) {
+          cameraTexHasLivePixels = true;
+        }
       } catch {
         camUploaded = false;
       }
+    } else if (cameraTexHasLivePixels) {
+      try {
+        clearCameraTexture(gl, cameraTex);
+      } catch {
+        // Ignore transient GPU texture reset errors
+      }
+      cameraTexHasLivePixels = false;
     }
     const frameCamera = computeFrameCameraUniforms({
       cameraActive: camEnabled,
@@ -553,7 +589,37 @@ export function createAvatarEngine(canvas, options = {}) {
 
     gl.bindVertexArray(vao);
 
-    if (frameCamera.active) {
+    const customHandlesCamera = settings.shader === "custom" && uCustom.cameraTex !== null;
+    const usePostComposite = frameCamera.active && !customHandlesCamera;
+
+    if (customHandlesCamera && frameCamera.active) {
+      resizeShaderLayerTarget(gl, cameraInputTarget, canvas.width, canvas.height);
+      // Unbind TEXTURE3 before rendering into its FBO attachment to avoid WebGL feedback loops.
+      gl.activeTexture(cameraInputTexUnit);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, cameraInputTarget.fbo);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.useProgram(programs.cameraPrep);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, cameraTex);
+
+      if (uCameraPrep.resolution !== null) gl.uniform2f(uCameraPrep.resolution, canvas.width, canvas.height);
+      if (uCameraPrep.cameraResolution !== null) {
+        gl.uniform2f(
+          uCameraPrep.cameraResolution,
+          frameCamera.videoResolution[0],
+          frameCamera.videoResolution[1]
+        );
+      }
+      if (uCameraPrep.cameraTex !== null) gl.uniform1i(uCameraPrep.cameraTex, 1);
+      if (uCameraPrep.cameraMirror !== null) gl.uniform1f(uCameraPrep.cameraMirror, frameCamera.mirror);
+      if (uCameraPrep.cameraBlur !== null) gl.uniform1f(uCameraPrep.cameraBlur, frameCamera.blur);
+
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    if (usePostComposite) {
       resizeShaderLayerTarget(gl, shaderLayerTarget, canvas.width, canvas.height);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -618,6 +684,28 @@ export function createAvatarEngine(canvas, options = {}) {
       if (uCustom.audioActive !== null) gl.uniform1f(uCustom.audioActive, frameAudio.audioActive);
       if (uCustom.audioReact !== null) gl.uniform1f(uCustom.audioReact, frameAudio.audioReact);
       if (uCustom.audioTex !== null) gl.uniform1i(uCustom.audioTex, 0);
+      if (uCustom.cameraTex !== null) {
+        if (frameCamera.active) {
+          gl.activeTexture(cameraInputTexUnit);
+          gl.bindTexture(gl.TEXTURE_2D, cameraInputTarget.texture);
+          gl.uniform1i(uCustom.cameraTex, 3);
+        } else {
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, cameraTex);
+          gl.uniform1i(uCustom.cameraTex, 1);
+        }
+      }
+      if (uCustom.cameraActive !== null) gl.uniform1f(uCustom.cameraActive, frameCamera.cameraActive);
+      if (uCustom.cameraResolution !== null) {
+        gl.uniform2f(
+          uCustom.cameraResolution,
+          frameCamera.videoResolution[0],
+          frameCamera.videoResolution[1]
+        );
+      }
+      if (uCustom.cameraBlur !== null) gl.uniform1f(uCustom.cameraBlur, frameCamera.blur);
+      if (uCustom.cameraMirror !== null) gl.uniform1f(uCustom.cameraMirror, frameCamera.mirror);
+      if (uCustom.cameraOpacity !== null) gl.uniform1f(uCustom.cameraOpacity, frameCamera.opacity);
     } else {
       if (!userDragging) {
         const speechDrift = 0.08 + (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.35 * audioReact : 0);
@@ -650,7 +738,7 @@ export function createAvatarEngine(canvas, options = {}) {
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    if (frameCamera.active) {
+    if (usePostComposite) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.useProgram(programs.composite);
@@ -835,11 +923,14 @@ export function createAvatarEngine(canvas, options = {}) {
     gl.deleteProgram(programs.voice);
     gl.deleteProgram(programs.singularity);
     if (programs.custom) gl.deleteProgram(programs.custom);
+    gl.deleteProgram(programs.cameraPrep);
     gl.deleteProgram(programs.composite);
     if (audioTex) gl.deleteTexture(audioTex);
     if (cameraTex) gl.deleteTexture(cameraTex);
     if (shaderLayerTarget.texture) gl.deleteTexture(shaderLayerTarget.texture);
     if (shaderLayerTarget.fbo) gl.deleteFramebuffer(shaderLayerTarget.fbo);
+    if (cameraInputTarget.texture) gl.deleteTexture(cameraInputTarget.texture);
+    if (cameraInputTarget.fbo) gl.deleteFramebuffer(cameraInputTarget.fbo);
     if (vao) gl.deleteVertexArray(vao);
   }
 

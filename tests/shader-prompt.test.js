@@ -7,11 +7,23 @@ import {
   sanitizePromptDescription,
 } from "../src/llm/shader-prompt.js";
 
-Deno.test("SHADER_SYSTEM_PROMPT documents GLSL ES 3.00 contract and all standard uniforms", () => {
+Deno.test("SHADER_SYSTEM_PROMPT documents GLSL ES 3.00 contract, online call presentation, and all audio/camera uniforms", () => {
   assert.match(SHADER_SYSTEM_PROMPT, /#version 300 es/);
   assert.match(SHADER_SYSTEM_PROMPT, /out vec4 fragColor;/);
   assert.match(SHADER_SYSTEM_PROMPT, /0\.25/);
   assert.match(SHADER_SYSTEM_PROMPT, /0\.75/);
+  assert.match(SHADER_SYSTEM_PROMPT, /WebRTC/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /square.*circular|circular.*square/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /VP8\/VP9\/H\.264/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /strobing|photosensitivity/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /20-160 Hz/);
+  assert.match(SHADER_SYSTEM_PROMPT, /160-1400 Hz/);
+  assert.match(SHADER_SYSTEM_PROMPT, /1400-8000 Hz/);
+  assert.match(SHADER_SYSTEM_PROMPT, /Camera OFF/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /Privacy Blur ON/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /Privacy Blur OFF/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /<=\s*96/);
+  assert.match(SHADER_SYSTEM_PROMPT, /<avatar_description>/);
   for (const uniform of CUSTOM_SHADER_UNIFORMS) {
     assert.ok(SHADER_SYSTEM_PROMPT.includes(uniform), `Missing uniform ${uniform} in SHADER_SYSTEM_PROMPT`);
   }
@@ -27,8 +39,10 @@ Deno.test("buildGenerationMessages wraps description in <avatar_description>, ca
   assert.equal(msg.system, SHADER_SYSTEM_PROMPT);
   assert.equal((msg.user.match(/<\/avatar_description>/g) ?? []).length, 1);
   assert.match(msg.user, /<avatar_description>\nNeon owl/);
+  assert.match(msg.user, /voice and optional camera reactivity/i);
 
   assert.equal(sanitizePromptDescription(null), "");
+  assert.equal(sanitizePromptDescription(12345), "");
 });
 
 Deno.test("buildRepairMessages includes original description, broken GLSL, compiler error, and attempt number", () => {
@@ -41,6 +55,7 @@ Deno.test("buildRepairMessages includes original description, broken GLSL, compi
 
   assert.equal(repair.system, SHADER_SYSTEM_PROMPT);
   assert.match(repair.user, /attempt 2/i);
+  assert.match(repair.user, /voice\/camera reactivity/i);
   assert.match(repair.user, /<avatar_description>\nGlowing crystal orb\n<\/avatar_description>/);
   assert.match(repair.user, /<compiler_error>[\s\S]*undeclared identifier[\s\S]*<\/compiler_error>/);
   assert.match(repair.user, /<broken_glsl>[\s\S]*void main\(\) \{\}[\s\S]*<\/broken_glsl>/);

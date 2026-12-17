@@ -498,13 +498,6 @@ function computeFrameAudioUniforms({
   })();
   // --- src/camera-gpu.js ---
   const __mod_src_camera_gpu_js = (() => {
-/**
- * @fileoverview WebGL2 camera video texture management (`TEXTURE1`), offscreen
- * shader-layer framebuffer target (`TEXTURE2`), and per-frame camera layer
- * compositing uniform builder.
- * @module camera-gpu
- */
-
 const { clamp01 } = __mod_src_audio_analysis_js;
 
 /**
@@ -538,9 +531,10 @@ const MAX_BLEND_MODE = CAMERA_BLEND_MODES.OVERLAY;
  * before compositing it as a layer on top of the live camera feed.
  * @typedef {Object} ShaderLayerTarget
  * @property {WebGLFramebuffer | null} fbo - Offscreen WebGL2 framebuffer object.
- * @property {WebGLTexture | null} texture - `RGBA8` color attachment texture (`TEXTURE2`).
+ * @property {WebGLTexture | null} texture - `RGBA8` color attachment texture.
  * @property {number} width - Current attachment width in pixels.
  * @property {number} height - Current attachment height in pixels.
+ * @property {number} textureUnit - WebGL texture unit bound to this attachment.
  */
 
 /**
@@ -649,21 +643,52 @@ function uploadCameraTexture(gl, tex, video, generateMipmap = false) {
 }
 
 /**
- * Allocates an offscreen WebGL2 framebuffer and `RGBA8` color texture on
- * `TEXTURE2` for rendering the active shader pass before compositing it over
- * the camera feed.
+ * Resets the WebGL2 camera texture on `TEXTURE1` back to a `1 x 1` black pixel
+ * and `LINEAR` filtering so stale webcam pixels are purged when the camera stops.
+ *
+ * @param {WebGL2RenderingContext} gl - Active WebGL2 rendering context.
+ * @param {WebGLTexture | null} tex - Camera texture created by {@link initCameraTexture}.
+ * @returns {boolean} `true` if cleared, `false` if `tex` is missing.
+ */
+function clearCameraTexture(gl, tex) {
+  if (!tex) {
+    return false;
+  }
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  const initial = new Uint8Array([0, 0, 0, 255]);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA,
+    1,
+    1,
+    0,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    initial
+  );
+  return true;
+}
+
+/**
+ * Allocates an offscreen WebGL2 framebuffer and `RGBA8` color texture on the
+ * specified texture unit (default `TEXTURE2`).
  *
  * @param {WebGL2RenderingContext} gl - Active WebGL2 rendering context.
  * @param {number} width - Initial render target width in pixels (`>= 1`).
  * @param {number} height - Initial render target height in pixels (`>= 1`).
- * @returns {ShaderLayerTarget} Allocated framebuffer, texture, and dimensions.
+ * @param {number} [textureUnit=gl.TEXTURE2] - Texture unit for binding the color attachment.
+ * @returns {ShaderLayerTarget} Allocated framebuffer, texture, dimensions, and texture unit.
  */
-function createShaderLayerTarget(gl, width, height) {
+function createShaderLayerTarget(gl, width, height, textureUnit = gl.TEXTURE2) {
   const safeW = Math.max(1, Math.round(Number.isFinite(width) ? width : 1));
   const safeH = Math.max(1, Math.round(Number.isFinite(height) ? height : 1));
+  const unit = textureUnit ?? gl.TEXTURE2;
 
   const texture = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE2);
+  gl.activeTexture(unit);
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -698,6 +723,7 @@ function createShaderLayerTarget(gl, width, height) {
     texture,
     width: safeW,
     height: safeH,
+    textureUnit: unit,
   };
 }
 
@@ -709,9 +735,16 @@ function createShaderLayerTarget(gl, width, height) {
  * @param {ShaderLayerTarget} target - Offscreen shader layer target to resize.
  * @param {number} width - New width in pixels (`>= 1`).
  * @param {number} height - New height in pixels (`>= 1`).
+ * @param {number} [textureUnit=target?.textureUnit ?? gl.TEXTURE2] - Texture unit for resizing.
  * @returns {boolean} `true` if storage was reallocated, `false` if already matching.
  */
-function resizeShaderLayerTarget(gl, target, width, height) {
+function resizeShaderLayerTarget(
+  gl,
+  target,
+  width,
+  height,
+  textureUnit = target?.textureUnit ?? gl.TEXTURE2
+) {
   const safeW = Math.max(1, Math.round(Number.isFinite(width) ? width : 1));
   const safeH = Math.max(1, Math.round(Number.isFinite(height) ? height : 1));
 
@@ -719,7 +752,8 @@ function resizeShaderLayerTarget(gl, target, width, height) {
     return false;
   }
 
-  gl.activeTexture(gl.TEXTURE2);
+  const unit = textureUnit ?? gl.TEXTURE2;
+  gl.activeTexture(unit);
   gl.bindTexture(gl.TEXTURE_2D, target.texture);
   gl.texImage2D(
     gl.TEXTURE_2D,
@@ -780,7 +814,7 @@ function computeFrameCameraUniforms({
   };
 }
 
-  return { CAMERA_BLEND_MODES, DEFAULT_VIDEO_CONSTRAINTS, initCameraTexture, uploadCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms };
+  return { CAMERA_BLEND_MODES, DEFAULT_VIDEO_CONSTRAINTS, initCameraTexture, uploadCameraTexture, clearCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms };
   })();
   // --- src/shaders/avatar-shaders.js ---
   const __mod_src_shaders_avatar_shaders_js = (() => {
@@ -1386,25 +1420,7 @@ void main() {
 }
 `;
 
-/**
- * Fragment Shader: Camera Layer Compositor (applies active shader over optional camera feed).
- * @type {string}
- */
-const COMPOSITE_FRAGMENT_SHADER = `#version 300 es
-precision highp float;
-
-uniform vec2      u_resolution;
-uniform vec2      u_cameraResolution;
-uniform sampler2D u_cameraTex;
-uniform sampler2D u_shaderTex;
-uniform float     u_cameraOpacity;
-uniform int       u_cameraBlend;
-uniform float     u_cameraMirror;
-uniform float     u_cameraBlur;
-
-out vec4 fragColor;
-
-vec2 coverCameraUV(vec2 uv, vec2 canvasRes, vec2 camRes) {
+const CAMERA_SAMPLING_GLSL = `vec2 coverCameraUV(vec2 uv, vec2 canvasRes, vec2 camRes) {
   float canvasAspect = canvasRes.x / max(canvasRes.y, 1.0);
   float camAspect = camRes.x / max(camRes.y, 1.0);
   vec2 scaled = uv - 0.5;
@@ -1444,7 +1460,59 @@ vec3 sampleBlurredCamera(vec2 uv, vec2 camRes, float blurAmount) {
   }
 
   return accum / totalW;
+}`;
+
+/**
+ * Fragment Shader: Pre-Normalized Camera Input Prep (aspect-cropped, mirrored, and privacy-blurred).
+ * @type {string}
+ */
+const CAMERA_PREP_FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+uniform vec2      u_resolution;
+uniform vec2      u_cameraResolution;
+uniform sampler2D u_cameraTex;
+uniform float     u_cameraMirror;
+uniform float     u_cameraBlur;
+
+out vec4 fragColor;
+
+${CAMERA_SAMPLING_GLSL}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
+  vec2 camUv = coverCameraUV(uv, u_resolution, u_cameraResolution);
+  if (u_cameraMirror > 0.5) {
+    camUv.x = 1.0 - camUv.x;
+  }
+  camUv.y = 1.0 - camUv.y;
+  vec3 camCol = u_cameraBlur > 0.001
+    ? sampleBlurredCamera(camUv, u_cameraResolution, clamp(u_cameraBlur, 0.0, 1.0))
+    : texture(u_cameraTex, clamp(camUv, 0.0, 1.0)).rgb;
+
+  fragColor = vec4(camCol, 1.0);
 }
+`;
+
+/**
+ * Fragment Shader: Camera Layer Compositor (applies active shader over optional camera feed).
+ * @type {string}
+ */
+const COMPOSITE_FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+uniform vec2      u_resolution;
+uniform vec2      u_cameraResolution;
+uniform sampler2D u_cameraTex;
+uniform sampler2D u_shaderTex;
+uniform float     u_cameraOpacity;
+uniform int       u_cameraBlend;
+uniform float     u_cameraMirror;
+uniform float     u_cameraBlur;
+
+out vec4 fragColor;
+
+${CAMERA_SAMPLING_GLSL}
 
 float luma(vec3 c) {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -1618,7 +1686,7 @@ void main() {
 }
 `;
 
-  return { AVATAR_SHADER_IDS, DEFAULT_CUSTOM_CAMERA, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, AVATAR_SHADER_META, VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER };
+  return { AVATAR_SHADER_IDS, DEFAULT_CUSTOM_CAMERA, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, AVATAR_SHADER_META, VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, CAMERA_PREP_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER };
   })();
   // --- src/shaders/custom-shader-validator.js ---
   const __mod_src_shaders_custom_shader_validator_js = (() => {
@@ -1636,6 +1704,12 @@ const CUSTOM_SHADER_UNIFORMS = Object.freeze([
   "u_audioActive",
   "u_audioReact",
   "u_audioTex",
+  "u_cameraTex",
+  "u_cameraActive",
+  "u_cameraResolution",
+  "u_cameraBlur",
+  "u_cameraMirror",
+  "u_cameraOpacity",
 ]);
 
 /**
@@ -2751,8 +2825,8 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
   const __mod_src_avatar_engine_js = (() => {
 const { AUDIO_TEX_WIDTH, createAudioAnalyzer, packAudioTextureData } = __mod_src_audio_analysis_js;
 const { initAudioTexture, uploadAudioTexture, computeFrameAudioUniforms } = __mod_src_audio_gpu_js;
-const { initCameraTexture, uploadCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms } = __mod_src_camera_gpu_js;
-const { VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, DEFAULT_CUSTOM_CAMERA } = __mod_src_shaders_avatar_shaders_js;
+const { initCameraTexture, uploadCameraTexture, clearCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms } = __mod_src_camera_gpu_js;
+const { VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, CAMERA_PREP_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, DEFAULT_CUSTOM_CAMERA } = __mod_src_shaders_avatar_shaders_js;
 const { validateCustomGlsl } = __mod_src_shaders_custom_shader_validator_js;
 const { DEFAULT_AVATAR_SETTINGS, mergeAvatarSettings, resolveAvatarDimensions, sanitizeAvatarSettings } = __mod_src_avatar_settings_js;
 
@@ -2883,6 +2957,7 @@ function createAvatarEngine(canvas, options = {}) {
     voice: createProgram(gl, VERTEX_SHADER, VOICE_ORB_FRAGMENT_SHADER),
     singularity: createProgram(gl, VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER),
     custom: createProgram(gl, VERTEX_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER),
+    cameraPrep: createProgram(gl, VERTEX_SHADER, CAMERA_PREP_FRAGMENT_SHADER),
     composite: createProgram(gl, VERTEX_SHADER, COMPOSITE_FRAGMENT_SHADER),
   };
 
@@ -2896,6 +2971,13 @@ function createAvatarEngine(canvas, options = {}) {
 
   const cameraTex = initCameraTexture(gl);
   const shaderLayerTarget = createShaderLayerTarget(gl, canvas.width, canvas.height);
+  const cameraInputTexUnit = gl.TEXTURE3 ?? (gl.TEXTURE2 + 1);
+  const cameraInputTarget = createShaderLayerTarget(
+    gl,
+    canvas.width,
+    canvas.height,
+    cameraInputTexUnit
+  );
 
   const uVoice = {
     resolution: gl.getUniformLocation(programs.voice, "u_resolution"),
@@ -2927,6 +3009,14 @@ function createAvatarEngine(canvas, options = {}) {
     audioTex: gl.getUniformLocation(programs.singularity, "u_audioTex"),
   };
 
+  const uCameraPrep = {
+    resolution: gl.getUniformLocation(programs.cameraPrep, "u_resolution"),
+    cameraResolution: gl.getUniformLocation(programs.cameraPrep, "u_cameraResolution"),
+    cameraTex: gl.getUniformLocation(programs.cameraPrep, "u_cameraTex"),
+    cameraMirror: gl.getUniformLocation(programs.cameraPrep, "u_cameraMirror"),
+    cameraBlur: gl.getUniformLocation(programs.cameraPrep, "u_cameraBlur"),
+  };
+
   const uComposite = {
     resolution: gl.getUniformLocation(programs.composite, "u_resolution"),
     cameraResolution: gl.getUniformLocation(programs.composite, "u_cameraResolution"),
@@ -2949,6 +3039,12 @@ function createAvatarEngine(canvas, options = {}) {
       audioActive: gl.getUniformLocation(prog, "u_audioActive"),
       audioReact: gl.getUniformLocation(prog, "u_audioReact"),
       audioTex: gl.getUniformLocation(prog, "u_audioTex"),
+      cameraTex: gl.getUniformLocation(prog, "u_cameraTex"),
+      cameraActive: gl.getUniformLocation(prog, "u_cameraActive"),
+      cameraResolution: gl.getUniformLocation(prog, "u_cameraResolution"),
+      cameraBlur: gl.getUniformLocation(prog, "u_cameraBlur"),
+      cameraMirror: gl.getUniformLocation(prog, "u_cameraMirror"),
+      cameraOpacity: gl.getUniformLocation(prog, "u_cameraOpacity"),
     };
   }
 
@@ -2975,6 +3071,7 @@ function createAvatarEngine(canvas, options = {}) {
   let fpsWindowFrames = 0;
   let measuredFps = 0;
   let userDragging = false;
+  let cameraTexHasLivePixels = false;
   /** @type {Set<any>} */
   const capturedVideoTracks = new Set();
 
@@ -2994,6 +3091,7 @@ function createAvatarEngine(canvas, options = {}) {
       canvas.height = h;
       gl.viewport(0, 0, w, h);
       resizeShaderLayerTarget(gl, shaderLayerTarget, w, h);
+      resizeShaderLayerTarget(gl, cameraInputTarget, w, h);
     }
   }
 
@@ -3258,9 +3356,19 @@ function createAvatarEngine(canvas, options = {}) {
     if (camEnabled) {
       try {
         camUploaded = uploadCameraTexture(gl, cameraTex, cameraVideo, settings.camera.blur);
+        if (camUploaded) {
+          cameraTexHasLivePixels = true;
+        }
       } catch {
         camUploaded = false;
       }
+    } else if (cameraTexHasLivePixels) {
+      try {
+        clearCameraTexture(gl, cameraTex);
+      } catch {
+        // Ignore transient GPU texture reset errors
+      }
+      cameraTexHasLivePixels = false;
     }
     const frameCamera = computeFrameCameraUniforms({
       cameraActive: camEnabled,
@@ -3276,7 +3384,37 @@ function createAvatarEngine(canvas, options = {}) {
 
     gl.bindVertexArray(vao);
 
-    if (frameCamera.active) {
+    const customHandlesCamera = settings.shader === "custom" && uCustom.cameraTex !== null;
+    const usePostComposite = frameCamera.active && !customHandlesCamera;
+
+    if (customHandlesCamera && frameCamera.active) {
+      resizeShaderLayerTarget(gl, cameraInputTarget, canvas.width, canvas.height);
+      // Unbind TEXTURE3 before rendering into its FBO attachment to avoid WebGL feedback loops.
+      gl.activeTexture(cameraInputTexUnit);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, cameraInputTarget.fbo);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.useProgram(programs.cameraPrep);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, cameraTex);
+
+      if (uCameraPrep.resolution !== null) gl.uniform2f(uCameraPrep.resolution, canvas.width, canvas.height);
+      if (uCameraPrep.cameraResolution !== null) {
+        gl.uniform2f(
+          uCameraPrep.cameraResolution,
+          frameCamera.videoResolution[0],
+          frameCamera.videoResolution[1]
+        );
+      }
+      if (uCameraPrep.cameraTex !== null) gl.uniform1i(uCameraPrep.cameraTex, 1);
+      if (uCameraPrep.cameraMirror !== null) gl.uniform1f(uCameraPrep.cameraMirror, frameCamera.mirror);
+      if (uCameraPrep.cameraBlur !== null) gl.uniform1f(uCameraPrep.cameraBlur, frameCamera.blur);
+
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    if (usePostComposite) {
       resizeShaderLayerTarget(gl, shaderLayerTarget, canvas.width, canvas.height);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -3341,6 +3479,28 @@ function createAvatarEngine(canvas, options = {}) {
       if (uCustom.audioActive !== null) gl.uniform1f(uCustom.audioActive, frameAudio.audioActive);
       if (uCustom.audioReact !== null) gl.uniform1f(uCustom.audioReact, frameAudio.audioReact);
       if (uCustom.audioTex !== null) gl.uniform1i(uCustom.audioTex, 0);
+      if (uCustom.cameraTex !== null) {
+        if (frameCamera.active) {
+          gl.activeTexture(cameraInputTexUnit);
+          gl.bindTexture(gl.TEXTURE_2D, cameraInputTarget.texture);
+          gl.uniform1i(uCustom.cameraTex, 3);
+        } else {
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, cameraTex);
+          gl.uniform1i(uCustom.cameraTex, 1);
+        }
+      }
+      if (uCustom.cameraActive !== null) gl.uniform1f(uCustom.cameraActive, frameCamera.cameraActive);
+      if (uCustom.cameraResolution !== null) {
+        gl.uniform2f(
+          uCustom.cameraResolution,
+          frameCamera.videoResolution[0],
+          frameCamera.videoResolution[1]
+        );
+      }
+      if (uCustom.cameraBlur !== null) gl.uniform1f(uCustom.cameraBlur, frameCamera.blur);
+      if (uCustom.cameraMirror !== null) gl.uniform1f(uCustom.cameraMirror, frameCamera.mirror);
+      if (uCustom.cameraOpacity !== null) gl.uniform1f(uCustom.cameraOpacity, frameCamera.opacity);
     } else {
       if (!userDragging) {
         const speechDrift = 0.08 + (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.35 * audioReact : 0);
@@ -3373,7 +3533,7 @@ function createAvatarEngine(canvas, options = {}) {
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    if (frameCamera.active) {
+    if (usePostComposite) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.useProgram(programs.composite);
@@ -3558,11 +3718,14 @@ function createAvatarEngine(canvas, options = {}) {
     gl.deleteProgram(programs.voice);
     gl.deleteProgram(programs.singularity);
     if (programs.custom) gl.deleteProgram(programs.custom);
+    gl.deleteProgram(programs.cameraPrep);
     gl.deleteProgram(programs.composite);
     if (audioTex) gl.deleteTexture(audioTex);
     if (cameraTex) gl.deleteTexture(cameraTex);
     if (shaderLayerTarget.texture) gl.deleteTexture(shaderLayerTarget.texture);
     if (shaderLayerTarget.fbo) gl.deleteFramebuffer(shaderLayerTarget.fbo);
+    if (cameraInputTarget.texture) gl.deleteTexture(cameraInputTarget.texture);
+    if (cameraInputTarget.fbo) gl.deleteFramebuffer(cameraInputTarget.fbo);
     if (vao) gl.deleteVertexArray(vao);
   }
 

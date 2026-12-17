@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
+import { CAMERA_PREP_FRAGMENT_SHADER } from "../src/shaders/avatar-shaders.js";
 import { createAvatarEngine } from "../src/avatar-engine.js";
 
 function createFakeWebGL2Canvas(options = {}) {
   const uniformValues = new Map();
   let currentProgram = null;
   const programUniforms = new Map();
+  const createdPrograms = [];
+  const texImageCalls = [];
   let nextId = 1;
   let throwOnCameraTexImage = false;
   let throwOnAudioTexSubImage = false;
   let compileSuccess = true;
   let compileErrorLog = "ERROR: 0:5: syntax error";
   const deletedPrograms = [];
+  const deletedTextures = [];
+  const deletedFramebuffers = [];
   const canvasListeners = new Map();
 
   const gl = {
@@ -21,6 +26,7 @@ function createFakeWebGL2Canvas(options = {}) {
     TEXTURE0: 0x84c0,
     TEXTURE1: 0x84c1,
     TEXTURE2: 0x84c2,
+    TEXTURE3: 0x84c3,
     TEXTURE_2D: 0x0de1,
     TEXTURE_WRAP_S: 0x2802,
     TEXTURE_WRAP_T: 0x2803,
@@ -39,14 +45,24 @@ function createFakeWebGL2Canvas(options = {}) {
     COLOR_ATTACHMENT0: 0x8ce0,
     TRIANGLES: 0x0004,
 
-    createShader: () => ({ id: nextId++ }),
-    shaderSource() {},
+    createShader: (type) => ({ id: nextId++, type, source: "" }),
+    shaderSource(shader, source) {
+      if (shader) shader.source = source;
+    },
     compileShader() {},
     getShaderParameter: () => compileSuccess,
     getShaderInfoLog: () => (compileSuccess ? "" : compileErrorLog),
     deleteShader() {},
-    createProgram: () => ({ id: nextId++ }),
-    attachShader() {},
+    createProgram() {
+      const prog = { id: nextId++, fsSource: "", drawCount: 0, uniformValues: new Map() };
+      createdPrograms.push(prog);
+      return prog;
+    },
+    attachShader(prog, shader) {
+      if (prog && shader?.type === gl.FRAGMENT_SHADER) {
+        prog.fsSource = shader.source;
+      }
+    },
     linkProgram() {},
     getProgramParameter: () => true,
     getProgramInfoLog: () => "",
@@ -57,32 +73,53 @@ function createFakeWebGL2Canvas(options = {}) {
       currentProgram = prog;
     },
     getUniformLocation(prog, name) {
+      if (options.respectDeclaredUniforms && prog?.fsSource) {
+        const declaredRe = new RegExp(`\\b${name}\\b`);
+        if (!declaredRe.test(prog.fsSource)) {
+          return null;
+        }
+      }
       const loc = { prog, name };
       programUniforms.set(loc, name);
       return loc;
     },
     uniform1f(loc, v) {
-      if (loc) uniformValues.set(loc.name, v);
+      if (loc) {
+        uniformValues.set(loc.name, v);
+        loc.prog?.uniformValues?.set(loc.name, v);
+      }
     },
     uniform1i(loc, v) {
-      if (loc) uniformValues.set(loc.name, v);
+      if (loc) {
+        uniformValues.set(loc.name, v);
+        loc.prog?.uniformValues?.set(loc.name, v);
+      }
     },
     uniform2f(loc, a, b) {
-      if (loc) uniformValues.set(loc.name, [a, b]);
+      if (loc) {
+        uniformValues.set(loc.name, [a, b]);
+        loc.prog?.uniformValues?.set(loc.name, [a, b]);
+      }
     },
     uniform4f(loc, a, b, c, d) {
-      if (loc) uniformValues.set(loc.name, [a, b, c, d]);
+      if (loc) {
+        uniformValues.set(loc.name, [a, b, c, d]);
+        loc.prog?.uniformValues?.set(loc.name, [a, b, c, d]);
+      }
     },
     createVertexArray: () => ({ id: nextId++ }),
     bindVertexArray() {},
     deleteVertexArray() {},
     createTexture: () => ({ id: nextId++ }),
-    deleteTexture() {},
+    deleteTexture(tex) {
+      deletedTextures.push(tex);
+    },
     activeTexture() {},
     bindTexture() {},
     texParameteri() {},
     pixelStorei() {},
     texImage2D(_t, _l, _if, _w, _h, _b, _f, _ty, pixels) {
+      texImageCalls.push(Array.from(arguments));
       // Camera texture uploads pass the video object as 6th arg when texImage2D(target, level, internal, format, type, source)
       if (throwOnCameraTexImage && pixels === undefined && arguments.length === 6) {
         throw new Error("Transient GPU video upload error");
@@ -97,9 +134,15 @@ function createFakeWebGL2Canvas(options = {}) {
     createFramebuffer: () => ({ id: nextId++ }),
     bindFramebuffer() {},
     framebufferTexture2D() {},
-    deleteFramebuffer() {},
+    deleteFramebuffer(fbo) {
+      deletedFramebuffers.push(fbo);
+    },
     viewport() {},
-    drawArrays() {},
+    drawArrays() {
+      if (currentProgram) {
+        currentProgram.drawCount++;
+      }
+    },
   };
 
   const capturedTracks = [];
@@ -167,7 +210,11 @@ function createFakeWebGL2Canvas(options = {}) {
       compileSuccess = v;
       compileErrorLog = log;
     },
+    createdPrograms,
+    texImageCalls,
     deletedPrograms,
+    deletedTextures,
+    deletedFramebuffers,
     getCurrentProgram: () => currentProgram,
   };
 }
@@ -384,4 +431,142 @@ Deno.test("setCustomShader swaps custom programs atomically, preserves active pr
   assert.match(lostReason, /Voice Orb/i);
 
   engine.dispose();
+});
+
+Deno.test("camera-aware custom shader runs cameraPrep pass, binds TEXTURE3 & camera uniforms, and skips redundant composite", () => {
+  const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+  const cameraAwareGlsl = `#version 300 es
+precision highp float;
+uniform vec2 u_resolution;
+uniform sampler2D u_cameraTex;
+uniform float u_cameraActive;
+uniform vec2 u_cameraResolution;
+uniform float u_cameraBlur;
+uniform float u_cameraMirror;
+uniform float u_cameraOpacity;
+out vec4 fragColor;
+void main() {
+  vec2 uv = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
+  vec3 cam = texture(u_cameraTex, uv).rgb;
+  fragColor = vec4(mix(vec3(0.05), cam, u_cameraActive * u_cameraOpacity), 1.0);
+}`;
+
+  const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+    initialSettings: {
+      shader: "custom",
+      camera: { enabled: true, blur: true, mirror: true, opacity: 0.65 },
+    },
+    initialCustomShader: cameraAwareGlsl,
+    cameraVideo: { readyState: 4, videoWidth: 1280, videoHeight: 720 },
+    doc: null,
+  });
+
+  engine.renderFrame(1000);
+
+  const cameraPrepProg = env.createdPrograms.find((p) => p.fsSource === CAMERA_PREP_FRAGMENT_SHADER);
+  const compositeProg = env.createdPrograms.find((p) => p.fsSource.includes("u_shaderTex"));
+  const customProg = env.createdPrograms.find((p) => p.fsSource === cameraAwareGlsl);
+  assert.ok(cameraPrepProg);
+  assert.ok(compositeProg);
+  assert.ok(customProg);
+
+  assert.equal(cameraPrepProg.drawCount, 1);
+  assert.equal(customProg.drawCount, 1);
+  assert.equal(compositeProg.drawCount, 0);
+
+  assert.equal(customProg.uniformValues.get("u_cameraTex"), 3);
+  assert.equal(customProg.uniformValues.get("u_cameraActive"), 1);
+  assert.equal(customProg.uniformValues.get("u_cameraBlur"), 1);
+  assert.equal(customProg.uniformValues.get("u_cameraMirror"), 1);
+  assert.equal(customProg.uniformValues.get("u_cameraOpacity"), 0.65);
+  assert.deepEqual(customProg.uniformValues.get("u_cameraResolution"), [1280, 720]);
+
+  engine.dispose();
+});
+
+Deno.test("procedural custom shader omitting u_cameraTex preserves composite layering and skips cameraPrep", () => {
+  const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+  const proceduralGlsl = `#version 300 es
+precision highp float;
+uniform vec2 u_resolution;
+uniform float u_time;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(0.1, 0.3, 0.8 + 0.1 * sin(u_time), 1.0);
+}`;
+
+  const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+    initialSettings: {
+      shader: "custom",
+      camera: { enabled: true, blur: true, mirror: true, opacity: 0.8 },
+    },
+    initialCustomShader: proceduralGlsl,
+    cameraVideo: { readyState: 4, videoWidth: 1280, videoHeight: 720 },
+    doc: null,
+  });
+
+  engine.renderFrame(1000);
+
+  const cameraPrepProg = env.createdPrograms.find((p) => p.fsSource === CAMERA_PREP_FRAGMENT_SHADER);
+  const compositeProg = env.createdPrograms.find((p) => p.fsSource.includes("u_shaderTex"));
+  const customProg = env.createdPrograms.find((p) => p.fsSource === proceduralGlsl);
+  assert.ok(cameraPrepProg);
+  assert.ok(compositeProg);
+  assert.ok(customProg);
+
+  assert.equal(cameraPrepProg.drawCount, 0);
+  assert.equal(customProg.drawCount, 1);
+  assert.equal(compositeProg.drawCount, 1);
+
+  engine.dispose();
+});
+
+Deno.test("disabling camera mid-session skips cameraPrep, clears camera texture, binds TEXTURE1 fallback, and dispose cleans up targets", () => {
+  const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+  const cameraAwareGlsl = `#version 300 es
+precision highp float;
+uniform vec2 u_resolution;
+uniform sampler2D u_cameraTex;
+uniform float u_cameraActive;
+out vec4 fragColor;
+void main() {
+  vec2 uv = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
+  fragColor = vec4(texture(u_cameraTex, uv).rgb * u_cameraActive, 1.0);
+}`;
+
+  const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+    initialSettings: {
+      shader: "custom",
+      camera: { enabled: true, blur: false, mirror: false },
+    },
+    initialCustomShader: cameraAwareGlsl,
+    cameraVideo: { readyState: 4, videoWidth: 1280, videoHeight: 720 },
+    doc: null,
+  });
+
+  engine.renderFrame(1000);
+  const cameraPrepProg = env.createdPrograms.find((p) => p.fsSource === CAMERA_PREP_FRAGMENT_SHADER);
+  const customProg = env.createdPrograms.find((p) => p.fsSource === cameraAwareGlsl);
+  assert.equal(cameraPrepProg.drawCount, 1);
+  assert.equal(customProg.uniformValues.get("u_cameraActive"), 1);
+  assert.equal(customProg.uniformValues.get("u_cameraTex"), 3);
+
+  const uploadsBeforeDisable = env.texImageCalls.length;
+  engine.setSettings({ camera: { enabled: false } });
+  engine.renderFrame(1030);
+
+  assert.equal(cameraPrepProg.drawCount, 1, "cameraPrep must not run when camera is disabled");
+  assert.equal(customProg.uniformValues.get("u_cameraActive"), 0);
+  assert.equal(customProg.uniformValues.get("u_cameraTex"), 1);
+
+  const clearUploads = env.texImageCalls
+    .slice(uploadsBeforeDisable)
+    .filter((args) => args[3] === 1 && args[4] === 1 && args[8] instanceof Uint8Array);
+  assert.equal(clearUploads.length, 1, "stale camera texture should be cleared back to 1x1 black pixel");
+  assert.deepEqual(Array.from(clearUploads[0][8]), [0, 0, 0, 255]);
+
+  engine.dispose();
+  assert.ok(env.deletedPrograms.length >= 5);
+  assert.ok(env.deletedTextures.length >= 4);
+  assert.ok(env.deletedFramebuffers.length >= 2);
 });
