@@ -1,0 +1,35 @@
+name: Pull Request Checks
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "pr-checks-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    # macOS is required so ./build.sh can run xcrun safari-web-extension-converter for Safari tests.
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Build project
+        run: ./build.sh
+
+      - name: Type-check source and build modules
+        run: deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js
+
+      - name: Run test suite
+        run: deno test --allow-read

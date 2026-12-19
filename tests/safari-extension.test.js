@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createSafariManifest } from "../scripts/build-safari.js";
+import { convertSafariXcodeProject, createSafariManifest } from "../scripts/build-safari.js";
 
 const ROOT = new URL("../", import.meta.url);
 
@@ -76,4 +76,122 @@ Deno.test("generated Safari Xcode project exists with macOS & iOS extension targ
   );
   assert.match(pbxproj, /Shader Avatar Extension/);
   assert.match(pbxproj, /com\.shaderavatar\.extension/);
+});
+
+Deno.test("convertSafariXcodeProject decodes percent-encoded spaces from rootUrl", async () => {
+  const mkdirCalls = [];
+  const commandCalls = [];
+
+  await convertSafariXcodeProject({
+    rootUrl: new URL("file:///tmp/Shader%20Avatar%20Manager/"),
+    mkdir: async (path) => {
+      mkdirCalls.push(path);
+    },
+    runCommand: async (command, args) => {
+      commandCalls.push({ command, args });
+      return { success: true, code: 0, stdout: "", stderr: "" };
+    },
+  });
+
+  assert.deepEqual(mkdirCalls, ["/tmp/Shader Avatar Manager/safari"]);
+  assert.equal(commandCalls.length, 1);
+  assert.equal(commandCalls[0].command, "xcrun");
+  assert.deepEqual(commandCalls[0].args, [
+    "safari-web-extension-converter",
+    "/tmp/Shader Avatar Manager/dist/safari/web-extension",
+    "--project-location",
+    "/tmp/Shader Avatar Manager/safari",
+    "--app-name",
+    "Shader Avatar",
+    "--bundle-identifier",
+    "com.shaderavatar.extension",
+    "--swift",
+    "--copy-resources",
+    "--no-open",
+    "--no-prompt",
+    "--force",
+  ]);
+});
+
+Deno.test("convertSafariXcodeProject resolves default workspace paths without percent-encoding", async () => {
+  const mkdirCalls = [];
+  const commandCalls = [];
+
+  await convertSafariXcodeProject({
+    mkdir: async (path) => {
+      mkdirCalls.push(path);
+    },
+    runCommand: async (command, args) => {
+      commandCalls.push({ command, args });
+      return { success: true, code: 0, stdout: "", stderr: "" };
+    },
+  });
+
+  assert.equal(mkdirCalls.length, 1);
+  assert.ok(!mkdirCalls[0].includes("%20"));
+  assert.ok(mkdirCalls[0].endsWith("/safari"));
+  assert.equal(commandCalls.length, 1);
+  assert.equal(commandCalls[0].command, "xcrun");
+  assert.ok(!commandCalls[0].args[1].includes("%20"));
+  assert.ok(commandCalls[0].args[1].endsWith("/dist/safari/web-extension"));
+  assert.equal(commandCalls[0].args[3], mkdirCalls[0]);
+});
+
+Deno.test("convertSafariXcodeProject forwards custom overrides and creates custom projectLocation", async () => {
+  const mkdirCalls = [];
+  const commandCalls = [];
+
+  await convertSafariXcodeProject({
+    webExtDir: "/custom/my ext",
+    projectLocation: "/custom/xcode out",
+    appName: "Custom Avatar",
+    bundleIdentifier: "com.example.custom",
+    mkdir: async (path) => {
+      mkdirCalls.push(path);
+    },
+    runCommand: async (command, args) => {
+      commandCalls.push({ command, args });
+      return { success: true, code: 0, stdout: "", stderr: "" };
+    },
+  });
+
+  assert.deepEqual(mkdirCalls, ["/custom/xcode out"]);
+  assert.equal(commandCalls.length, 1);
+  assert.deepEqual(commandCalls[0].args, [
+    "safari-web-extension-converter",
+    "/custom/my ext",
+    "--project-location",
+    "/custom/xcode out",
+    "--app-name",
+    "Custom Avatar",
+    "--bundle-identifier",
+    "com.example.custom",
+    "--swift",
+    "--copy-resources",
+    "--no-open",
+    "--no-prompt",
+    "--force",
+  ]);
+});
+
+Deno.test("convertSafariXcodeProject throws with exit code and stderr when converter fails", async () => {
+  await assert.rejects(
+    () =>
+      convertSafariXcodeProject({
+        rootUrl: new URL("file:///tmp/Shader%20Avatar%20Manager/"),
+        mkdir: async () => {},
+        runCommand: async () => ({
+          success: false,
+          code: 64,
+          stdout: "",
+          stderr: "Could not find extension",
+        }),
+      }),
+    (err) => {
+      assert.ok(err instanceof Error);
+      assert.match(err.message, /exit 64/);
+      assert.match(err.message, /Could not find extension/);
+      return true;
+    }
+  );
 });
