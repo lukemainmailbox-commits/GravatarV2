@@ -21,8 +21,8 @@ Turn the project's real-time **WebGL2 (GLSL ES 3.00)** fragment shaders into a *
 
 ## 2. Product Surface (Current State)
 
-### Standalone Web App (`index.html`)
-A zero-build, browser-native suite of **3 interactive WebGL2 (GLSL ES 3.00) shaders** served over `http://localhost` (or HTTPS) with shared live audio and optional camera layers:
+### Standalone Web App & Offline PWA (`index.html`)
+A zero-build, browser-native suite of **3 interactive WebGL2 (GLSL ES 3.00) shaders** served over `http://localhost` (or HTTPS) with shared live audio, optional camera layers, and full offline PWA installation:
 
 | Key | Hash | Shader | Description & Audio Reactivity |
 | --- | --- | --- | --- |
@@ -32,6 +32,7 @@ A zero-build, browser-native suite of **3 interactive WebGL2 (GLSL ES 3.00) shad
 
 - **Audio Input Bar**: Captures **Mic / Input** (raw music-friendly constraints with AEC/NS/AGC disabled) or **Device / Tab** (`getDisplayMedia`), with Gain (`0.2x–3.0x`), Reactivity (`0.0–2.0`), device picker, 24-bar spectrum meter, and per-shader **Sound** toggles.
 - **Camera Layer Bar**: Optional video-only webcam capture (`audio: false`), **Mirror**, **Blur Camera** (mipmap + wide-radius 2-ring Gaussian wash), 5 blend modes (**Screen**, **Additive**, **Luma Key**, **Normal**, **Overlay**), `0%–100%` shader opacity, and per-shader **Camera** toggles.
+- **Offline PWA (`manifest.webmanifest`, `sw.js`, `src/pwa-register.js`)**: Subpath-safe `./` URLs, `display: "standalone"`, shader shortcuts (`#horizon`, `#singularity`, `#voice`) with live `hashchange` routing, SHA-256 versioned cache-first Service Worker, header **Offline / Offline ready** pill, **Install App**, and **Reload to update** controls, `viewport-fit=cover` safe-area layout, committed `icons/*.png` (`any`, `maskable`, Apple Touch), and self-contained `dist/pwa/` staging via `./build-pwa.sh` / `./run.sh --pwa`.
 
 ### Personal Video-Call Browser Extension (`extension/`)
 Manifest V3 extensions inject **3 avatar modes** directly into outgoing browser WebRTC streams:
@@ -42,7 +43,7 @@ Manifest V3 extensions inject **3 avatar modes** directly into outgoing browser 
   - **Background Orchestration**: LLM requests execute in `extension/background.js` with `storage.session`-backed progress (`shaderAvatarCustomGenState`) so closing and reopening the popup preserves and promotes the result.
   - **Validation, Auto-Repair & GPU Safety**: Static GLSL ES 3.00 validator (`src/shaders/custom-shader-validator.js`) strips markdown fences, enforces a 24 KB cap, requires `#version 300 es`, `precision`, `void main()`, `out vec4 fragColor;`, balanced delimiters, and rejects `#extension` and unbounded loops (`while`, `do-while`, `for(;;)`). Candidate shaders compile in the popup preview canvas before going live, with up to **2 automatic repair retries** sending `gl.getShaderInfoLog()` back to the LLM. Active calls hot-swap atomically (`CUSTOM_SHADER_UPDATE`), retain the previous working shader on error, and fall back to **Voice Orb** on `webglcontextlost`.
   - **Manual Editing**: Includes a collapsible **View / Edit GLSL** panel, `Cancel`, and `Revert`.
-  - **Hardware-Enforced Camera Blur for Custom Shaders**: Shaders declaring `u_cameraTex` receive a pre-normalized, aspect-cropped, mirrored, and privacy-blurred camera feed from `CAMERA_PREP_FRAGMENT_SHADER` (`TEXTURE3`), skipping redundant post-compositing while keeping un-blurred pixels inaccessible whenever `settings.camera.blur` is enabled.
+  - **Hardware-Enforced Camera Blur & Opacity Contract for Custom Shaders**: Shaders declaring `u_cameraTex` receive a pre-normalized, aspect-cropped, mirrored, and privacy-blurred camera feed from `CAMERA_PREP_FRAGMENT_SHADER` (`TEXTURE3`), skipping redundant post-compositing while keeping un-blurred pixels inaccessible whenever `settings.camera.blur` is enabled. `src/llm/shader-prompt.js` enforces the `u_cameraTex` / `u_cameraOpacity` compositing contract (`0.0` reveals unobstructed camera, higher values keep the user visible through open framing or translucency, and already-sRGB `u_cameraTex` is never double-gamma-encoded).
 
 ### Call & Profile Controls
 - **Call Modes**: **Replace Default Camera** (automatic `getUserMedia` interception) or **Virtual Device Only** (exposes *Shader Avatar Camera* and *Shader Avatar Mic* in `enumerateDevices()`).
@@ -61,10 +62,11 @@ flowchart LR
     AUD["avatar-audio-pipeline.js\n(AnalyserNode + passthrough/studio/mute)"]
     BRG["avatar-media-bridge.js\n(mediaDevices Virtual Camera & Mic)"]
     API["extension/webext-api.js\n(browser.* / chrome.* + Storage Sync)"]
+    PWA_SW["pwa-register.js + sw.js\n(Cache-First Offline Shell)"]
   end
 
   subgraph Targets["Client-Side Distribution Tiers"]
-    PWA["Tier 1: Offline PWA & Clean Feed\n(Planned / In Progress)"]
+    PWA["Tier 1: Offline PWA (Shipped)\n& Clean Feed (Planned)\n(dist/pwa/)"]
     CWS["Tier 2a: Chrome Web Store (MV3)\n(extension/ -> dist/cws/)"]
     FF["Tier 2b: Firefox 140+ (MV3)\n(dist/firefox/ -> .xpi)"]
     SAF["Tier 2c: Safari 16.4+/18+ (MV3)\n(dist/safari/ -> Xcode App)"]
@@ -72,6 +74,7 @@ flowchart LR
   end
 
   SH --> PWA
+  PWA_SW --> PWA
   SH --> ENG
   ENG --> BRG
   AUD --> BRG
@@ -84,10 +87,10 @@ flowchart LR
   PWA -.->|"OBS / WKWebView"| DESK
 ```
 
-### Tier 1 — Installable Offline PWA & Clean-Feed Web App *(Planned / In Progress)*
+### Tier 1 — Installable Offline PWA & Clean-Feed Web App *(Offline PWA Shipped; Clean Feed Planned)*
 - **Best for**: Zero-admin install on macOS, Windows, Linux, and mobile; offline launch; screen-share or OBS Virtual Camera capture.
-- **Scope**: W3C `manifest.webmanifest`, offline cache-first Service Worker (`sw.js`), committed `any` + `maskable` + Apple Touch PNG icons, subpath-safe relative URLs, `16:9` Call HD resolution option, `?clean=1` borderless clean-feed pop-out window (pairs immediately with OBS Virtual Camera or `v4l2loopback` for desktop apps), HTTPS static hosting, and local launcher scripts.
-- **Active Plan**: See [`.agents/plans/offline-pwa.plan.md`](./.agents/plans/offline-pwa.plan.md).
+- **Shipped (Offline PWA)**: W3C `manifest.webmanifest`, SHA-256 versioned cache-first Service Worker (`sw.js`), committed `any` + `maskable` + Apple Touch PNG icons (`icons/`), `src/pwa-register.js` + header install/update/offline UI, `hashchange` shader shortcut routing, subpath-safe relative URLs, `scripts/build-pwa.js` (`auditPwa` + `dist/pwa/` staging), `./build-pwa.sh`, and `./run.sh --pwa` (per [`.agents/plans/offline-pwa.plan.md`](./.agents/plans/offline-pwa.plan.md)).
+- **Planned Enhancements**: `16:9` Call HD resolution option, `?clean=1` borderless clean-feed pop-out window (for OBS Virtual Camera or `v4l2loopback` desktop capture), optional persisted control settings, and public HTTPS static hosting (e.g., GitHub Pages).
 
 ### Tier 2 — Cross-Browser Manifest V3 Virtual Avatar Extensions *(Shipped)*
 - **Best for**: Direct outgoing camera and microphone injection into browser-based video calls with zero OS drivers or admin privileges.
@@ -113,10 +116,11 @@ flowchart LR
 | `src/audio-gpu.js` | WebGL2 `512×2` `R8` audio texture (`TEXTURE0`) helpers and per-frame uniform builder. |
 | `src/camera-capture.js` | Dependency-injected optional webcam capture controller and device picker. |
 | `src/camera-gpu.js` | WebGL2 camera texture (`TEXTURE1`), offscreen shader layer FBO (`TEXTURE2`) / camera prep FBO (`TEXTURE3`), and compositing state builder. |
+| `src/pwa-register.js` | Dependency-injected PWA controller (`createPwaController`) managing `./sw.js` registration, standalone detection, `beforeinstallprompt` / `appinstalled`, waiting update `SKIP_WAITING` + single-reload latch, and `online` / `offline` status. |
 | `src/avatar-audio-pipeline.js` | Outgoing WebRTC mic graph supporting `passthrough`, `studio`, and `mute`, non-destructive `setBypass()`, lazy `AudioContext`, and `mutedByExtension` ownership tracking. |
 | `src/avatar-engine.js` | Reusable WebGL2 engine compiling built-in, custom, camera-prep, and composite programs; atomic custom shader hot-swap; `enabled === false` raw camera passthrough; `webglcontextlost` fallback; hybrid `rAF` + background `setInterval` keep-alive; and `captureStream()`. |
 | `src/avatar-media-bridge.js` | Dependency-injected `navigator.mediaDevices` bridge (`enumerateDevices` + `getUserMedia`) with virtual devices, hybrid persistent switchable sessions, shared physical camera & audio bus, recursive constraint sanitization, and `devicechange` dispatch. |
-| `src/llm/shader-prompt.js` | GLSL ES 3.00 system prompt (WebRTC framing/tile safety, voice Hz semantics, 3-state camera feed semantics, performance budget, prompt-injection framing), starter prompt chips, and repair prompt templates. |
+| `src/llm/shader-prompt.js` | GLSL ES 3.00 system prompt (WebRTC framing/tile safety, voice Hz semantics, mandatory `u_cameraTex` / `u_cameraOpacity` non-occluding camera compositing with single-gamma sRGB guidance, performance budget, prompt-injection framing), starter prompt chips, and repair prompt templates. |
 | `src/llm/shader-llm-client.js` | BYOK/local LLM provider adapters (Gemini, OpenAI, Anthropic, OpenAI-compatible/Ollama/Proxy) with timeout, `AbortController` cancellation, and normalized error handling. |
 | `src/extension/webext-api.js` | Cross-browser `browser.*` / `chrome.*` adapter, `_updatedAt` storage reconciliation, local-only key/GLSL helpers, synchronous host-permission helpers, accurate multi-frame tab status, and WCAG AA toolbar badge updates. |
 | `src/extension/page-bridge-entry.js` | `MAIN`-world bootstrapper bundled into `extension/page-bridge.js` (IIFE, never bundles `src/llm/*` or `src/audio-capture.js`). |
@@ -143,9 +147,19 @@ flowchart LR
 ### Background-Tab Keep-Alive
 Browsers throttle `requestAnimationFrame` to 0–1 FPS when a call tab loses focus. `AvatarEngine` pairs `rAF` pacing (while visible) with an automatic `setInterval` fallback driven by `visibilitychange` (while `document.hidden === true`) so `canvas.captureStream()` continues emitting frames in backgrounded call tabs.
 
+### Offline PWA Shell & Caching Architecture
+- **Manifest (`manifest.webmanifest`)**: Uses strictly relative `./` URLs (`id`, `start_url`, `scope`, `icons`, `shortcuts`) for root or subpath hosting (e.g., GitHub Pages), `display: "standalone"`, dark `#0b0d12` theme/background colors, and shortcuts for `#horizon`, `#singularity`, and `#voice`.
+- **Service Worker (`sw.js`)**: Classic cache-first worker with deterministic 12-char SHA-256 `CACHE_VERSION` (`shaders-pwa-<hash>`). Precaches all 16 shell assets with `{ cache: "reload" }`, serves cached `./index.html` for offline navigations (`ignoreSearch: true`), deletes only prior `shaders-pwa-*` caches on activation, and waits in `waiting` on updates until explicitly promoted via `{ type: "SKIP_WAITING" }`.
+- **Build & Audit (`scripts/build-pwa.js`)**: Generates `icons/*.png` (`any`, `maskable`, Apple Touch), stamps `CACHE_VERSION` into `sw.js`, runs `auditPwa()` to verify manifest fields, HTML module graph vs `PRECACHE_ASSETS`, and PNG dimensions, and stages `dist/pwa/` with SHA-256 checksums in `dist/pwa/release-manifest.json`.
+
 ---
 
 ## 5. Cross-Browser Compatibility & Distribution Targets
+
+### Offline PWA (`dist/pwa/` — Chrome, Edge, Safari macOS/iOS, Firefox)
+- **Install Flows**: Chromium browsers (Chrome, Edge, Brave, Arc) use `beforeinstallprompt` / the header **Install App** button; macOS Safari installs via **File → Add to Dock…**; iOS/iPadOS Safari installs via **Share → Add to Home Screen** (using opaque `apple-touch-icon-180.png`); Firefox supports offline launch and shortcut routing from the cached app shell.
+- **Origin & Secure-Context Requirements**: Local offline install works over `http://localhost:8123` (via `./build-pwa.sh --serve` or `./run.sh --pwa`) and persists per browser profile after stopping the server as long as site data is retained. Multi-device and mobile/Safari installs require serving `dist/pwa/` over HTTPS (plain `http://` LAN IP addresses disable Service Workers and `getUserMedia`).
+- **Build & Audit**: `scripts/build-pwa.js` runs `auditPwa()` (verifying manifest integrity, HTML ES-module coverage in `PRECACHE_ASSETS`, and icon dimensions) and emits `dist/pwa/` plus SHA-256 metadata in `dist/pwa/release-manifest.json`.
 
 ### Chrome / Edge / Brave / Arc
 - **Manifest & Scope**: `extension/manifest.json` uses MV3 `service_worker` (`background.js`, `"type": "module"`), `"permissions": ["storage"]`, `"optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]`, and dual-world `content_scripts` matching `https://*/*`, `http://localhost/*`, and `http://127.0.0.1/*`.
@@ -230,8 +244,13 @@ These invariants distill the findings from the camera, sound, controls, and on/o
 # Run standalone web app locally (http://localhost:8123/)
 ./run.sh
 
+# Build, audit, and serve the offline PWA bundle locally (dist/pwa/)
+./run.sh --pwa            # or: ./build-pwa.sh --serve
+
 # Build offline PWA and all extension targets
 ./build.sh
+./build.sh pwa            # offline PWA only
+./build.sh extensions     # all extension targets
 
 # Build offline PWA bundle only (icons/, sw.js, dist/pwa/)
 ./build-pwa.sh
@@ -243,7 +262,7 @@ These invariants distill the findings from the camera, sound, controls, and on/o
 ./build-extension.sh firefox --lint   # Firefox 140+ .xpi + audit (+ optional web-ext lint)
 ./build-extension.sh safari           # Safari bundle + Xcode project (add --no-xcode or --safari-app)
 
-# Run Deno unit, contract, accessibility, and packaging tests
+# Run Deno unit, contract, accessibility, and packaging tests (24 suites)
 deno test --allow-read
 
 # Type-check JSDoc annotations across src/
@@ -251,12 +270,30 @@ deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js
 ```
 
 ### Release Verification Checklist
-1. **Automated Gates**: `deno test --allow-read` passes all suites with 0 failures; `deno check` reports 0 errors; `auditExtensionForCws` and `auditExtensionForFirefox` pass with SHA-256 checksums matching `release-manifest.json`.
+1. **Automated Gates**: `deno test --allow-read` passes all 24 suites with 0 failures; `deno check` reports 0 errors; `auditPwa`, `auditExtensionForCws`, and `auditExtensionForFirefox` pass with SHA-256 checksums matching each target's `release-manifest.json`.
 2. **Isolation & Bundle Hygiene**: `extension/page-bridge.js` excludes `src/llm/*` and `src/audio-capture.js`; API keys never appear in `storage.sync` or exported JSON; `dist/` outputs exclude `tests/`, `.git/`, and `.DS_Store`.
 3. **Live Browser Checks (Chrome, Firefox, Safari)**:
+   - Offline PWA: verify **Offline ready** precache badge, **Install App**, stopping the local server and relaunching offline, `#horizon` / `#singularity` / `#voice` shortcut navigation, and **Reload to update** after a rebuild.
    - Replace Default Camera and Virtual Device Only modes on HTTPS WebRTC call pages (plus `http://localhost`).
    - Live `ON -> OFF`, `ON -> OFF -> ON`, and `OFF -> ON` toggling without page refresh; `devicechange` updates call device pickers; external call-app mute is preserved.
    - Voice Orb silence dimming, `AudioContext` recovery after autoplay block or Safari `"interrupted"`, and background-tab keep-alive.
    - Camera Layer with Privacy Blur on (confirming blur cannot be bypassed even by custom shaders sampling `u_cameraTex`) and immediate webcam LED teardown when disabled.
    - Custom AI generation/repair surviving popup close/reopen, atomic hot-swap, and `webglcontextlost` fallback to Voice Orb.
    - Unthrottled slider drags without `storage.sync` reversion, full-tab `options.html` onboarding, and inline two-step Reset Defaults in Firefox popups.
+
+---
+
+## 8. Delivery History & Milestones
+
+| Date | Commit / PR | Tier | Summary of Shipped Deliverables |
+| --- | --- | --- | --- |
+| 2026-12-13 | `8983703` | Tier 1 | Initial zero-build 5-shader WebGL2 showcase (`index.html`), real-time FFT/waveform GPU pipeline (`src/audio-*.js`), optional privacy-blurred camera layer (`src/camera-*.js`), and WCAG 2.2 AA accessibility tests. |
+| 2026-12-14 | `123983f`, `451f761` | Tier 2a | Shared `src/shaders/avatar-shaders.js`, MV3 extension (`extension/`), `navigator.mediaDevices` bridge, `options.html`, store listing/privacy docs, and deterministic CWS packager (`scripts/package-cws.js`). |
+| 2026-12-14 | `c506114` | Tier 2c | Safari Web Extension support: cross-browser `browser.*` / `chrome.*` adapter (`src/extension/webext-api.js`), Safari 16.4–17.x `BRIDGE_PING` fallback injector, and Xcode generator (`scripts/build-safari.js`). |
+| 2026-12-14 | `04f37f0`, `7f33500`, `2af8198` (PR `#1`) | Tier 2 | Reliability & UX overhaul: authenticated `MessageChannel` handshake, `_updatedAt` storage reconciliation, `popup-controller.js` debounced sliders, device pickers, mic level meter, `options.html#permissions`, and `INSTALL.md`. |
+| 2026-12-15–16 | `84e833f`, `29b27c2`, `4ce31f7`, `1f0d51f` (PRs `#2`–`#3`) | Tier 2 | Custom AI LLM-generated avatar shaders: `Custom` tab, BYOK/local LLM client (Gemini `gemini-3.5-flash-lite` default, OpenAI, Anthropic, Ollama/proxy), background orchestration, GLSL validator, 2-retry repair loop, **View / Edit GLSL** editor, `CAMERA_PREP_FRAGMENT_SHADER` blur, and local-only credential storage. |
+| 2026-12-17 | `b49bca6` (PR `#4`) | Tier 2 | Live on/off switch & raw passthrough: hybrid persistent switchable tracks for mid-call `ON <-> OFF` toggling without refresh, unmirrored raw webcam passthrough, non-destructive mic bypass (`mutedByExtension`), `devicechange` dispatch, and popup paused badge. |
+| 2026-12-19 | `6da8bae` (PR `#5`) | Tier 2 | Custom shader camera & opacity prompt: updated `src/llm/shader-prompt.js` to enforce `u_cameraTex` + `u_cameraOpacity` non-occluding camera compositing (`0.0` unobstructed camera, single-gamma sRGB handling). |
+| 2026-12-19 | `fe6dd91` (PR `#6`) | Tier 2b | Firefox `140+` MV3 extension: `scripts/build-firefox.js` (manifest transform, AMO audit, `.xpi`), `./run.sh`, synchronous `permissions.request()` / **Grant Call Site Access**, inline two-step **Reset Defaults**, `captureStream(0)` guard, and async message `.catch()` hardening. |
+| 2026-12-19 | `b45305f` (PR `#7`) | Tier 1 | Display site tidy-up & unified build: streamlined `index.html` from 5 shaders to the curated 3-shader suite (**Sonic Horizon**, **Singularity**, **Voice Orb**) and added unified `./build.sh`. |
+| 2026-12-19 | `bc92ef4` (PR `#8`, merged in `d35621a`) | Tier 1 | Offline PWA & consolidated docs: `manifest.webmanifest`, SHA-256 versioned cache-first `sw.js`, `src/pwa-register.js` + header install/update/offline UI, `icons/*.png`, `scripts/build-pwa.js`, `./build-pwa.sh`, `./build-extension.sh`, `./run.sh --pwa`, 3 PWA test suites (24 total), and consolidated `PRODUCT_VISION.md` / `INSTALL.md`. |

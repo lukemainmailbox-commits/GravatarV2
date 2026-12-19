@@ -53,7 +53,13 @@ Because the app uses native browser ES modules (`<script type="module">`), openi
 - A local static HTTP server (such as Python 3, which is pre-installed on macOS and most Linux distributions).
 
 ### Step 1 — Start a local web server
-From the repository root directory, start a static server on port `8123`:
+From the repository root directory, run `./run.sh` (binds `127.0.0.1:8123` via Python 3 or `npx serve`):
+
+```bash
+./run.sh
+```
+
+Or invoke a static server directly:
 
 ```bash
 # macOS / Linux (Python 3)
@@ -61,13 +67,17 @@ python3 -m http.server 8123
 
 # Windows (Python 3)
 py -m http.server 8123
-```
 
-If you prefer Node.js:
-
-```bash
+# Node.js
 npx --yes serve -l 8123
 ```
+
+### Offline Progressive Web App (PWA)
+The standalone showcase installs as a **100% offline-capable PWA** with zero external dependencies:
+- **Web App Manifest (`manifest.webmanifest`)**: Configured with `display: "standalone"`, subpath-safe `./` URLs, dark `#0b0d12` theme/background colors, `any` + `maskable` + `apple-touch-icon-180` icons (`icons/`), and app shortcuts for `#horizon`, `#singularity`, and `#voice` (with live `hashchange` handling when already open).
+- **Cache-First Service Worker (`sw.js`)**: Precaches all 16 app-shell assets with a deterministic SHA-256 `CACHE_VERSION`, handles offline navigations (ignoring query strings), cleans up only prior `shaders-pwa-*` caches on activation, and waits for user approval before applying updates via `SKIP_WAITING`.
+- **Client Controller (`src/pwa-register.js`)**: Drives header controls—**Offline / Offline ready** badge (`#offline-badge`), **Install App** (`#install-btn`), and **Reload to update** (`#update-btn`)—with a single-reload guard and screen-reader announcements.
+- **Quick Local Offline Install**: Run `./build-pwa.sh --serve` (or `./run.sh --pwa`), open `http://localhost:8123`, wait for **Offline ready**, click **Install App**, then stop the server—the installed app keeps working offline. See [INSTALL.md](./INSTALL.md) for update steps and HTTPS static hosting (`dist/pwa/`).
 
 ### Step 2 — Open the page in your browser
 Navigate to:
@@ -125,6 +135,10 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 ├── manifest.webmanifest                 # W3C Web App Manifest (standalone, icons, shader shortcuts)
 ├── sw.js                                # Offline Service Worker with SHA-256 cache versioning
 ├── icons/                               # Generated PWA PNG icons (32, 180, 192, 512, maskable)
+├── run.sh                               # Local HTTP server launcher (./run.sh / ./run.sh --pwa [port])
+├── build.sh                             # Top-level build orchestrator delegating to build-pwa.sh & build-extension.sh
+├── build-pwa.sh                         # Generates PWA icons, stamps sw.js, audits & stages dist/pwa/ (--serve, --port)
+├── build-extension.sh                   # Builds Chrome/CWS, Firefox (--lint), and Safari (--no-xcode, --safari-app) targets
 ├── INSTALL.md                           # Step-by-step setup for local app, offline PWA, Chrome, Firefox, and Safari
 ├── PRODUCT_VISION.md                    # Product vision, architecture, cross-browser & distribution guide
 ├── src/
@@ -134,12 +148,12 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 │   ├── camera-capture.js                # Dependency-injected optional webcam capture controller & device picker
 │   ├── camera-gpu.js                    # WebGL2 camera texture, offscreen shader layer FBO, & compositing state builder
 │   ├── pwa-register.js                  # Dependency-injected Service Worker, install prompt, & offline controller
-│   ├── avatar-audio-pipeline.js         # Outgoing WebRTC mic audio pipeline (Passthrough, Studio Voice, Mute)
-│   ├── avatar-engine.js                 # Reusable WebGL2 avatar engine with atomic custom shader hot-swap & TDR fallback
+│   ├── avatar-audio-pipeline.js         # Outgoing WebRTC mic pipeline (Passthrough, Studio Voice, Mute), setBypass(), mutedByExtension
+│   ├── avatar-engine.js                 # WebGL2 avatar engine: atomic custom hot-swap, raw passthrough (enabled=false), keep-alive, TDR fallback
 │   ├── avatar-media-bridge.js           # navigator.mediaDevices virtual camera & mic wrapper with shared audio bus
 │   ├── avatar-settings.js               # Versioned settings schema, clamping, and portable JSON export/import
 │   ├── shaders/
-│   │   ├── avatar-shaders.js            # Single-source-of-truth Voice Orb, Singularity, Custom starter & composite GLSL
+│   │   ├── avatar-shaders.js            # Single-source-of-truth Voice Orb, Singularity, Custom starter, CAMERA_PREP & composite GLSL
 │   │   └── custom-shader-validator.js   # GLSL ES 3.00 fence extraction, contract checks, & loop/size guardrails
 │   ├── llm/
 │   │   ├── shader-prompt.js             # GLSL ES 3.00 system prompt, starter chips, & compile-error repair prompts
@@ -205,6 +219,7 @@ The **Voice Orb**, **Singularity**, and **Custom AI** shaders are packaged as a 
   - **Singularity**: Relativistic black hole with gravitational lensing, Doppler-beamed accretion disk, and waveform-rippled photon ring.
   - **Custom AI (LLM-Generated GLSL)**: Enter a natural-language avatar description (up to 500 chars) or pick a starter prompt chip in the popup's **Custom** tab to generate a custom WebGL2 GLSL ES 3.00 fragment shader. Includes `Generate Avatar`, `Cancel`, `Revert` to the previous shader, and a collapsible **View / Edit GLSL** code editor.
 - **Call Modes**: **Replace Default Camera** (automatic `getUserMedia` interception) or **Virtual Device Only** (exposes *Shader Avatar Camera* and *Shader Avatar Mic* in `enumerateDevices()`).
+- **Live On/Off Switch (No Refresh Required)**: Toggling **Avatar On / Off** mid-call in **Replace Default Camera** mode switches live between shader output and sharp, unmirrored raw webcam passthrough, bypasses mic DSP non-destructively while preserving any mute set inside the call app (`mutedByExtension`), dispatches `devicechange` so open call pickers update live, and shows a paused badge in the popup.
 - **Mic Modes**: **Clean Passthrough**, **Studio Voice**, or **Mute (Standby)**, plus microphone/camera device pickers, a live test input level meter, decoupled preview **Test Mic** / **Test Camera** buttons, and full-tab permission onboarding (`options.html#permissions`).
 - **Portable Profiles**: Export or import `.json` avatar profiles (including optional validated custom GLSL, never API credentials).
 
@@ -214,6 +229,8 @@ The **Voice Orb**, **Singularity**, and **Custom AI** shaders are packaged as a 
 - **Validation, Auto-Repair & GPU Resilience**:
   - Static GLSL ES 3.00 validator (`src/shaders/custom-shader-validator.js`) extracts markdown fences, enforces size caps (24 KB), requires `#version 300 es`, `precision`, `void main()`, `out vec4 fragColor;`, balanced delimiters, and rejects `#extension` and unbounded loops (`while`, `do-while`, `for(;;)`).
   - **Preview-Before-Live Safeguard**: Candidate shaders compile in the popup preview GPU canvas first (`engine.setCustomShader`); on failure, up to **2 automatic repair retries** send `gl.getShaderInfoLog()` back to the LLM before promoting live or surfacing an error.
+  - **Camera & Opacity Prompt Contract (`src/llm/shader-prompt.js`)**: Instructs generated shaders to declare and sample `u_cameraTex` with `u_cameraActive`, `u_cameraBlur`, and `u_cameraOpacity` so `0.0` reveals the unobstructed camera feed, higher values keep the user visible through open framing or translucency, and already-sRGB `u_cameraTex` is never double-gamma-encoded.
+  - **Hardware-Enforced Privacy Blur**: `CAMERA_PREP_FRAGMENT_SHADER` renders a normalized, aspect-cropped, mirrored, and blurred feed into `TEXTURE3` so custom shaders sampling `u_cameraTex` cannot access un-blurred pixels when **Blur Camera** is enabled.
   - **Atomic Hot-Swap & Context-Loss Fallback**: Active video-call sessions hot-swap atomically via authenticated `MessageChannel` / per-document session token (`CUSTOM_SHADER_UPDATE`), keep the previous working shader on failure, and fall back to **Voice Orb** on `webglcontextlost`.
 - **Split Storage Security Boundary**: Synced preferences (`shaderAvatarSettings`) stay compact in `storage.sync` + `storage.local` (reconciled by monotonic `_updatedAt`), while compiled GLSL (`shaderAvatarCustomShader`) and LLM credentials (`shaderAvatarLlmConfig`) stay strictly in `storage.local`—never synced, never exported with keys, and never bundled into or exposed to `MAIN`-world `page-bridge.js`.
 
@@ -223,16 +240,21 @@ The **Voice Orb**, **Singularity**, and **Custom AI** shaders are packaged as a 
 - **Store Listing & Privacy Policy**: See [store/STORE_LISTING.md](./store/STORE_LISTING.md) and [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md).
 - **Build & Audit Offline PWA Bundle**:
   ```bash
-  ./build-pwa.sh
+  ./build-pwa.sh          # build & audit dist/pwa/
+  ./build-pwa.sh --serve  # build, audit & serve on http://localhost:8123/
   # or: deno run --allow-read --allow-write scripts/build-pwa.js
   ```
   Generates `icons/*.png`, stamps a deterministic SHA-256 `CACHE_VERSION` into `sw.js`, audits manifest/precached module coverage, and stages `dist/pwa/`.
 - **Build Browser Extensions (Chrome, Firefox, Safari)**:
   ```bash
-  ./build-extension.sh            # cws, firefox, and safari
-  ./build-extension.sh extension  # unpacked extension/ only
+  ./build-extension.sh                     # cws, firefox, and safari
+  ./build-extension.sh extension           # unpacked extension/ only (alias: chrome)
+  ./build-extension.sh cws                 # Chrome Web Store ZIP + assets (dist/cws/)
+  ./build-extension.sh firefox --lint      # Firefox 140+ .xpi + optional web-ext lint
+  ./build-extension.sh safari --no-xcode   # Safari bundle without Xcode conversion
+  ./build-extension.sh safari-app          # unsigned macOS Debug Shader Avatar.app
   ```
-  Use `./build.sh` to run both `./build-pwa.sh` and `./build-extension.sh` together.
+  Use `./build.sh` to run both `./build-pwa.sh` and `./build-extension.sh` together (accepts `pwa`, `extensions`, or individual extension targets).
 - **Rebuild Extension Bundle**:
   ```bash
   deno run --allow-read --allow-write scripts/build-extension.js
@@ -241,12 +263,12 @@ The **Voice Orb**, **Singularity**, and **Custom AI** shaders are packaged as a 
   ```bash
   deno run --allow-read --allow-write scripts/build-firefox.js
   ```
-  Runs `auditExtensionForFirefox` and outputs `dist/firefox/web-extension/` and `dist/firefox/shader-avatar-firefox-v1.0.0.xpi`.
+  Runs `auditExtensionForFirefox` and outputs `dist/firefox/web-extension/` and `dist/firefox/shader-avatar-firefox-v1.0.0.xpi`. Firefox `140+` runtime highlights include a non-persistent ES-module event page, **Grant Call Site Access** synchronous `permissions.request()` in `options.html`, and inline two-step **Reset Defaults** confirmation (no `window.confirm()` popup dismissal).
 - **Package for Chrome Web Store**:
   ```bash
   deno run --allow-read --allow-write scripts/package-cws.js
   ```
-  Runs `auditExtensionForCws`, generates store graphics in `store/assets/`, and outputs [`dist/cws/shader-avatar-cws-v1.0.0.zip`](./dist/cws/shader-avatar-cws-v1.0.0.zip).
+  Runs `auditExtensionForCws`, generates store graphics in `store/assets/`, and outputs `dist/cws/shader-avatar-cws-v1.0.0.zip`.
 - **Build Safari Web Extension & Xcode Project**:
   ```bash
   deno run --allow-read --allow-write --allow-run scripts/build-safari.js
@@ -259,11 +281,16 @@ The **Voice Orb**, **Singularity**, and **Custom AI** shaders are packaged as a 
 ## Recent Milestones
 
 Based on repository commit history:
-- **Initial Showcase (`8983703`)**: Launched the zero-build 5-shader WebGL2 showcase (`index.html`), real-time FFT/waveform GPU pipeline (`src/audio-*.js`), optional privacy-blurred camera layer (`src/camera-*.js`), and WCAG 2.2 AA accessibility suite.
-- **Browser Extension & CWS Packaging (`123983f`, `451f761`)**: Extracted shared shaders and built the Manifest V3 extension (`extension/`), `navigator.mediaDevices` virtual avatar bridge, `options.html`, store listing/privacy docs, and deterministic CWS ZIP packager (`scripts/package-cws.js`).
-- **Safari Web Extension (`c506114`)**: Added cross-browser `browser.*` / `chrome.*` storage & runtime adapter (`src/extension/webext-api.js`), Safari 16.4–17.x `BRIDGE_PING` script fallback, and Xcode project generator (`scripts/build-safari.js`).
-- **Reliability & UX Overhaul (`2af8198`, PR `#1`)**: Added authenticated `MessageChannel` + session-token handshake, monotonic `_updatedAt` storage reconciliation, `src/extension/popup-controller.js` with debounced sliders, device pickers, mic level meter, `options.html#permissions` onboarding, and [INSTALL.md](./INSTALL.md).
-- **Custom AI LLM-Generated Avatar Shaders (`29b27c2`, `4ce31f7`)**: Added the `Custom` tab, BYOK/local LLM client (Gemini `gemini-3.5-flash-lite`, OpenAI, Anthropic, Ollama/OpenAI-compatible proxy), background worker generation, static GLSL validator, 2-retry GPU compile-error repair loop, collapsible **View / Edit GLSL** editor, split local-only credential storage, and updated CWS/Safari builds.
+- **Initial Showcase (`8983703`)**: Zero-build 5-shader WebGL2 showcase (`index.html`), real-time FFT/waveform GPU pipeline (`src/audio-*.js`), optional privacy-blurred camera layer (`src/camera-*.js`), and WCAG 2.2 AA accessibility suite.
+- **Browser Extension & CWS Packaging (`123983f`, `451f761`)**: Shared shaders, Manifest V3 extension (`extension/`), `navigator.mediaDevices` virtual avatar bridge, `options.html`, store listing/privacy docs, and deterministic CWS packager (`scripts/package-cws.js`).
+- **Safari Web Extension (`c506114`)**: Cross-browser `browser.*` / `chrome.*` adapter (`src/extension/webext-api.js`), Safari 16.4–17.x `BRIDGE_PING` fallback injector, and Xcode project generator (`scripts/build-safari.js`).
+- **Reliability & UX Overhaul (`04f37f0`, `7f33500`, `2af8198`, PR `#1`)**: Authenticated `MessageChannel` + session-token handshake, monotonic `_updatedAt` storage reconciliation, `popup-controller.js` with debounced sliders, device pickers, mic level meter, `options.html#permissions`, and `INSTALL.md`.
+- **Custom AI LLM-Generated Avatar Shaders (`84e833f`, `29b27c2`, `4ce31f7`, `1f0d51f`, PRs `#2`–`#3`)**: `Custom` tab, BYOK/local LLM client (Gemini `gemini-3.5-flash-lite` default, OpenAI, Anthropic, Ollama/proxy), background worker orchestration, static GLSL validator, 2-retry GPU compile-error repair loop, **View / Edit GLSL** editor, hardware-enforced `CAMERA_PREP_FRAGMENT_SHADER` blur, and split local-only credential storage.
+- **Live On/Off Switch & Raw Passthrough (`b49bca6`, PR `#4`)**: Hybrid persistent switchable tracks enabling live mid-call `ON <-> OFF` switching without page refresh, unmirrored raw webcam passthrough, non-destructive mic bypass preserving call-app mute (`mutedByExtension`), `devicechange` dispatch, and popup paused feedback.
+- **Custom Shader Camera & Opacity Prompt (`6da8bae`, PR `#5`)**: Updated `src/llm/shader-prompt.js` to enforce `u_cameraTex` + `u_cameraOpacity` non-occluding camera compositing (`0.0` unobstructed camera, no double-gamma on sRGB `u_cameraTex`).
+- **Firefox 140+ MV3 Extension Support (`fe6dd91`, PR `#6`)**: Added `scripts/build-firefox.js` (manifest transform, AMO security audit, `.xpi` packager), `./run.sh`, synchronous `permissions.request()` / **Grant Call Site Access**, inline two-step **Reset Defaults** confirmation, `captureStream(0)` track guard, and async message `.catch()` hardening.
+- **Display Site Tidy-Up & Unified Build (`b45305f`, PR `#7`)**: Streamlined `index.html` from 5 shaders to the curated 3-shader suite (**Sonic Horizon**, **Singularity**, **Voice Orb**) and added unified `./build.sh`.
+- **Offline Progressive Web App & Consolidated Docs (`bc92ef4`, PR `#8`)**: Added `manifest.webmanifest`, SHA-256 versioned cache-first `sw.js`, `src/pwa-register.js` + header install/update/offline UI, `icons/*.png`, `scripts/build-pwa.js`, `./build-pwa.sh`, `./build-extension.sh`, `./run.sh --pwa`, 3 PWA test suites (24 total), and consolidated `PRODUCT_VISION.md` and `INSTALL.md`.
 
 ---
 
