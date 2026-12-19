@@ -1404,11 +1404,13 @@ Deno.test("Device/Tab audio and Fullscreen route to standalone popup in action p
     await env.ctrl.init();
 
     await env.elements.get("test-tab-audio-btn").dispatchEvent("click");
+    await new Promise((r) => setTimeout(r, 0));
     assert.equal(env.elements.get("test-tab-audio-btn").getAttribute("aria-pressed"), "false");
     assert.equal(env.elements.get("popup-error").hidden, false);
     assert.match(env.elements.get("popup-error-text").textContent, /cancelled/i);
 
     await env.elements.get("fullscreen-btn").dispatchEvent("click");
+    await new Promise((r) => setTimeout(r, 0));
     assert.equal(env.elements.get("fullscreen-btn").getAttribute("aria-pressed"), "false");
 
     env.win.dispatchEvent("pagehide");

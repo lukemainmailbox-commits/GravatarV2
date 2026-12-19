@@ -1388,6 +1388,7 @@ Deno.test("updateCustomShader hot-swaps active video sessions and exposes lastSh
   const bridge = createAvatarMediaBridge({
     mediaDevices: /** @type {any} */ (mediaDevices),
     doc: null,
+    createCanvasElement: () => ({ width: 0, height: 0 }),
     initialSettings: { shader: "custom", camera: { enabled: false }, audio: { reactive: false } },
     initialCustomShader: "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.0);}",
     createEngine(_canvas, opts) {

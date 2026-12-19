@@ -132,7 +132,7 @@ function extractModuleImports(source) {
 function assertNoRootRelativePaths(indexHtml, moduleScriptBody, moduleSources) {
   const htmlWithoutBlocks = indexHtml
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<script\b[\s\S]*?<\/script>/gi, "")
+    .replace(/(<script\b[^>]*>)[\s\S]*?(<\/script>)/gi, "$1$2")
     .replace(/<style\b[\s\S]*?<\/style>/gi, "");
 
   const attrRe = /\b(?:href|src)\s*=\s*["'](\/(?!\/)[^"']*)["']/i;
@@ -365,6 +365,8 @@ export async function auditPwa(options = {}) {
       `PWA Audit: index.html must contain exactly one <script type="module"> block (found ${moduleScriptMatches.length}).`
     );
   }
+  const moduleScriptBodyMatch = indexHtml.match(/<script\s+type="module">([\s\S]*?)<\/script>/);
+  assertNoRootRelativePaths(indexHtml, moduleScriptBodyMatch ? moduleScriptBodyMatch[1] : "", []);
   const requiredHtmlPatterns = [
     [/<link\s+rel="manifest"\s+href="\.\/manifest\.webmanifest"/, "manifest link"],
     [/<meta\s+name="theme-color"\s+content="#0b0d12"/, "theme-color meta"],
@@ -400,7 +402,6 @@ export async function auditPwa(options = {}) {
     await readFile(toPlainRelPath(asset));
   }
 
-  const moduleScriptBodyMatch = indexHtml.match(/<script\s+type="module">([\s\S]*?)<\/script>/);
   const moduleGraph = await collectHtmlModuleGraph(indexHtml, readTextFile);
   const moduleSources = [];
   for (const modPath of moduleGraph) {
@@ -409,7 +410,7 @@ export async function auditPwa(options = {}) {
     }
     moduleSources.push([modPath, await readTextFile(toPlainRelPath(modPath))]);
   }
-  assertNoRootRelativePaths(indexHtml, moduleScriptBodyMatch ? moduleScriptBodyMatch[1] : "", moduleSources);
+  assertNoRootRelativePaths("", "", moduleSources);
 
   return {
     manifest,
