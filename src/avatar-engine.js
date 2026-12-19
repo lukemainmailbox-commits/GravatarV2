@@ -18,11 +18,13 @@ import {
 } from "./camera-gpu.js";
 import {
   VERTEX_SHADER,
+  HORIZON_FRAGMENT_SHADER,
   SINGULARITY_FRAGMENT_SHADER,
   VOICE_ORB_FRAGMENT_SHADER,
   CAMERA_PREP_FRAGMENT_SHADER,
   COMPOSITE_FRAGMENT_SHADER,
   DEFAULT_CUSTOM_FRAGMENT_SHADER,
+  DEFAULT_HORIZON_CAMERA,
   DEFAULT_SINGULARITY_CAMERA,
   DEFAULT_VOICE_CAMERA,
   DEFAULT_CUSTOM_CAMERA,
@@ -64,12 +66,13 @@ import {
  * @property {(width: number, height: number) => void} setSize
  * @property {(dx: number, dy: number) => void} orbitBy
  * @property {(factor: number) => void} zoomBy
+ * @property {(active: boolean) => void} setDragging
  * @property {(allShaders?: boolean) => void} resetCamera
  * @property {(now?: number) => void} renderFrame
  * @property {() => void} start
  * @property {() => void} stop
  * @property {(fps?: number) => MediaStream} captureStream
- * @property {() => { running: boolean, fps: number, framesRendered: number, shader: string, width: number, height: number }} getStats
+ * @property {() => { running: boolean, fps: number, framesRendered: number, shader: string, width: number, height: number, beatPulse: number }} getStats
  * @property {() => void} dispose
  */
 
@@ -161,6 +164,7 @@ export function createAvatarEngine(canvas, options = {}) {
   const programs = {
     voice: createProgram(gl, VERTEX_SHADER, VOICE_ORB_FRAGMENT_SHADER),
     singularity: createProgram(gl, VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER),
+    horizon: createProgram(gl, VERTEX_SHADER, HORIZON_FRAGMENT_SHADER),
     custom: createProgram(gl, VERTEX_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER),
     cameraPrep: createProgram(gl, VERTEX_SHADER, CAMERA_PREP_FRAGMENT_SHADER),
     composite: createProgram(gl, VERTEX_SHADER, COMPOSITE_FRAGMENT_SHADER),
@@ -214,6 +218,21 @@ export function createAvatarEngine(canvas, options = {}) {
     audioTex: gl.getUniformLocation(programs.singularity, "u_audioTex"),
   };
 
+  const uHorizon = {
+    resolution: gl.getUniformLocation(programs.horizon, "u_resolution"),
+    time: gl.getUniformLocation(programs.horizon, "u_time"),
+    audio: gl.getUniformLocation(programs.horizon, "u_audio"),
+    beatPulse: gl.getUniformLocation(programs.horizon, "u_beatPulse"),
+    audioActive: gl.getUniformLocation(programs.horizon, "u_audioActive"),
+    audioReact: gl.getUniformLocation(programs.horizon, "u_audioReact"),
+    audioTex: gl.getUniformLocation(programs.horizon, "u_audioTex"),
+    steer: gl.getUniformLocation(programs.horizon, "u_steer"),
+    speed: gl.getUniformLocation(programs.horizon, "u_speed"),
+    peaks: gl.getUniformLocation(programs.horizon, "u_peaks"),
+    altitude: gl.getUniformLocation(programs.horizon, "u_altitude"),
+    palette: gl.getUniformLocation(programs.horizon, "u_palette"),
+  };
+
   const uCameraPrep = {
     resolution: gl.getUniformLocation(programs.cameraPrep, "u_resolution"),
     cameraResolution: gl.getUniformLocation(programs.cameraPrep, "u_cameraResolution"),
@@ -260,6 +279,8 @@ export function createAvatarEngine(canvas, options = {}) {
   const voiceTarget = { ...DEFAULT_VOICE_CAMERA };
   const singCam = { ...DEFAULT_SINGULARITY_CAMERA };
   const singTarget = { ...DEFAULT_SINGULARITY_CAMERA };
+  const horizonCam = { ...DEFAULT_HORIZON_CAMERA };
+  const horizonTarget = { ...DEFAULT_HORIZON_CAMERA };
   const customCam = { ...DEFAULT_CUSTOM_CAMERA };
   const customTarget = { ...DEFAULT_CUSTOM_CAMERA };
 
@@ -271,6 +292,7 @@ export function createAvatarEngine(canvas, options = {}) {
   let lastDrawNow = 0;
   let simTime = 0;
   let beatCount = 0;
+  let lastBeatPulse = 0;
   let framesRendered = 0;
   let fpsWindowStart = performance.now();
   let fpsWindowFrames = 0;
@@ -431,17 +453,31 @@ export function createAvatarEngine(canvas, options = {}) {
   }
 
   /**
-   * Adjusts orbit angles by pixel deltas (for interactive preview drag).
+   * Tracks whether the user is actively dragging the preview canvas so idle
+   * Horizon spring-back does not fight pointer input.
+   *
+   * @param {boolean} active
+   * @returns {void}
+   */
+  function setDragging(active) {
+    userDragging = Boolean(active);
+  }
+
+  /**
+   * Adjusts orbit angles or Horizon steer offset by pixel deltas.
    *
    * @param {number} dx
    * @param {number} dy
    * @returns {void}
    */
   function orbitBy(dx, dy) {
-    userDragging = true;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
     if (settings.shader === "singularity") {
       singTarget.yaw -= dx * 0.007;
       singTarget.pitch = Math.max(-1.35, Math.min(1.35, singTarget.pitch + dy * 0.007));
+    } else if (settings.shader === "horizon") {
+      horizonTarget.x = Math.max(-1.0, Math.min(1.0, horizonTarget.x + dx * 0.005));
+      horizonTarget.y = Math.max(-0.55, Math.min(0.65, horizonTarget.y - dy * 0.005));
     } else if (settings.shader === "custom") {
       customTarget.yaw -= dx * 0.006;
       customTarget.pitch = Math.max(-1.25, Math.min(1.25, customTarget.pitch + dy * 0.006));
@@ -449,11 +485,10 @@ export function createAvatarEngine(canvas, options = {}) {
       voiceTarget.yaw -= dx * 0.006;
       voiceTarget.pitch = Math.max(-1.2, Math.min(1.2, voiceTarget.pitch + dy * 0.006));
     }
-    userDragging = false;
   }
 
   /**
-   * Scales camera orbit distance (for wheel/zoom interaction).
+   * Scales camera orbit distance or Horizon altitude (for wheel/zoom interaction).
    *
    * @param {number} factor
    * @returns {void}
@@ -462,6 +497,8 @@ export function createAvatarEngine(canvas, options = {}) {
     if (!Number.isFinite(factor) || factor <= 0) return;
     if (settings.shader === "singularity") {
       singTarget.distance = Math.max(4.2, Math.min(15.0, singTarget.distance * factor));
+    } else if (settings.shader === "horizon") {
+      horizonTarget.altitude = Math.max(0.75, Math.min(3.6, horizonTarget.altitude * factor));
     } else if (settings.shader === "custom") {
       customTarget.distance = Math.max(2.0, Math.min(12.0, customTarget.distance * factor));
     } else {
@@ -477,12 +514,15 @@ export function createAvatarEngine(canvas, options = {}) {
   function resetCamera(allShaders = false) {
     if (allShaders) {
       Object.assign(singTarget, DEFAULT_SINGULARITY_CAMERA);
+      Object.assign(horizonTarget, DEFAULT_HORIZON_CAMERA);
       Object.assign(voiceTarget, DEFAULT_VOICE_CAMERA);
       Object.assign(customTarget, DEFAULT_CUSTOM_CAMERA);
       return;
     }
     if (settings.shader === "singularity") {
       Object.assign(singTarget, DEFAULT_SINGULARITY_CAMERA);
+    } else if (settings.shader === "horizon") {
+      Object.assign(horizonTarget, DEFAULT_HORIZON_CAMERA);
     } else if (settings.shader === "custom") {
       Object.assign(customTarget, DEFAULT_CUSTOM_CAMERA);
     } else {
@@ -518,9 +558,11 @@ export function createAvatarEngine(canvas, options = {}) {
    */
   function renderFrame(now = performance.now()) {
     if (disposed) return;
+    const safeNow = Number.isFinite(now) ? now : performance.now();
 
     if (!settings.enabled) {
-      lastFrameNow = now;
+      lastFrameNow = safeNow;
+      lastBeatPulse = 0;
       analyzer.reset();
 
       let camUploaded = false;
@@ -579,20 +621,23 @@ export function createAvatarEngine(canvas, options = {}) {
         }
       }
 
-      finishFrame(now);
+      finishFrame(safeNow);
       return;
     }
 
-    const rawDt = Math.max(0, Math.min((now - lastFrameNow) * 0.001, 0.1));
-    lastFrameNow = now;
-    const motionScale = settings.reducedMotion ? 0.22 : 1.0;
+    const rawDt = Math.max(0, Math.min((safeNow - lastFrameNow) * 0.001, 0.1));
+    lastFrameNow = safeNow;
+    const motionScale = settings.paused ? 0 : settings.reducedMotion ? 0.22 : 1.0;
     const dt = rawDt * motionScale;
     simTime += dt;
     const smooth = 1.0 - Math.exp(-10.0 * rawDt);
 
+    const activeShaderSettings = settings[settings.shader];
     const gain = settings.audio.gain;
     const audioReact = settings.audio.reactivity;
-    const shaderAudioEnabled = settings.audio.reactive;
+    const shaderAudioEnabled = Boolean(
+      settings.audio.reactive && (activeShaderSettings?.audioReactive ?? true)
+    );
 
     let samples = null;
     if (shaderAudioEnabled && audioReader) {
@@ -636,12 +681,16 @@ export function createAvatarEngine(canvas, options = {}) {
       dt,
     });
 
+    lastBeatPulse = frameAudio.beatPulse;
     if (audioActive && shaderAudioEnabled) {
       beatCount += frameAudio.beatDelta;
     }
 
     // Optional camera background layer
-    const camEnabled = settings.camera.enabled && Boolean(cameraVideo);
+    const shaderCameraEnabled = Boolean(
+      settings.camera.enabled && (activeShaderSettings?.cameraEnabled ?? true)
+    );
+    const camEnabled = shaderCameraEnabled && Boolean(cameraVideo);
     let camUploaded = false;
     if (camEnabled) {
       try {
@@ -662,7 +711,7 @@ export function createAvatarEngine(canvas, options = {}) {
     }
     const frameCamera = computeFrameCameraUniforms({
       cameraActive: camEnabled,
-      shaderCameraEnabled: settings.camera.enabled,
+      shaderCameraEnabled,
       hasFrame: camUploaded,
       opacity: settings.camera.opacity,
       blendMode: settings.camera.blendMode,
@@ -742,6 +791,35 @@ export function createAvatarEngine(canvas, options = {}) {
       gl.uniform1f(uSingularity.audioActive, frameAudio.audioActive);
       gl.uniform1f(uSingularity.audioReact, frameAudio.audioReact);
       gl.uniform1i(uSingularity.audioTex, 0);
+    } else if (settings.shader === "horizon") {
+      if (!userDragging) {
+        const spring = 1.0 - Math.exp(-1.8 * dt);
+        horizonTarget.x += (0 - horizonTarget.x) * spring;
+        horizonTarget.y += (0 - horizonTarget.y) * spring;
+      }
+      horizonCam.x += (horizonTarget.x - horizonCam.x) * smooth;
+      horizonCam.y += (horizonTarget.y - horizonCam.y) * smooth;
+      horizonCam.altitude += (horizonTarget.altitude - horizonCam.altitude) * smooth;
+
+      gl.useProgram(programs.horizon);
+      gl.uniform2f(uHorizon.resolution, canvas.width, canvas.height);
+      gl.uniform1f(uHorizon.time, simTime);
+      gl.uniform4f(
+        uHorizon.audio,
+        frameAudio.audio[0],
+        frameAudio.audio[1],
+        frameAudio.audio[2],
+        frameAudio.audio[3]
+      );
+      gl.uniform1f(uHorizon.beatPulse, frameAudio.beatPulse);
+      gl.uniform1f(uHorizon.audioActive, frameAudio.audioActive);
+      gl.uniform1f(uHorizon.audioReact, frameAudio.audioReact);
+      gl.uniform1i(uHorizon.audioTex, 0);
+      gl.uniform2f(uHorizon.steer, horizonCam.x, horizonCam.y);
+      gl.uniform1f(uHorizon.speed, settings.horizon.speed);
+      gl.uniform1f(uHorizon.peaks, settings.horizon.peaks);
+      gl.uniform1f(uHorizon.altitude, horizonCam.altitude);
+      gl.uniform1i(uHorizon.palette, settings.horizon.palette);
     } else if (settings.shader === "custom") {
       if (!userDragging) {
         const drift = 0.06 + (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.25 * audioReact : 0);
@@ -849,7 +927,7 @@ export function createAvatarEngine(canvas, options = {}) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    finishFrame(now);
+    finishFrame(safeNow);
   }
 
   function clearLoopTimers() {
@@ -982,7 +1060,7 @@ export function createAvatarEngine(canvas, options = {}) {
     return stream;
   }
 
-  /** @returns {{ running: boolean, fps: number, framesRendered: number, shader: string, width: number, height: number }} */
+  /** @returns {{ running: boolean, fps: number, framesRendered: number, shader: string, width: number, height: number, beatPulse: number }} */
   function getStats() {
     return {
       running,
@@ -991,6 +1069,7 @@ export function createAvatarEngine(canvas, options = {}) {
       shader: settings.shader,
       width: canvas.width,
       height: canvas.height,
+      beatPulse: lastBeatPulse,
     };
   }
 
@@ -1005,6 +1084,7 @@ export function createAvatarEngine(canvas, options = {}) {
     }
     gl.deleteProgram(programs.voice);
     gl.deleteProgram(programs.singularity);
+    gl.deleteProgram(programs.horizon);
     if (programs.custom) gl.deleteProgram(programs.custom);
     gl.deleteProgram(programs.cameraPrep);
     gl.deleteProgram(programs.composite);
@@ -1027,6 +1107,7 @@ export function createAvatarEngine(canvas, options = {}) {
     setSize,
     orbitBy,
     zoomBy,
+    setDragging,
     resetCamera,
     renderFrame,
     start,

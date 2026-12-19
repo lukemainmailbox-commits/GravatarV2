@@ -40,7 +40,7 @@ export const AVATAR_INTERCEPT_MODES = Object.freeze(["replace", "virtual-device"
 export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
 
 /**
- * @typedef {"voice" | "singularity" | "custom"} AvatarShaderId
+ * @typedef {"voice" | "singularity" | "horizon" | "custom"} AvatarShaderId
  * @typedef {"720p" | "480p" | "360p"} AvatarResolutionId
  * @typedef {"passthrough" | "studio" | "mute"} AvatarAudioMode
  * @typedef {"replace" | "virtual-device"} AvatarInterceptMode
@@ -51,6 +51,8 @@ export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @property {string} prompt
  * @property {string} title
  * @property {number} updatedAt
+ * @property {boolean} audioReactive
+ * @property {boolean} cameraEnabled
  */
 
 /**
@@ -58,6 +60,8 @@ export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @property {number} fluid
  * @property {number} glow
  * @property {number} palette
+ * @property {boolean} audioReactive
+ * @property {boolean} cameraEnabled
  */
 
 /**
@@ -65,6 +69,17 @@ export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @property {number} spin
  * @property {number} gravity
  * @property {number} palette
+ * @property {boolean} audioReactive
+ * @property {boolean} cameraEnabled
+ */
+
+/**
+ * @typedef {Object} HorizonSettings
+ * @property {number} speed
+ * @property {number} peaks
+ * @property {number} palette
+ * @property {boolean} audioReactive
+ * @property {boolean} cameraEnabled
  */
 
 /**
@@ -90,6 +105,8 @@ export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @typedef {Object} AvatarSettings
  * @property {number} version
  * @property {boolean} enabled
+ * @property {boolean} paused
+ * @property {boolean} shortcutsEnabled
  * @property {AvatarInterceptMode} interceptMode
  * @property {AvatarShaderId} shader
  * @property {AvatarResolutionId} resolution
@@ -97,6 +114,7 @@ export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @property {boolean} reducedMotion
  * @property {VoiceOrbSettings} voice
  * @property {SingularitySettings} singularity
+ * @property {HorizonSettings} horizon
  * @property {CustomAvatarSettings} custom
  * @property {AvatarCameraSettings} camera
  * @property {AvatarAudioSettings} audio
@@ -109,6 +127,8 @@ export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
 export const DEFAULT_AVATAR_SETTINGS = Object.freeze({
   version: AVATAR_SETTINGS_VERSION,
   enabled: true,
+  paused: false,
+  shortcutsEnabled: true,
   interceptMode: "replace",
   shader: "voice",
   resolution: "720p",
@@ -118,16 +138,29 @@ export const DEFAULT_AVATAR_SETTINGS = Object.freeze({
     fluid: 1.0,
     glow: 1.0,
     palette: 0,
+    audioReactive: true,
+    cameraEnabled: true,
   }),
   singularity: Object.freeze({
     spin: 1.0,
     gravity: 1.0,
     palette: 0,
+    audioReactive: true,
+    cameraEnabled: true,
+  }),
+  horizon: Object.freeze({
+    speed: 1.0,
+    peaks: 1.0,
+    palette: 0,
+    audioReactive: true,
+    cameraEnabled: true,
   }),
   custom: Object.freeze({
     prompt: "",
     title: "",
     updatedAt: 0,
+    audioReactive: true,
+    cameraEnabled: true,
   }),
   camera: Object.freeze({
     enabled: false,
@@ -189,9 +222,11 @@ export function sanitizeAvatarSettings(raw) {
   const d = DEFAULT_AVATAR_SETTINGS;
   const vMeta = AVATAR_SHADER_META.voice.params;
   const sMeta = AVATAR_SHADER_META.singularity.params;
+  const hMeta = AVATAR_SHADER_META.horizon.params;
 
   const rawVoice = src.voice && typeof src.voice === "object" ? src.voice : {};
   const rawSing = src.singularity && typeof src.singularity === "object" ? src.singularity : {};
+  const rawHorizon = src.horizon && typeof src.horizon === "object" ? src.horizon : {};
   const rawCustom = src.custom && typeof src.custom === "object" ? src.custom : {};
   const rawCam = src.camera && typeof src.camera === "object" ? src.camera : {};
   const rawAud = src.audio && typeof src.audio === "object" ? src.audio : {};
@@ -222,6 +257,8 @@ export function sanitizeAvatarSettings(raw) {
   return {
     version: AVATAR_SETTINGS_VERSION,
     enabled: typeof src.enabled === "boolean" ? src.enabled : d.enabled,
+    paused: typeof src.paused === "boolean" ? src.paused : d.paused,
+    shortcutsEnabled: typeof src.shortcutsEnabled === "boolean" ? src.shortcutsEnabled : d.shortcutsEnabled,
     interceptMode,
     shader,
     resolution,
@@ -231,11 +268,22 @@ export function sanitizeAvatarSettings(raw) {
       fluid: clampNumber(rawVoice.fluid, vMeta.fluid.min, vMeta.fluid.max, d.voice.fluid),
       glow: clampNumber(rawVoice.glow, vMeta.glow.min, vMeta.glow.max, d.voice.glow),
       palette: clampInt(rawVoice.palette, vMeta.palette.min, vMeta.palette.max, d.voice.palette),
+      audioReactive: typeof rawVoice.audioReactive === "boolean" ? rawVoice.audioReactive : d.voice.audioReactive,
+      cameraEnabled: typeof rawVoice.cameraEnabled === "boolean" ? rawVoice.cameraEnabled : d.voice.cameraEnabled,
     },
     singularity: {
       spin: clampNumber(rawSing.spin, sMeta.spin.min, sMeta.spin.max, d.singularity.spin),
       gravity: clampNumber(rawSing.gravity, sMeta.gravity.min, sMeta.gravity.max, d.singularity.gravity),
       palette: clampInt(rawSing.palette, sMeta.palette.min, sMeta.palette.max, d.singularity.palette),
+      audioReactive: typeof rawSing.audioReactive === "boolean" ? rawSing.audioReactive : d.singularity.audioReactive,
+      cameraEnabled: typeof rawSing.cameraEnabled === "boolean" ? rawSing.cameraEnabled : d.singularity.cameraEnabled,
+    },
+    horizon: {
+      speed: clampNumber(rawHorizon.speed, hMeta.speed.min, hMeta.speed.max, d.horizon.speed),
+      peaks: clampNumber(rawHorizon.peaks, hMeta.peaks.min, hMeta.peaks.max, d.horizon.peaks),
+      palette: clampInt(rawHorizon.palette, hMeta.palette.min, hMeta.palette.max, d.horizon.palette),
+      audioReactive: typeof rawHorizon.audioReactive === "boolean" ? rawHorizon.audioReactive : d.horizon.audioReactive,
+      cameraEnabled: typeof rawHorizon.cameraEnabled === "boolean" ? rawHorizon.cameraEnabled : d.horizon.cameraEnabled,
     },
     custom: {
       prompt: typeof rawCustom.prompt === "string"
@@ -247,6 +295,8 @@ export function sanitizeAvatarSettings(raw) {
       updatedAt: typeof rawCustom.updatedAt === "number" && Number.isFinite(rawCustom.updatedAt) && rawCustom.updatedAt >= 0
         ? Math.trunc(rawCustom.updatedAt)
         : d.custom.updatedAt,
+      audioReactive: typeof rawCustom.audioReactive === "boolean" ? rawCustom.audioReactive : d.custom.audioReactive,
+      cameraEnabled: typeof rawCustom.cameraEnabled === "boolean" ? rawCustom.cameraEnabled : d.custom.cameraEnabled,
     },
     camera: {
       enabled: typeof rawCam.enabled === "boolean" ? rawCam.enabled : d.camera.enabled,
@@ -290,6 +340,10 @@ export function mergeAvatarSettings(base, patch) {
     singularity: {
       ...safeBase.singularity,
       ...(p.singularity && typeof p.singularity === "object" ? p.singularity : {}),
+    },
+    horizon: {
+      ...safeBase.horizon,
+      ...(p.horizon && typeof p.horizon === "object" ? p.horizon : {}),
     },
     custom: {
       ...safeBase.custom,

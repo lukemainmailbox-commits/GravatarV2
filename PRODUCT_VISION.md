@@ -34,9 +34,10 @@ A zero-build, browser-native suite of **3 interactive WebGL2 (GLSL ES 3.00) shad
 - **Camera Layer Bar**: Optional video-only webcam capture (`audio: false`), **Mirror**, **Blur Camera** (mipmap + wide-radius 2-ring Gaussian wash), 5 blend modes (**Screen**, **Additive**, **Luma Key**, **Normal**, **Overlay**), `0%–100%` shader opacity, and per-shader **Camera** toggles.
 
 ### Personal Video-Call Browser Extension (`extension/`)
-Manifest V3 extensions inject **3 avatar modes** directly into outgoing browser WebRTC streams:
+Manifest V3 extensions inject **4 avatar modes** directly into outgoing browser WebRTC streams:
 - **Voice Orb**: Speech-reactive liquid glass sphere with silence dimming and 4 studio palettes.
 - **Singularity**: Lensed black hole with FFT accretion filaments, waveform photon ring, and 4 cosmic palettes.
+- **Sonic Horizon**: Raymarched wireframe canyon with 5 palettes (including **Midnight Moon (Night)**), Speed/Peaks sliders, drag steering with idle spring-back, and altitude zoom.
 - **Custom AI (LLM-Generated GLSL)**: Users describe any avatar in natural language (up to 500 chars) or select a starter chip in the popup's **Custom** tab.
   - **BYOK & Local Providers (`extension/options.html`)**: Supports **Google Gemini API** (default `gemini-3.5-flash-lite`, auto-migrating legacy `gemini-2.5-flash`), **OpenAI**, **Anthropic Claude**, and **OpenAI-Compatible / Ollama / Custom Proxy** endpoints via on-demand `optional_host_permissions`.
   - **Background Orchestration**: LLM requests execute in `extension/background.js` with `storage.session`-backed progress (`shaderAvatarCustomGenState`) so closing and reopening the popup preserves and promotes the result.
@@ -47,7 +48,7 @@ Manifest V3 extensions inject **3 avatar modes** directly into outgoing browser 
 ### Call & Profile Controls
 - **Call Modes**: **Replace Default Camera** (automatic `getUserMedia` interception) or **Virtual Device Only** (exposes *Shader Avatar Camera* and *Shader Avatar Mic* in `enumerateDevices()`).
 - **Outgoing Mic Modes**: **Clean Passthrough**, **Studio Voice** (high-pass + gentle compression), or **Mute (Standby)**.
-- **Live Output Tuning**: Resolution (`720p` / `480p` / `360p`), FPS (`24` / `30` / `60`), Reduce Motion, mic/camera device pickers, live input level meter, decoupled **Test Mic** / **Test Camera** preview buttons, full-tab permission onboarding (`options.html#permissions`), and `.json` export/import.
+- **Live Output Tuning**: Resolution (`720p` / `480p` / `360p`), FPS (`24` / `30` / `60`), **Pause / Resume** animation (distinct from **Avatar Off** raw webcam passthrough), Reduce Motion, per-shader **Sound** and **Camera** toggles, mic/camera device pickers, 24-bar FFT spectrum meter + linear input level meter + header beat pulse dot, decoupled **Test Mic** / **Device / Tab** / **Test Camera** preview buttons, **Fullscreen** preview (`popup.html?standalone=1` fallback from the action popup), double-click view reset, single-key shortcuts (`1`–`4`, `P`, `F`) with opt-out toggle, full-tab permission onboarding (`options.html#permissions`), and `.json` export/import.
 
 ---
 
@@ -105,7 +106,7 @@ flowchart LR
 ### Shared `src/` Modules
 | Module | Role |
 | --- | --- |
-| `src/shaders/avatar-shaders.js` | Single source of truth for `VERTEX_SHADER`, `VOICE_ORB_FRAGMENT_SHADER`, `SINGULARITY_FRAGMENT_SHADER`, `DEFAULT_CUSTOM_FRAGMENT_SHADER`, `CAMERA_PREP_FRAGMENT_SHADER`, `COMPOSITE_FRAGMENT_SHADER`, camera defaults, and palette/parameter metadata. |
+| `src/shaders/avatar-shaders.js` | Single source of truth for `VERTEX_SHADER`, `HORIZON_FRAGMENT_SHADER`, `VOICE_ORB_FRAGMENT_SHADER`, `SINGULARITY_FRAGMENT_SHADER`, `DEFAULT_CUSTOM_FRAGMENT_SHADER`, `CAMERA_PREP_FRAGMENT_SHADER`, `COMPOSITE_FRAGMENT_SHADER`, camera defaults, and palette/parameter metadata. |
 | `src/shaders/custom-shader-validator.js` | GLSL ES 3.00 fence extraction, size cap (`24 KB`), uniform allowlist (`CUSTOM_SHADER_UNIFORMS`), contract checks, balanced delimiter verification, and `#extension` / unbounded-loop guardrails. |
 | `src/avatar-settings.js` | Versioned (`version: 1`) settings schema, clamping/sanitization (including optional `camera.deviceId` / `audio.deviceId` and `custom` prompt metadata), nested merge, resolution helpers, and JSON export/import. |
 | `src/audio-analysis.js` | Canonical `ANALYSER_CONFIG`, Hz-accurate band energy (`bass`, `mid`, `high`, `rms`), smoothing, adaptive onset detection, and `512×2` `R8` texture packing. |

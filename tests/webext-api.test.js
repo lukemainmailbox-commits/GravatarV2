@@ -155,6 +155,45 @@ Deno.test("updateExtensionBadge, subscribeAvatarSettingsChanges, openExtensionOp
   assert.equal(tabRes.status.activeVideoSessions, 1);
 });
 
+Deno.test("openExtensionOptions routes non-default pages like popup.html?standalone=1 to tabs.create instead of openOptionsPage", async () => {
+  const createdTabs = [];
+  let openOptionsCalls = 0;
+  const root = {
+    browser: {
+      runtime: {
+        getURL: (p) => `chrome-extension://test/${p}`,
+        async openOptionsPage() {
+          openOptionsCalls++;
+        },
+      },
+      tabs: {
+        async create(opts) {
+          createdTabs.push(opts.url);
+        },
+      },
+    },
+  };
+
+  await openExtensionOptions("popup.html?standalone=1", root);
+  await openExtensionOptions("popup.html?standalone=1#tab-audio", root);
+  assert.deepEqual(createdTabs, [
+    "chrome-extension://test/popup.html?standalone=1",
+    "chrome-extension://test/popup.html?standalone=1#tab-audio",
+  ]);
+  assert.equal(openOptionsCalls, 0);
+
+  await openExtensionOptions("options.html", root);
+  assert.equal(openOptionsCalls, 1);
+
+  const openedFallback = [];
+  await openExtensionOptions("popup.html?standalone=1", {
+    open(url) {
+      openedFallback.push(url);
+    },
+  });
+  assert.deepEqual(openedFallback, ["popup.html?standalone=1"]);
+});
+
 Deno.test("saveStoredAvatarSettings reconciles storage.sync quota failure with storage.local using updatedAt timestamps", async () => {
   const syncMem = new Map([
     [AVATAR_STORAGE_KEY, { ...DEFAULT_AVATAR_SETTINGS, shader: "voice", _updatedAt: 100 }],

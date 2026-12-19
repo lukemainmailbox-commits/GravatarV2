@@ -10,6 +10,10 @@ Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HT
   const manifest = JSON.parse(await readText("extension/manifest.json"));
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.short_name, "ShaderAvatar");
+  assert.ok(manifest.name.length <= 75, `manifest.name exceeds 75 chars (${manifest.name.length})`);
+  assert.ok(manifest.description.length <= 132, `manifest.description exceeds 132 chars (${manifest.description.length})`);
+  assert.match(manifest.name, /Horizon/i);
+  assert.match(manifest.description, /Sonic Horizon/i);
   assert.ok(Number(manifest.minimum_chrome_version) >= 111, "minimum_chrome_version >= 111 required for world: MAIN");
   assert.match(manifest.content_security_policy?.extension_pages ?? "", /script-src\s+'self'/);
   assert.equal(manifest.options_ui?.page, "options.html");
@@ -160,14 +164,29 @@ Deno.test("extension/popup.html and popup.css satisfy WCAG 2.2 AA accessibility 
   assert.match(popupHtml, /role="tablist"/);
   assert.match(popupHtml, /id="tab-voice"[^>]*role="tab"[^>]*aria-controls="panel-voice"/);
   assert.match(popupHtml, /id="tab-singularity"[^>]*role="tab"[^>]*aria-controls="panel-singularity"/);
+  assert.match(popupHtml, /id="tab-horizon"[^>]*role="tab"[^>]*aria-controls="panel-horizon"/);
   assert.match(popupHtml, /id="tab-custom"[^>]*role="tab"[^>]*aria-controls="panel-custom"/);
   assert.match(popupHtml, /id="panel-voice"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-voice"/);
   assert.match(popupHtml, /id="panel-singularity"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-singularity"/);
+  assert.match(popupHtml, /id="panel-horizon"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-horizon"/);
   assert.match(popupHtml, /id="panel-custom"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-custom"/);
 
-  for (const id of ["enabled-btn", "test-mic-btn", "test-cam-btn", "motion-btn"]) {
+  for (const id of ["enabled-btn", "pause-btn", "fullscreen-btn", "test-mic-btn", "test-tab-audio-btn", "test-cam-btn", "motion-btn"]) {
     assert.match(popupHtml, new RegExp(`id="${id}"[^>]*aria-pressed=`));
   }
+  assert.match(popupHtml, /id="fs-exit-btn"/);
+  assert.match(popupHtml, /id="beat-dot"[^>]*aria-hidden="true"/);
+  assert.match(popupHtml, /<canvas[^>]*id="audio-meter"[^>]*>/);
+  assert.match(popupHtml, /id="audio-level-meter"[^>]*role="progressbar"/);
+  assert.match(popupHtml, /id="shortcuts-toggle"/);
+  assert.match(popupHtml, /id="audio-gain"[^>]*step="0\.05"/);
+  for (const shader of ["voice", "singularity", "horizon", "custom"]) {
+    assert.match(popupHtml, new RegExp(`id="${shader}-audio-toggle"[^>]*data-audio-toggle="${shader}"`));
+    assert.match(popupHtml, new RegExp(`id="${shader}-camera-toggle"[^>]*data-camera-toggle="${shader}"`));
+  }
+  assert.match(popupHtml, /<option\s+value="4"[^>]*>Midnight Moon \(Night\)<\/option>/);
+  assert.match(popupCss, /\.tablist\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*1fr\)/);
+  assert.match(popupCss, /\.preview-frame:fullscreen\b/);
 
   const controls = [...popupHtml.matchAll(/<(input|select|textarea)\b([^>]*)>/g)];
   assert.ok(controls.length > 0);
@@ -233,4 +252,21 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
   assert.match(optionsHtml, /id="llm-endpoint"/);
   assert.match(optionsHtml, /id="llm-model"/);
   assert.match(optionsHtml, /id="llm-api-key"/);
+  assert.match(optionsHtml, /<option\s+value="horizon">Sonic Horizon<\/option>/);
+  assert.match(optionsHtml, /id="options-paused"/);
+  assert.match(optionsHtml, /id="open-preview-btn"/);
+});
+
+Deno.test("extension UI files contain zero inline scripts or innerHTML assignments", async () => {
+  const popupHtml = await readText("extension/popup.html");
+  const optionsHtml = await readText("extension/options.html");
+  const optionsJs = await readText("extension/options.js");
+  const popupCtrl = await readText("src/extension/popup-controller.js");
+
+  for (const [name, html] of [["popup.html", popupHtml], ["options.html", optionsHtml]]) {
+    assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), false, `${name} must not contain inline <script>`);
+  }
+  for (const [name, js] of [["options.js", optionsJs], ["popup-controller.js", popupCtrl]]) {
+    assert.equal(/\.innerHTML\s*=/.test(js), false, `${name} must not assign innerHTML`);
+  }
 });

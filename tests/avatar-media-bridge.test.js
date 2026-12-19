@@ -1708,3 +1708,102 @@ Deno.test("rapid ON -> OFF -> ON stops late pending camera track and NotAllowedE
     await bridge.uninstall();
   }
 });
+
+Deno.test("VIRTUAL_CAMERA_LABEL uses concise display name, needsPhysicalCamera stays stable under per-shader cameraEnabled: false, and audioReactiveRunning respects per-shader audioReactive", async () => {
+  assert.equal(VIRTUAL_CAMERA_LABEL, "Shader Avatar Camera");
+
+  const camTracks = [];
+  let camAcquires = 0;
+  const mediaDevices = {
+    async enumerateDevices() {
+      return [];
+    },
+    async getUserMedia(constraints) {
+      const tracks = [];
+      if (constraints.video) {
+        camAcquires++;
+        const t = makeFakeTrack("video", `hw-cam-${camAcquires}`);
+        camTracks.push(t);
+        tracks.push(t);
+      }
+      if (constraints.audio) {
+        tracks.push(makeFakeTrack("audio", "hw-mic-1"));
+      }
+      return makeFakeStream(tracks);
+    },
+  };
+
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: {
+      enabled: true,
+      shader: "voice",
+      camera: { enabled: true },
+      audio: { reactive: true, mode: "passthrough" },
+      voice: { audioReactive: true, cameraEnabled: true },
+      horizon: { audioReactive: false, cameraEnabled: false },
+    },
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    createVideoElement: () => ({
+      muted: false,
+      playsInline: false,
+      autoplay: false,
+      readyState: 4,
+      videoWidth: 640,
+      videoHeight: 480,
+      srcObject: null,
+      play: async () => {},
+      pause: () => {},
+    }),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", "av-vid-parity");
+      return /** @type {any} */ ({
+        settings: opts.initialSettings,
+        setSettings() {},
+        setAudioReader() {},
+        setCameraVideo() {},
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      });
+    },
+    createAudioPipeline(stream, opts) {
+      const outTrack = makeFakeTrack("audio", "av-aud-parity");
+      return /** @type {any} */ ({
+        mode: opts.mode,
+        setMode: (m) => m,
+        isMuted: () => false,
+        isDisposed: () => false,
+        getContextState: () => "running",
+        readSamples: () => null,
+        getOutputTrack: () => outTrack,
+        async dispose() {
+          for (const t of stream.getTracks()) t.stop();
+        },
+      });
+    },
+  });
+
+  await mediaDevices.getUserMedia({ video: true, audio: true });
+  assert.equal(camAcquires, 1);
+  assert.equal(camTracks[0].stopped, false);
+  assert.equal(bridge.getStatus().audioReactiveRunning, true);
+
+  // Switching to horizon (audioReactive: false, cameraEnabled: false) keeps hardware webcam alive
+  await bridge.updateSettings({ shader: "horizon" });
+  assert.equal(camAcquires, 1);
+  assert.equal(camTracks[0].stopped, false);
+  assert.equal(bridge.getStatus().audioReactiveRunning, false);
+
+  // Switching back to voice restores audioReactiveRunning: true without re-acquiring webcam
+  await bridge.updateSettings({ shader: "voice" });
+  assert.equal(camAcquires, 1);
+  assert.equal(camTracks[0].stopped, false);
+  assert.equal(bridge.getStatus().audioReactiveRunning, true);
+
+  await bridge.uninstall();
+});

@@ -6,13 +6,13 @@ Copy and paste the fields below directly into the **Chrome Web Store Developer D
 
 ## 1. Store Listing Tab
 
-- **Item Name** *(47 / 75 chars)*:
+- **Item Name** *(56 / 75 chars)*:
   ```text
-  Shader Avatar — Voice Orb, Singularity & Custom
+  Shader Avatar — Voice Orb, Singularity, Horizon & Custom
   ```
-- **Summary / Short Description** *(128 / 132 chars — matches `manifest.json`)*:
+- **Summary / Short Description** *(124 / 132 chars — matches `manifest.json`)*:
   ```text
-  Apply live audio-reactive Voice Orb, Singularity, or custom AI-generated GLSL shaders to outgoing browser video and audio calls.
+  Apply live audio-reactive Voice Orb, Singularity, Sonic Horizon, or custom AI GLSL shaders to browser video and audio calls.
   ```
 - **Category**: `Communication`
 - **Language**: `English`
@@ -21,18 +21,22 @@ Copy and paste the fields below directly into the **Chrome Web Store Developer D
 ```text
 Turn any browser-based voice or video call into a personal, privacy-first GLSL visual presence.
 
-Shader Avatar — Voice Orb & Singularity renders real-time WebGL2 (GLSL ES 3.00) fragment shaders directly into your outgoing WebRTC camera and microphone streams—no OS drivers, virtual webcam installs, or cloud servers required.
+Shader Avatar — Voice Orb, Singularity, Horizon & Custom renders real-time WebGL2 (GLSL ES 3.00) fragment shaders directly into your outgoing WebRTC camera and microphone streams—no OS drivers, virtual webcam installs, or cloud servers required.
 
-THREE AUDIO-REACTIVE AVATARS
+FOUR AUDIO-REACTIVE AVATARS
 • Voice Orb: A calm, studio-lit 3D liquid glass sphere tuned for human speech frequencies. Smoothly illuminates as you speak and dims into a serene standby glow during silence. Includes 4 studio palettes (Studio Azure, Aurora Silk, Warm Amber, Iridescent Pearl) plus Fluidity and Glow controls.
 • Singularity: A relativistic black hole with gravitationally lensed stars, Doppler-beamed accretion disk plasma driven by live FFT frequencies, and a waveform-rippled photon ring. Includes 4 cosmic palettes (Gargantua Gold, Quasar Cyan, Event Crimson, Void Violet) plus Spin and Gravity controls.
+• Sonic Horizon: A raymarched retro-futuristic wireframe canyon with a sliced sunset or Midnight Moon nighttime full-moon variant, FFT-sculpted mountain ridges, and an oscilloscope horizon. Includes 5 palettes (Synthwave Sunset, Cyber Teal, Solar Flare, Aurora Borealis, Midnight Moon (Night)) plus Speed, Peaks, steering, altitude zoom, and spring-back controls.
 • Custom AI Shader: Describe any avatar in plain English and generate a safe, audio-reactive WebGL2 GLSL ES 3.00 fragment shader using your own API key (Gemini, OpenAI, Anthropic) or a local Ollama endpoint, complete with automatic compile-error repair and a collapsible View / Edit GLSL editor.
 
 DESIGNED FOR REAL VIDEO CALLS
 • Works with Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi Meet, Gather, and any standard WebRTC app.
 • Two Call Modes:
   1. Replace Default Camera — automatically replaces your default camera stream in calls.
-  2. Virtual Device Only — exposes "Shader Avatar Camera (Voice Orb / Singularity)" and "Shader Avatar Mic" in your call's device picker.
+  2. Virtual Device Only — exposes "Shader Avatar Camera" and "Shader Avatar Mic" in your call's device picker.
+• Per-Shader Sound & Camera Toggles: Independently opt any shader in or out of audio reactivity or camera layering.
+• Pause / Resume, Beat Pulse & 24-Bar FFT Meter: Freeze animation without dropping back to raw webcam passthrough, monitor live FFT spectrum bars and beat pulses, and test Device / Tab audio or Fullscreen preview in a standalone full-tab view (popup.html?standalone=1).
+• Accessible Controls & Shortcuts: Double-click the canvas to reset the view, and use single-key shortcuts (1–4, P, F) with a one-click opt-out toggle.
 • Outgoing Mic Modes: Choose Clean Passthrough, Studio Voice (gentle high-pass + compression), or Mute (Standby).
 • Optional Camera Layer with Privacy Blur: Keep your webcam completely off, or blend a heavily blurred ambient wash of your camera beneath the shader.
 • Live Mid-Call Controls & Portable Profiles: Switch shaders, palettes, resolution (720p/480p/360p), or FPS (24/30/60) live during a call, and export/import your settings as JSON.
@@ -48,7 +52,7 @@ DESIGNED FOR REAL VIDEO CALLS
 
 ### Single Purpose Statement
 ```text
-Renders a local, audio-reactive WebGL2 shader avatar (Voice Orb, Singularity, or optional user-described Custom GLSL) into the user's outgoing browser video and audio streams during web-based voice and video calls.
+Renders a local, audio-reactive WebGL2 shader avatar (Voice Orb, Singularity, Sonic Horizon, or optional user-described Custom GLSL) into the user's outgoing browser video and audio streams during web-based voice and video calls.
 ```
 
 ### Permission Justifications
@@ -80,12 +84,12 @@ Renders a local, audio-reactive WebGL2 shader avatar (Voice Orb, Singularity, or
 Include these instructions in the **Testing Instructions** field on the Privacy / Submission tab so reviewers can verify behavior in under 2 minutes:
 
 ```text
-1. Install the extension and click the toolbar icon ("Shader Avatar") to view the live WebGL2 Voice Orb preview. Click "Singularity" to switch shaders and adjust Spin/Gravity/Palette sliders.
+1. Install the extension and click the toolbar icon ("Shader Avatar") to view the live WebGL2 Voice Orb preview. Switch between "Singularity", "Sonic Horizon" (including Midnight Moon (Night)), and "Custom", and adjust Speed/Peaks/Spin/Gravity/Palette sliders.
 2. Open a standard HTTPS WebRTC test page such as https://webrtc.github.io/samples/src/content/getusermedia/gum/ (or join a Google Meet / Jitsi Meet preview).
 3. Click "Open camera" on the test page:
    - In default "Replace Default Camera" mode, the page receives the live WebGL2 Voice Orb video stream directly without requiring a physical webcam.
-   - Switch to "Singularity" in the extension popup to observe the live stream update immediately in-place.
-4. Switch Call Mode to "Virtual Device Only" in the popup and inspect navigator.mediaDevices.enumerateDevices() (or a call app's device picker) to see "Shader Avatar Camera (Voice Orb / Singularity)" and "Shader Avatar Mic".
+   - Switch to "Singularity" or "Sonic Horizon" in the extension popup to observe the live stream update immediately in-place, and use "Pause" to freeze animation without dropping to raw webcam passthrough.
+4. Switch Call Mode to "Virtual Device Only" in the popup and inspect navigator.mediaDevices.enumerateDevices() (or a call app's device picker) to see "Shader Avatar Camera" and "Shader Avatar Mic".
 5. No login, payment, or external server account is required. All rendering is 100% local.
 ```
 

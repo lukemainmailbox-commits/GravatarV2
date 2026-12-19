@@ -12,6 +12,7 @@ import {
   loadLlmConfig,
   loadStoredAvatarSettings,
   normalizeLlmOriginPattern,
+  openExtensionOptions,
   requestCallSiteHostPermissions,
   requestLlmHostPermission,
   saveCustomShaderRecord,
@@ -26,7 +27,9 @@ const statusEl = /** @type {HTMLElement} */ (document.getElementById("options-st
 const grantMicBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-mic-btn"));
 const grantCamBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-cam-btn"));
 const grantSiteAccessBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-site-access-btn"));
+const openPreviewBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("open-preview-btn"));
 const optEnabled = /** @type {HTMLInputElement | null} */ (document.getElementById("options-enabled"));
+const optPaused = /** @type {HTMLInputElement | null} */ (document.getElementById("options-paused"));
 const optCamEnabled = /** @type {HTMLInputElement | null} */ (document.getElementById("options-cam-enabled"));
 const optShader = /** @type {HTMLSelectElement | null} */ (document.getElementById("options-shader"));
 const optIntercept = /** @type {HTMLSelectElement | null} */ (document.getElementById("options-intercept-mode"));
@@ -59,6 +62,7 @@ function showError(msg) {
 
 function syncOptionsUI() {
   if (optEnabled) optEnabled.checked = settings.enabled;
+  if (optPaused) optPaused.checked = settings.paused;
   if (optCamEnabled) optCamEnabled.checked = settings.camera.enabled;
   if (optShader) optShader.value = settings.shader;
   if (optIntercept) optIntercept.value = settings.interceptMode;
@@ -140,8 +144,15 @@ grantSiteAccessBtn?.addEventListener("click", async () => {
     : `Call site access granted (${perm.origins.join(", ")}).`;
 });
 
+openPreviewBtn?.addEventListener("click", () => {
+  void openExtensionOptions("popup.html?standalone=1");
+});
+
 optEnabled?.addEventListener("change", () => {
   void patchOptions({ enabled: optEnabled.checked });
+});
+optPaused?.addEventListener("change", () => {
+  void patchOptions({ paused: optPaused.checked });
 });
 optCamEnabled?.addEventListener("change", () => {
   void patchOptions({ camera: { enabled: optCamEnabled.checked } });
@@ -207,6 +218,8 @@ importFile.addEventListener("change", async () => {
       ? "Voice Orb"
       : settings.shader === "singularity"
       ? "Singularity"
+      : settings.shader === "horizon"
+      ? "Sonic Horizon"
       : "Custom AI";
     statusEl.textContent = `Imported profile (${shaderLabel}).`;
   } catch {

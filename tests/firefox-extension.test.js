@@ -102,10 +102,12 @@ async function loadOptionsHarness({
     "grant-cam-btn",
     "grant-site-access-btn",
     "options-enabled",
+    "options-paused",
     "options-cam-enabled",
     "options-shader",
     "options-intercept-mode",
     "options-audio-mode",
+    "open-preview-btn",
     "options-export-btn",
     "options-import-btn",
     "options-import-file",
@@ -127,7 +129,9 @@ async function loadOptionsHarness({
 
   const events = [];
   const localMem = new Map();
+  const syncMem = new Map();
   const sentMessages = [];
+  const createdTabs = [];
 
   const mockBrowser = {
     permissions: {
@@ -152,17 +156,25 @@ async function loadOptionsHarness({
         },
       },
       sync: {
-        async get() {
-          return {};
+        async get(k) {
+          return syncMem.has(k) ? { [k]: syncMem.get(k) } : {};
         },
-        async set() {},
+        async set(obj) {
+          for (const [k, v] of Object.entries(obj)) syncMem.set(k, v);
+        },
       },
       onChanged: {
         addListener() {},
         removeListener() {},
       },
     },
+    tabs: {
+      async create(opts) {
+        createdTabs.push(opts.url);
+      },
+    },
     runtime: {
+      getURL: (p) => `moz-extension://test/${p}`,
       async sendMessage(msg) {
         sentMessages.push(msg);
         return await runtimeSendMessage(msg);
@@ -216,7 +228,7 @@ async function loadOptionsHarness({
     const url = new URL(`../extension/options.js?t=${++importCounter}`, import.meta.url).href;
     await import(url);
     await new Promise((r) => setTimeout(r, 0));
-    return { elements, events, localMem, sentMessages, restore };
+    return { elements, events, localMem, syncMem, sentMessages, createdTabs, restore };
   } catch (err) {
     restore();
     throw err;
@@ -310,6 +322,27 @@ Deno.test("options.js sad paths: denied Save saves config locally, denied Test s
     } finally {
       h.restore();
     }
+  }
+});
+
+Deno.test("options.js supports Sonic Horizon shader selection, #options-paused persistence, and Open Full-Tab Preview button", async () => {
+  const h = await loadOptionsHarness();
+  try {
+    h.elements.get("options-paused").checked = true;
+    await Promise.all(h.elements.get("options-paused").dispatchEvent("change"));
+    await flushMicrotasks();
+    assert.equal(h.syncMem.get("shaderAvatarSettings")?.paused, true);
+
+    h.elements.get("options-shader").value = "horizon";
+    await Promise.all(h.elements.get("options-shader").dispatchEvent("change"));
+    await flushMicrotasks();
+    assert.equal(h.syncMem.get("shaderAvatarSettings")?.shader, "horizon");
+
+    await Promise.all(h.elements.get("open-preview-btn").dispatchEvent("click"));
+    await flushMicrotasks();
+    assert.deepEqual(h.createdTabs, ["moz-extension://test/popup.html?standalone=1"]);
+  } finally {
+    h.restore();
   }
 });
 

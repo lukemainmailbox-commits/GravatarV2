@@ -18,7 +18,7 @@ export const VIRTUAL_CAMERA_ID = "shader-avatar-cam";
  * Virtual camera label shown in browser video-call device pickers.
  * @type {string}
  */
-export const VIRTUAL_CAMERA_LABEL = "Shader Avatar Camera (Voice Orb / Singularity)";
+export const VIRTUAL_CAMERA_LABEL = "Shader Avatar Camera";
 
 /**
  * Virtual microphone `deviceId` exposed in `enumerateDevices()`.
@@ -491,10 +491,12 @@ export function createAvatarMediaBridge(options) {
     const pipelineMuted = hasLivePipeline && typeof primaryAudioPipeline?.isMuted === "function"
       ? primaryAudioPipeline.isMuted()
       : settings.audio.mode === "mute";
+    const activeShaderAudioEnabled = settings[settings.shader]?.audioReactive !== false;
     const audioReactiveRunning = Boolean(
       settings.enabled &&
       hasLivePipeline &&
       settings.audio.reactive &&
+      activeShaderAudioEnabled &&
       !pipelineMuted &&
       audioContextState === "running"
     );

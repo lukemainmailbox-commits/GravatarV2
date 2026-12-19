@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { CAMERA_PREP_FRAGMENT_SHADER } from "../src/shaders/avatar-shaders.js";
+import {
+  CAMERA_PREP_FRAGMENT_SHADER,
+  DEFAULT_HORIZON_CAMERA,
+  HORIZON_FRAGMENT_SHADER,
+} from "../src/shaders/avatar-shaders.js";
 import { createAvatarEngine } from "../src/avatar-engine.js";
 
 function createFakeWebGL2Canvas(options = {}) {
@@ -601,7 +605,7 @@ void main() {
   assert.deepEqual(Array.from(clearUploads[0][8]), [0, 0, 0, 255]);
 
   engine.dispose();
-  assert.ok(env.deletedPrograms.length >= 5);
+  assert.ok(env.deletedPrograms.length >= 6);
   assert.ok(env.deletedTextures.length >= 4);
   assert.ok(env.deletedFramebuffers.length >= 2);
 });
@@ -790,4 +794,182 @@ Deno.test("captureStream uses captureStream(0) when tracks expose requestFrame()
       delete /** @type {any} */ (globalThis).CanvasCaptureMediaStreamTrack;
     }
   }
+});
+
+Deno.test("Horizon program compiles, binds all 12 uHorizon uniforms, handles steering/spring-back/altitude/resetCamera, and deletes program on dispose", () => {
+  const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+  const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+    initialSettings: {
+      shader: "horizon",
+      horizon: { speed: 1.4, peaks: 1.6, palette: 4, audioReactive: true, cameraEnabled: true },
+    },
+    cameraVideo: null,
+    doc: null,
+  });
+
+  const horizonProg = env.createdPrograms.find((p) => p.fsSource === HORIZON_FRAGMENT_SHADER);
+  assert.ok(horizonProg, "Expected programs.horizon compiled from HORIZON_FRAGMENT_SHADER");
+
+  engine.renderFrame(1000);
+  const expectedUniforms = [
+    "u_resolution",
+    "u_time",
+    "u_audio",
+    "u_beatPulse",
+    "u_audioActive",
+    "u_audioReact",
+    "u_audioTex",
+    "u_steer",
+    "u_speed",
+    "u_peaks",
+    "u_altitude",
+    "u_palette",
+  ];
+  for (const name of expectedUniforms) {
+    assert.ok(horizonProg.uniformValues.has(name), `Missing uniform binding for ${name} on programs.horizon`);
+  }
+  assert.equal(horizonProg.uniformValues.get("u_speed"), 1.4);
+  assert.equal(horizonProg.uniformValues.get("u_peaks"), 1.6);
+  assert.equal(horizonProg.uniformValues.get("u_palette"), 4);
+  assert.equal(horizonProg.uniformValues.get("u_altitude"), DEFAULT_HORIZON_CAMERA.altitude);
+
+  // Extreme orbit deltas clamp to x in [-1, 1], y in [-0.55, 0.65]
+  engine.setDragging(true);
+  engine.orbitBy(5000, -5000);
+  for (let i = 0; i < 40; i++) engine.renderFrame(1050 + i * 50);
+  const steeredHigh = horizonProg.uniformValues.get("u_steer");
+  assert.ok(steeredHigh[0] <= 1.0 && steeredHigh[0] > 0.9, `Expected clamped x ~1.0, got ${steeredHigh[0]}`);
+  assert.ok(steeredHigh[1] <= 0.65 && steeredHigh[1] > 0.55, `Expected clamped y ~0.65, got ${steeredHigh[1]}`);
+
+  // Non-finite inputs do not corrupt horizon steering or altitude
+  engine.orbitBy(NaN, Infinity);
+  engine.zoomBy(NaN);
+  engine.zoomBy(-2);
+  engine.renderFrame(NaN);
+
+  // Release drag -> idle spring-back decays steering toward [0, 0]
+  engine.setDragging(false);
+  for (let i = 0; i < 60; i++) engine.renderFrame(3100 + i * 50);
+  const sprung = horizonProg.uniformValues.get("u_steer");
+  assert.ok(Math.abs(sprung[0]) < 0.25, `Expected x spring-back toward 0, got ${sprung[0]}`);
+  assert.ok(Math.abs(sprung[1]) < 0.2, `Expected y spring-back toward 0, got ${sprung[1]}`);
+
+  // zoomBy clamps altitude to [0.75, 3.6]
+  engine.zoomBy(0.01);
+  for (let i = 0; i < 40; i++) engine.renderFrame(6200 + i * 50);
+  assert.ok(horizonProg.uniformValues.get("u_altitude") >= 0.75);
+  assert.ok(horizonProg.uniformValues.get("u_altitude") < 0.85);
+
+  engine.zoomBy(100);
+  for (let i = 0; i < 40; i++) engine.renderFrame(8300 + i * 50);
+  assert.ok(horizonProg.uniformValues.get("u_altitude") <= 3.6);
+  assert.ok(horizonProg.uniformValues.get("u_altitude") > 3.5);
+
+  // resetCamera restores DEFAULT_HORIZON_CAMERA
+  engine.resetCamera();
+  for (let i = 0; i < 40; i++) engine.renderFrame(10400 + i * 50);
+  assert.ok(Math.abs(horizonProg.uniformValues.get("u_altitude") - DEFAULT_HORIZON_CAMERA.altitude) < 0.05);
+
+  engine.dispose();
+  assert.ok(env.deletedPrograms.includes(horizonProg), "dispose() must delete programs.horizon");
+});
+
+Deno.test("settings.paused freezes u_time while passing rawDt to analyzer.update and exposes beatPulse on getStats()", () => {
+  const envNormal = createFakeWebGL2Canvas();
+  const envPaused = createFakeWebGL2Canvas();
+  const loudSamples = () => ({
+    freqData: new Uint8Array(512).fill(245),
+    timeData: new Uint8Array(1024).fill(225),
+    sampleRate: 48000,
+    fftSize: 1024,
+  });
+
+  const engNormal = createAvatarEngine(/** @type {any} */ (envNormal.canvas), {
+    initialSettings: { paused: false, audio: { reactive: true, gain: 1.0, reactivity: 1.0 } },
+    audioReader: loudSamples,
+    doc: null,
+  });
+  const engPaused = createAvatarEngine(/** @type {any} */ (envPaused.canvas), {
+    initialSettings: { paused: true, audio: { reactive: true, gain: 1.0, reactivity: 1.0 } },
+    audioReader: loudSamples,
+    doc: null,
+  });
+
+  engNormal.renderFrame(1000);
+  engPaused.renderFrame(1000);
+  engNormal.renderFrame(1050);
+  engPaused.renderFrame(1050);
+
+  assert.ok(envNormal.uniformValues.get("u_time") > 0);
+  assert.equal(envPaused.uniformValues.get("u_time"), 0, "paused must freeze u_time");
+  assert.deepEqual(
+    envPaused.uniformValues.get("u_audio"),
+    envNormal.uniformValues.get("u_audio"),
+    "paused must still pass rawDt to analyzer.update()"
+  );
+  assert.equal(typeof engPaused.getStats().beatPulse, "number");
+  assert.equal(engPaused.getStats().beatPulse, envPaused.uniformValues.get("u_beatPulse"));
+
+  engPaused.setSettings({ enabled: false });
+  engPaused.renderFrame(1100);
+  assert.equal(engPaused.getStats().beatPulse, 0);
+
+  engNormal.dispose();
+  engPaused.dispose();
+});
+
+Deno.test("per-shader audioReactive and cameraEnabled gate polling, compositing, and clearCameraTexture cleanly", () => {
+  const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+  let readerCalls = 0;
+
+  const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+    initialSettings: {
+      shader: "horizon",
+      audio: { reactive: true, gain: 1.0, reactivity: 1.0 },
+      camera: { enabled: true, blur: true },
+      horizon: { speed: 1.0, peaks: 1.0, palette: 0, audioReactive: false, cameraEnabled: false },
+      voice: { fluid: 1.0, glow: 1.0, palette: 0, audioReactive: true, cameraEnabled: true },
+    },
+    cameraVideo: { readyState: 4, videoWidth: 640, videoHeight: 480 },
+    audioReader: () => {
+      readerCalls++;
+      return {
+        freqData: new Uint8Array(512).fill(220),
+        timeData: new Uint8Array(1024).fill(200),
+        sampleRate: 48000,
+        fftSize: 1024,
+      };
+    },
+    doc: null,
+  });
+
+  const compositeProg = env.createdPrograms.find((p) => p.fsSource.includes("u_shaderTex"));
+  assert.ok(compositeProg);
+
+  // Horizon has both audioReactive: false and cameraEnabled: false
+  engine.renderFrame(1000);
+  assert.equal(readerCalls, 0, "audioReader must not be polled when active shader sets audioReactive: false");
+  assert.equal(env.uniformValues.get("u_audioActive"), 0);
+  assert.equal(compositeProg.drawCount, 0, "composite pass must be skipped when active shader sets cameraEnabled: false");
+
+  // Switching to voice (both true) enables audio polling & camera compositing
+  engine.setSettings({ shader: "voice" });
+  engine.renderFrame(1033);
+  assert.equal(readerCalls, 1);
+  assert.equal(env.uniformValues.get("u_audioActive"), 1);
+  assert.equal(compositeProg.drawCount, 1);
+
+  // Switching back to horizon clears stale camera texture to 1x1 black pixel
+  const uploadsBefore = env.texImageCalls.length;
+  engine.setSettings({ shader: "horizon" });
+  engine.renderFrame(1066);
+  assert.equal(readerCalls, 1);
+  assert.equal(compositeProg.drawCount, 1);
+  const clearUploads = env.texImageCalls
+    .slice(uploadsBefore)
+    .filter((args) => args[3] === 1 && args[4] === 1 && args[8] instanceof Uint8Array);
+  assert.equal(clearUploads.length, 1);
+  assert.deepEqual(Array.from(clearUploads[0][8]), [0, 0, 0, 255]);
+
+  engine.dispose();
 });

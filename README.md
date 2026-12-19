@@ -1,6 +1,6 @@
 # WebGL2 Audio-Reactive GLSL Shaders
 
-A zero-build, browser-native suite of **3 interactive WebGL2 (GLSL ES 3.00) fragment shaders** (`index.html`) that installs as an **offline Progressive Web App (PWA)** and is paired with a **Manifest V3 Chrome, Firefox & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
+A zero-build, browser-native suite of **3 interactive WebGL2 (GLSL ES 3.00) fragment shaders** (`index.html`) that installs as an **offline Progressive Web App (PWA)** and is paired with a **Manifest V3 Chrome, Firefox & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, **Sonic Horizon**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
 
 ---
 
@@ -139,7 +139,7 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 │   ├── avatar-media-bridge.js           # navigator.mediaDevices virtual camera & mic wrapper with shared audio bus
 │   ├── avatar-settings.js               # Versioned settings schema, clamping, and portable JSON export/import
 │   ├── shaders/
-│   │   ├── avatar-shaders.js            # Single-source-of-truth Voice Orb, Singularity, Custom starter & composite GLSL
+│   │   ├── avatar-shaders.js            # Single-source-of-truth Voice Orb, Singularity, Sonic Horizon, Custom starter & composite GLSL
 │   │   └── custom-shader-validator.js   # GLSL ES 3.00 fence extraction, contract checks, & loop/size guardrails
 │   ├── llm/
 │   │   ├── shader-prompt.js             # GLSL ES 3.00 system prompt, starter chips, & compile-error repair prompts
@@ -197,13 +197,16 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 
 ## Browser Extension (Personal Video Call Avatar)
 
-The **Voice Orb**, **Singularity**, and **Custom AI** shaders are packaged as a Chrome Web Store–ready **Manifest V3 browser extension** in [`extension/`](./extension/) (plus a **Firefox `140+` MV3 `.xpi`** in `dist/firefox/` and a macOS/iOS **Safari Web Extension** in `safari/`) so you can stream them into any browser video call (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi) as your personal outgoing video and audio avatar.
+The **Voice Orb**, **Singularity**, **Sonic Horizon**, and **Custom AI** shaders are packaged as a Chrome Web Store–ready **Manifest V3 browser extension** in [`extension/`](./extension/) (plus a **Firefox `140+` MV3 `.xpi`** in `dist/firefox/` and a macOS/iOS **Safari Web Extension** in `safari/`) so you can stream them into any browser video call (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi) as your personal outgoing video and audio avatar.
 
 ### Avatar Modes & Call Controls
-- **Three Avatar Modes**:
+- **Four Avatar Modes**:
   - **Voice Orb**: Calm, studio-lit 3D liquid glass sphere tuned for human speech with silence dimming.
   - **Singularity**: Relativistic black hole with gravitational lensing, Doppler-beamed accretion disk, and waveform-rippled photon ring.
+  - **Sonic Horizon**: Raymarched retro-futuristic wireframe canyon & sunset (5 palettes including **Midnight Moon (Night)**), Speed & Peaks sliders, drag steering with idle spring-back, and altitude zoom.
   - **Custom AI (LLM-Generated GLSL)**: Enter a natural-language avatar description (up to 500 chars) or pick a starter prompt chip in the popup's **Custom** tab to generate a custom WebGL2 GLSL ES 3.00 fragment shader. Includes `Generate Avatar`, `Cancel`, `Revert` to the previous shader, and a collapsible **View / Edit GLSL** code editor.
+- **Display-Site Parity Controls**: Per-shader **Sound** and **Camera** toggles on all 4 shaders, **Pause / Resume** animation (distinct from **Avatar Off** raw webcam passthrough), **24-bar FFT spectrum meter** alongside the ARIA level meter, header **beat pulse indicator**, double-click view reset, and single-key shortcuts (`1`–`4`, `P`, `F`) with a one-click opt-out toggle.
+- **Standalone Full-Tab Preview (`popup.html?standalone=1`)**: Clicking **Fullscreen** or **Device / Tab** from the toolbar popup opens a full-tab preview (also linked from **Setup & Privacy → Open Full-Tab Preview**) so browser pickers and fullscreen mode do not dismiss the popup.
 - **Call Modes**: **Replace Default Camera** (automatic `getUserMedia` interception) or **Virtual Device Only** (exposes *Shader Avatar Camera* and *Shader Avatar Mic* in `enumerateDevices()`).
 - **Mic Modes**: **Clean Passthrough**, **Studio Voice**, or **Mute (Standby)**, plus microphone/camera device pickers, a live test input level meter, decoupled preview **Test Mic** / **Test Camera** buttons, and full-tab permission onboarding (`options.html#permissions`).
 - **Portable Profiles**: Export or import `.json` avatar profiles (including optional validated custom GLSL, never API credentials).

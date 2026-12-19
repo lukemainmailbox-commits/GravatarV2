@@ -1,8 +1,18 @@
 /**
  * Supported personal avatar shader identifiers.
- * @type {readonly ["voice", "singularity", "custom"]}
+ * @type {readonly ["voice", "singularity", "horizon", "custom"]}
  */
-export const AVATAR_SHADER_IDS = Object.freeze(["voice", "singularity", "custom"]);
+export const AVATAR_SHADER_IDS = Object.freeze(["voice", "singularity", "horizon", "custom"]);
+
+/**
+ * Default camera steering and altitude parameters for the **Sonic Horizon** shader.
+ * @type {Readonly<{ x: number, y: number, altitude: number }>}
+ */
+export const DEFAULT_HORIZON_CAMERA = Object.freeze({
+  x: 0,
+  y: 0,
+  altitude: 1.55,
+});
 
 /**
  * Default orbit camera parameters for the **Custom AI** shader.
@@ -72,6 +82,24 @@ export const AVATAR_SHADER_META = Object.freeze({
       palette: Object.freeze({ min: 0, max: 3, default: 0 }),
     }),
   }),
+  horizon: Object.freeze({
+    id: "horizon",
+    name: "Sonic Horizon",
+    shortDescription:
+      "Raymarched retro-futuristic wireframe canyon & sunset/midnight moon sculpted by live FFT.",
+    palettes: Object.freeze([
+      "Synthwave Sunset",
+      "Cyber Teal",
+      "Solar Flare",
+      "Aurora Borealis",
+      "Midnight Moon (Night)",
+    ]),
+    params: Object.freeze({
+      speed: Object.freeze({ min: 0.2, max: 2.5, step: 0.05, default: 1.0 }),
+      peaks: Object.freeze({ min: 0.4, max: 2.2, step: 0.05, default: 1.0 }),
+      palette: Object.freeze({ min: 0, max: 4, default: 0 }),
+    }),
+  }),
   custom: Object.freeze({
     id: "custom",
     name: "Custom AI",
@@ -95,6 +123,328 @@ const vec2 POS[3] = vec2[3](
 
 void main() {
   gl_Position = vec4(POS[gl_VertexID], 0.0, 1.0);
+}
+`;
+
+/**
+ * Fragment Shader: Sonic Horizon — Raymarched FFT Terrain & Oscilloscope Sky.
+ * @type {string}
+ */
+export const HORIZON_FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+uniform vec2      u_resolution;
+uniform float     u_time;
+uniform vec4      u_audio;       // x: bass, y: mid, z: high, w: rms
+uniform float     u_beatPulse;   // onset/kick impulse (0..1)
+uniform float     u_audioActive; // 0.0 off, 1.0 live audio
+uniform float     u_audioReact;  // reactivity multiplier
+uniform sampler2D u_audioTex;    // 512x2: row 0 = FFT spectrum, row 1 = waveform
+uniform vec2      u_steer;       // camera pan/tilt offset
+uniform float     u_speed;       // forward cruise speed
+uniform float     u_peaks;       // mountain elevation multiplier
+uniform float     u_altitude;    // scroll-adjusted camera height
+uniform int       u_palette;     // color palette index
+
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(234.34, 435.345));
+  p += dot(p, p + 34.23);
+  return fract(p.x * p.y);
+}
+
+float noise2D(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.55;
+  for (int i = 0; i < 3; i++) {
+    float n = noise2D(p);
+    // Ridged noise for crisp crystalline mountain crests
+    v += a * (1.0 - abs(n * 2.0 - 1.0));
+    p = p * 2.07 + vec2(17.3, 9.2);
+    a *= 0.48;
+  }
+  return v;
+}
+
+void getHorizonPalette(
+  int id,
+  out vec3 skyTop,
+  out vec3 skyHorizon,
+  out vec3 sunTop,
+  out vec3 sunBot,
+  out vec3 gridCol,
+  out vec3 peakCol
+) {
+  if (id == 0) {
+    // Synthwave Sunset
+    skyTop     = vec3(0.03, 0.02, 0.11);
+    skyHorizon = vec3(0.36, 0.06, 0.34);
+    sunTop     = vec3(1.00, 0.88, 0.25);
+    sunBot     = vec3(1.00, 0.12, 0.48);
+    gridCol    = vec3(0.08, 0.90, 1.00);
+    peakCol    = vec3(1.00, 0.16, 0.64);
+  } else if (id == 1) {
+    // Cyber Teal
+    skyTop     = vec3(0.01, 0.04, 0.09);
+    skyHorizon = vec3(0.04, 0.26, 0.34);
+    sunTop     = vec3(0.75, 1.00, 0.98);
+    sunBot     = vec3(0.05, 0.72, 1.00);
+    gridCol    = vec3(0.15, 1.00, 0.85);
+    peakCol    = vec3(0.10, 0.62, 1.00);
+  } else if (id == 2) {
+    // Solar Flare
+    skyTop     = vec3(0.06, 0.015, 0.02);
+    skyHorizon = vec3(0.42, 0.10, 0.04);
+    sunTop     = vec3(1.00, 0.96, 0.72);
+    sunBot     = vec3(1.00, 0.28, 0.04);
+    gridCol    = vec3(1.00, 0.56, 0.12);
+    peakCol    = vec3(1.00, 0.16, 0.10);
+  } else if (id == 3) {
+    // Aurora Borealis
+    skyTop     = vec3(0.02, 0.03, 0.10);
+    skyHorizon = vec3(0.08, 0.24, 0.32);
+    sunTop     = vec3(0.60, 1.00, 0.78);
+    sunBot     = vec3(0.42, 0.26, 1.00);
+    gridCol    = vec3(0.32, 1.00, 0.62);
+    peakCol    = vec3(0.62, 0.34, 1.00);
+  } else {
+    // Midnight Moon (Nighttime)
+    skyTop     = vec3(0.004, 0.007, 0.022);
+    skyHorizon = vec3(0.032, 0.068, 0.145);
+    sunTop     = vec3(0.95, 0.97, 1.00);
+    sunBot     = vec3(0.58, 0.72, 0.92);
+    gridCol    = vec3(0.38, 0.76, 1.00);
+    peakCol    = vec3(0.52, 0.56, 0.96);
+  }
+}
+
+float terrainHeight(vec2 xz, float audioOn, float bass, float mid) {
+  float valley = smoothstep(0.65, 4.4, abs(xz.x));
+  float ridge = pow(fbm(xz * 0.23), 1.4) * 2.85;
+
+  // Live FFT spectrum sculpts mountain elevation across lateral distance & depth
+  float freqU = clamp(abs(xz.x) * 0.052 + fract(abs(xz.y) * 0.022) * 0.18 + 0.015, 0.01, 0.99);
+  float spec = texture(u_audioTex, vec2(freqU, 0.25)).r;
+  float audioLift = (spec * 2.55 + bass * 0.55 + mid * 0.35) * audioOn;
+
+  // Subtle floor undulation in the central canyon
+  float floorWave = (0.04 + 0.14 * bass * audioOn) * sin(xz.y * 0.9 - u_time * 2.2) * (1.0 - valley);
+  return (valley * (ridge + audioLift) + floorWave) * u_peaks;
+}
+
+vec3 calcTerrainNormal(vec2 xz, float audioOn, float bass, float mid) {
+  float e = 0.09;
+  float hL = terrainHeight(xz - vec2(e, 0.0), audioOn, bass, mid);
+  float hR = terrainHeight(xz + vec2(e, 0.0), audioOn, bass, mid);
+  float hD = terrainHeight(xz - vec2(0.0, e), audioOn, bass, mid);
+  float hU = terrainHeight(xz + vec2(0.0, e), audioOn, bass, mid);
+  return normalize(vec3(hL - hR, 2.0 * e, hD - hU));
+}
+
+vec3 acesToneMap(vec3 x) {
+  const float a = 2.51;
+  const float b = 0.03;
+  const float c = 2.43;
+  const float d = 0.59;
+  const float e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_resolution) / u_resolution.y;
+
+  float audioOn = u_audioActive * u_audioReact;
+  float bass = u_audio.x;
+  float mid  = u_audio.y;
+  float high = u_audio.z;
+  float kick = max(bass, u_beatPulse);
+
+  vec3 skyTop, skyHorizon, sunTop, sunBot, gridCol, peakCol;
+  getHorizonPalette(u_palette, skyTop, skyHorizon, sunTop, sunBot, gridCol, peakCol);
+
+  // Camera flying smoothly over the canyon floor
+  float zTravel = u_time * 3.6 * u_speed;
+  vec3 ro = vec3(u_steer.x * 1.9, u_altitude + 0.12 * kick * audioOn, zTravel);
+  vec3 target = vec3(u_steer.x * 3.4, u_altitude - 0.18 + u_steer.y * 1.4, zTravel + 8.0);
+
+  vec3 cw = normalize(target - ro);
+  vec3 cu = normalize(cross(cw, vec3(0.0, 1.0, 0.0)));
+  vec3 cv = cross(cu, cw);
+  float fov = 1.35 - clamp(0.12 * kick * audioOn, 0.0, 0.28);
+  vec3 rd = normalize(uv.x * cu + uv.y * cv + fov * cw);
+
+  bool isNight = (u_palette == 4);
+
+  // --- Sky backdrop, stars, sun/moon & live oscilloscope horizon ---
+  float skyT = clamp(rd.y * 1.85 + 0.18, 0.0, 1.0);
+  vec3 sky = mix(skyHorizon, skyTop, pow(skyT, 0.65));
+
+  // Crisp twinkling starfield in upper sky (denser & brighter in Midnight Moon nighttime variant)
+  if (rd.y > 0.015) {
+    vec2 starUv = (rd.xy / max(rd.z, 0.25)) * (isNight ? 32.0 : 28.0);
+    vec2 cell = floor(starUv);
+    vec2 f = fract(starUv) - 0.5;
+    float rnd = hash21(cell);
+    float starThresh = isNight ? 0.915 : 0.965;
+    if (rnd > starThresh) {
+      float twinkle = 0.55 + 0.45 * sin(u_time * (2.5 + 6.0 * rnd) + rnd * 62.0);
+      float star = exp(-65.0 * dot(f, f)) * smoothstep(0.015, 0.22, rd.y);
+      float nightBoost = isNight ? 1.45 : 1.0;
+      sky += vec3(0.88, 0.94, 1.0) * star * twinkle * nightBoost * (0.75 + 0.65 * high * audioOn);
+    }
+    if (isNight) {
+      // Secondary faint deep-sky star layer
+      vec2 fineUv = (rd.xy / max(rd.z, 0.25)) * 64.0 + vec2(11.7, 5.3);
+      vec2 fCell = floor(fineUv);
+      vec2 ff = fract(fineUv) - 0.5;
+      float fRnd = hash21(fCell);
+      if (fRnd > 0.955) {
+        float fineStar = exp(-85.0 * dot(ff, ff)) * smoothstep(0.03, 0.30, rd.y);
+        sky += vec3(0.75, 0.85, 1.0) * fineStar * (0.45 + 0.45 * high * audioOn);
+      }
+    }
+  }
+
+  // Retro-futuristic sun or serene full moon on the horizon
+  vec2 sunCenter = vec2(-u_steer.x * 0.14, (isNight ? 0.21 : 0.16) - u_steer.y * 0.12);
+  vec2 sunUv = uv - sunCenter;
+  float sunDist = length(sunUv);
+  float sunR = (isNight ? 0.165 : 0.21) + (isNight ? 0.018 : 0.028) * kick * audioOn;
+
+  // Volumetric solar / lunar halo
+  float haloFalloff = isNight ? 6.4 : 4.8;
+  float sunHalo = exp(-haloFalloff * sunDist) * (isNight ? (0.34 + 0.32 * kick * audioOn) : (0.45 + 0.45 * kick * audioOn));
+  sky += mix(sunBot, sunTop, 0.5) * sunHalo;
+
+  if (sunDist < sunR) {
+    float edge = smoothstep(sunR, sunR - 0.008, sunDist);
+    if (isNight) {
+      // Luminous Full Moon with spherical limb shading and subtle lunar maria craters
+      vec2 mCoord = sunUv / max(sunR, 1e-4);
+      float zSphere = sqrt(max(0.0, 1.0 - dot(mCoord, mCoord)));
+      float maria = fbm(mCoord * 3.4 + vec2(1.6, -0.9));
+      float craters = smoothstep(0.32, 0.78, maria);
+      vec3 moonCol = mix(sunBot * 0.82, sunTop, 0.35 + 0.65 * craters);
+      moonCol *= (0.72 + 0.38 * zSphere) * (1.05 + 0.28 * kick * audioOn);
+      sky = mix(sky, moonCol, edge);
+    } else {
+      // Sliced retro-futuristic sun disc
+      float grad = clamp((sunUv.y + sunR) / (2.0 * sunR), 0.0, 1.0);
+      vec3 discCol = mix(sunBot, sunTop, grad);
+      float sliceMask = 1.0;
+      if (sunUv.y < 0.02) {
+        float stripe = fract((sunUv.y - u_time * 0.045) * 26.0);
+        float cut = mix(0.48, 0.08, clamp((sunUv.y + sunR) / (sunR + 0.02), 0.0, 1.0));
+        sliceMask = smoothstep(cut - 0.06, cut + 0.06, stripe);
+      }
+      sky = mix(sky, discCol * (1.2 + 0.4 * kick * audioOn), edge * sliceMask);
+    }
+  }
+
+  // Live oscilloscope waveform ribbon across the horizon & solar ring
+  if (audioOn > 0.001) {
+    float waveU = clamp(uv.x * 0.52 + 0.5, 0.01, 0.99);
+    float wave = (texture(u_audioTex, vec2(waveU, 0.75)).r - 0.5) * 2.0;
+    float waveY = 0.03 + wave * 0.13 * audioOn;
+    float waveGlow = exp(-95.0 * abs(uv.y - waveY));
+    sky += mix(gridCol, sunTop, 0.45) * waveGlow * (0.65 + 0.65 * mid) * audioOn;
+
+    // Harmonic waveform ring hugging the sun
+    float sunAng = abs(atan(sunUv.y, sunUv.x)) / 3.14159265;
+    float sunSpec = texture(u_audioTex, vec2(clamp(sunAng * 0.65 + 0.02, 0.01, 0.99), 0.25)).r;
+    float ringDist = abs(sunDist - (sunR + 0.035 + 0.06 * sunSpec * audioOn));
+    sky += mix(peakCol, sunTop, 0.5) * exp(-70.0 * ringDist) * (0.25 + 0.65 * sunSpec) * audioOn;
+  }
+
+  vec3 col = sky;
+
+  // --- Raymarch the FFT-sculpted heightfield terrain ---
+  if (rd.y < 0.24) {
+    float t = 0.2;
+    float tMax = 44.0;
+    float prevT = t;
+    bool hit = false;
+
+    for (int i = 0; i < 64; i++) {
+      vec3 p = ro + rd * t;
+      float h = terrainHeight(p.xz, audioOn, bass, mid);
+      float diff = p.y - h;
+      if (diff < 0.02) {
+        hit = true;
+        // Binary refinement for crisp wireframe lines
+        float lo = prevT;
+        float hi = t;
+        for (int j = 0; j < 3; j++) {
+          float midT = 0.5 * (lo + hi);
+          vec3 pm = ro + rd * midT;
+          if (pm.y - terrainHeight(pm.xz, audioOn, bass, mid) > 0.0) {
+            lo = midT;
+          } else {
+            hi = midT;
+          }
+        }
+        t = 0.5 * (lo + hi);
+        break;
+      }
+      prevT = t;
+      t += max(0.08, diff * 0.52);
+      if (t > tMax) break;
+    }
+
+    if (hit) {
+      vec3 p = ro + rd * t;
+      vec3 n = calcTerrainNormal(p.xz, audioOn, bass, mid);
+      vec3 v = -rd;
+
+      // Crisp perspective wireframe grid on valley floor and mountain slopes
+      vec2 gridCell = abs(fract(p.xz * 0.85 - 0.5) - 0.5) / max(0.012, 0.016 + 0.0018 * t);
+      float gridLine = 1.0 - smoothstep(0.0, 1.35, min(gridCell.x, gridCell.y));
+
+      // Height-based peak accent & live spectral contour highlight
+      float elev = clamp(p.y / (2.6 * max(u_peaks, 0.4)), 0.0, 1.0);
+      float freqU = clamp(abs(p.x) * 0.052 + 0.02, 0.01, 0.99);
+      float localSpec = texture(u_audioTex, vec2(freqU, 0.25)).r * audioOn;
+
+      vec3 sunDir = normalize(vec3(-u_steer.x * 0.35, 0.26, 1.0));
+      float diffLight = max(dot(n, sunDir), 0.0);
+      vec3 hVec = normalize(sunDir + v);
+      float specLight = pow(max(dot(n, hVec), 0.0), 36.0);
+      float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+
+      vec3 terrainMat = vec3(0.018, 0.014, 0.042);
+      vec3 lit = terrainMat + terrainMat * skyHorizon * diffLight * 1.4;
+      lit += mix(sunBot, sunTop, 0.5) * specLight * (0.55 + 0.65 * high * audioOn);
+      lit += mix(gridCol, peakCol, elev) * fresnel * (0.28 + 0.45 * kick * audioOn);
+
+      vec3 wireCol = mix(gridCol, peakCol, smoothstep(0.15, 0.85, elev));
+      lit += wireCol * gridLine * (0.75 + 0.95 * kick * audioOn + 0.85 * localSpec);
+
+      // Luminous mountain ridge crest glow
+      lit += peakCol * pow(elev, 2.1) * (0.22 + 0.85 * localSpec + 0.35 * mid * audioOn);
+
+      float fog = 1.0 - exp(-0.0024 * t * t);
+      col = mix(lit, skyHorizon * (0.85 + 0.35 * kick * audioOn), clamp(fog, 0.0, 1.0));
+    }
+  }
+
+  // Filmic tone mapping, gamma, and gentle vignette
+  col = acesToneMap(col * 1.08);
+  col = pow(col, vec3(1.0 / 2.2));
+  col *= 1.0 - 0.22 * dot(uv, uv);
+
+  fragColor = vec4(col, 1.0);
 }
 `;
 
