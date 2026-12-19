@@ -1,6 +1,6 @@
 # WebGL2 Audio-Reactive GLSL Shaders
 
-A zero-build, browser-native suite of **3 interactive WebGL2 (GLSL ES 3.00) fragment shaders** (`index.html`) paired with a **Manifest V3 Chrome, Firefox & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
+A zero-build, browser-native suite of **3 interactive WebGL2 (GLSL ES 3.00) fragment shaders** (`index.html`) that installs as an **offline Progressive Web App (PWA)** and is paired with a **Manifest V3 Chrome, Firefox & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
 
 ---
 
@@ -44,7 +44,7 @@ Just like live audio input, the shared **Camera Layer Bar** is completely option
 
 ## Running in Your Browser
 
-For a complete step-by-step setup guide covering local execution, test extension sideloading, and production extension installation, see [INSTALL.md](./INSTALL.md).
+For a complete step-by-step setup guide covering local execution, offline PWA installation, test extension sideloading, and production extension installation, see [INSTALL.md](./INSTALL.md).
 
 Because the app uses native browser ES modules (`<script type="module">`), opening `index.html` directly with `file://` will be blocked by browser CORS restrictions. Serving the folder over `http://localhost` (or `http://127.0.0.1`) also provides the **secure context** browsers require for microphone, tab audio, and webcam permissions.
 
@@ -121,17 +121,19 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 
 ```text
 .
-├── index.html                           # Standalone 3-shader WebGL2 showcase UI, CSS, and app wiring
-├── INSTALL.md                           # Step-by-step setup for local app, Chrome, Firefox, and Safari
-├── AVATAR_EXTENSION.md                  # Manifest V3 virtual camera & mic bridge architecture guide
-├── FIREFOX_EXTENSION.md                 # Firefox 140+ MV3 compatibility, .xpi build, & AMO guide
-├── SAFARI_EXTENSION.md                  # Safari 16.4+ Web Extension & Xcode container guide
+├── index.html                           # Standalone 3-shader WebGL2 showcase UI, CSS, PWA wiring & app logic
+├── manifest.webmanifest                 # W3C Web App Manifest (standalone, icons, shader shortcuts)
+├── sw.js                                # Offline Service Worker with SHA-256 cache versioning
+├── icons/                               # Generated PWA PNG icons (32, 180, 192, 512, maskable)
+├── INSTALL.md                           # Step-by-step setup for local app, offline PWA, Chrome, Firefox, and Safari
+├── PRODUCT_VISION.md                    # Product vision, architecture, cross-browser & distribution guide
 ├── src/
 │   ├── audio-analysis.js                # Hz-accurate band energy, RMS, smoothing, onset detection, texture packing
 │   ├── audio-capture.js                 # Dependency-injected Mic/Input & Device/Tab Web Audio capture controller
 │   ├── audio-gpu.js                     # WebGL2 512x2 R8 texture helpers & per-frame shader uniform builder
 │   ├── camera-capture.js                # Dependency-injected optional webcam capture controller & device picker
 │   ├── camera-gpu.js                    # WebGL2 camera texture, offscreen shader layer FBO, & compositing state builder
+│   ├── pwa-register.js                  # Dependency-injected Service Worker, install prompt, & offline controller
 │   ├── avatar-audio-pipeline.js         # Outgoing WebRTC mic audio pipeline (Passthrough, Studio Voice, Mute)
 │   ├── avatar-engine.js                 # Reusable WebGL2 avatar engine with atomic custom shader hot-swap & TDR fallback
 │   ├── avatar-media-bridge.js           # navigator.mediaDevices virtual camera & mic wrapper with shared audio bus
@@ -156,14 +158,15 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 │   ├── lib/                             # Synced ES modules for popup, options, and background worker
 │   └── icons/                           # Generated PNG icons (16, 32, 48, 128)
 ├── scripts/
+│   ├── build-pwa.js                     # Generates PWA icons, stamps sw.js cache hash, audits & stages dist/pwa/
 │   ├── build-extension.js               # Bundles page-bridge.js, syncs extension/lib/, generates icons
 │   ├── build-firefox.js                 # Builds dist/firefox/web-extension/, AMO audit, & .xpi archive
 │   ├── package-cws.js                   # Runs CWS MV3 security audit, generates store assets, builds release ZIP
 │   └── build-safari.js                  # Builds dist/safari/web-extension/ & Safari Xcode project
 ├── store/                               # Chrome Web Store listing, privacy policy (MD/HTML), & generated PNG assets
-├── dist/                                # Packaged release outputs (cws/, firefox/, safari/)
+├── dist/                                # Packaged release outputs (pwa/, cws/, firefox/, safari/)
 ├── safari/                              # Generated macOS & iOS Safari Web Extension Xcode project
-└── tests/                               # 21 Deno unit, contract, accessibility, & packaging test suites
+└── tests/                               # 24 Deno unit, contract, accessibility, & packaging test suites
     ├── accessibility.test.js
     ├── audio-analysis.test.js
     ├── audio-capture.test.js
@@ -180,6 +183,9 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
     ├── extension-package.test.js
     ├── firefox-extension.test.js
     ├── popup-controller.test.js
+    ├── pwa-package.test.js
+    ├── pwa-register.test.js
+    ├── pwa-service-worker.test.js
     ├── safari-extension.test.js
     ├── shader-contract.test.js
     ├── shader-llm-client.test.js
@@ -213,10 +219,20 @@ The **Voice Orb**, **Singularity**, and **Custom AI** shaders are packaged as a 
 
 ### Build, Packaging & Docs
 - **Installation & Usage Guide**: See [INSTALL.md](./INSTALL.md).
-- **Architecture & Setup Guide**: See [AVATAR_EXTENSION.md](./AVATAR_EXTENSION.md).
-- **Firefox Web Extension & `.xpi` Package**: See [FIREFOX_EXTENSION.md](./FIREFOX_EXTENSION.md).
-- **Safari Web Extension & Xcode App**: See [SAFARI_EXTENSION.md](./SAFARI_EXTENSION.md).
+- **Product Vision, Architecture & Cross-Browser Guide**: See [PRODUCT_VISION.md](./PRODUCT_VISION.md) (distribution roadmap, Chrome/Firefox/Safari compatibility, and media/UX invariants).
 - **Store Listing & Privacy Policy**: See [store/STORE_LISTING.md](./store/STORE_LISTING.md) and [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md).
+- **Build & Audit Offline PWA Bundle**:
+  ```bash
+  ./build-pwa.sh
+  # or: deno run --allow-read --allow-write scripts/build-pwa.js
+  ```
+  Generates `icons/*.png`, stamps a deterministic SHA-256 `CACHE_VERSION` into `sw.js`, audits manifest/precached module coverage, and stages `dist/pwa/`.
+- **Build Browser Extensions (Chrome, Firefox, Safari)**:
+  ```bash
+  ./build-extension.sh            # cws, firefox, and safari
+  ./build-extension.sh extension  # unpacked extension/ only
+  ```
+  Use `./build.sh` to run both `./build-pwa.sh` and `./build-extension.sh` together.
 - **Rebuild Extension Bundle**:
   ```bash
   deno run --allow-read --allow-write scripts/build-extension.js
@@ -256,12 +272,12 @@ Based on repository commit history:
 Requires [Deno](https://deno.com/) (zero external dependencies or build steps):
 
 ```bash
-# Run the full unit and contract test suite (134 tests across 20 files)
+# Run the full unit and contract test suite (24 files)
 deno test --allow-read
 
 # Type-check JSDoc annotations across src/
 deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js
 
 # Inspect generated JSDoc API reference
-deno doc src/audio-analysis.js src/audio-capture.js src/audio-gpu.js src/camera-capture.js src/camera-gpu.js src/avatar-engine.js src/avatar-media-bridge.js src/avatar-settings.js src/shaders/avatar-shaders.js src/shaders/custom-shader-validator.js src/llm/shader-prompt.js src/llm/shader-llm-client.js src/extension/webext-api.js src/extension/popup-controller.js
+deno doc src/audio-analysis.js src/audio-capture.js src/audio-gpu.js src/camera-capture.js src/camera-gpu.js src/pwa-register.js src/avatar-engine.js src/avatar-media-bridge.js src/avatar-settings.js src/shaders/avatar-shaders.js src/shaders/custom-shader-validator.js src/llm/shader-prompt.js src/llm/shader-llm-client.js src/extension/webext-api.js src/extension/popup-controller.js
 ```

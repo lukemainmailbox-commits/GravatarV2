@@ -1,17 +1,3 @@
-/**
- * @fileoverview Zero-dependency Deno packager for the Safari Web Extension and
- * macOS/iOS Xcode container app (`safari/Shader Avatar/`).
- *
- * 1. Rebuilds `extension/` via `buildExtension()`.
- * 2. Populates `dist/safari/web-extension/` with Safari-tailored `manifest.json`
- *    and 256px / 512px Retina PNG icons, plus `dist/safari/release-manifest.json`.
- * 3. Runs `xcrun safari-web-extension-converter` to generate the Swift Xcode
- *    project in `safari/Shader Avatar/` (pass `--no-xcode` to skip step 3).
- *
- * Usage:
- *   deno run --allow-read --allow-write --allow-run scripts/build-safari.js
- */
-
 import { buildExtension, generateOrbIconPng } from "./build-extension.js";
 
 const ROOT_URL = new URL("../", import.meta.url);
@@ -217,6 +203,16 @@ export async function convertSafariXcodeProject(options = {}) {
 if (import.meta.main) {
   await buildSafariWebExtension();
   if (!Deno.args.includes("--no-xcode")) {
-    await convertSafariXcodeProject();
+    let bundleIdentifier;
+    for (let i = 0; i < Deno.args.length; i++) {
+      const arg = Deno.args[i];
+      if (arg === "--bundle-id" && Deno.args[i + 1]) {
+        bundleIdentifier = Deno.args[i + 1];
+        i++;
+      } else if (arg.startsWith("--bundle-id=")) {
+        bundleIdentifier = arg.slice("--bundle-id=".length);
+      }
+    }
+    await convertSafariXcodeProject(bundleIdentifier ? { bundleIdentifier } : {});
   }
 }

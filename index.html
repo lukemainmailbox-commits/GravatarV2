@@ -2,7 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Offline-ready audio-reactive WebGL2 GLSL shader visualizers with optional privacy-blurred live camera compositing." />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="GLSL Shaders" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/icon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png" />
   <title>WebGL2 GLSL Shaders — Audio-Reactive & Camera Layer Visualizers</title>
   <style>
     * {
@@ -18,7 +27,7 @@
       align-items: center;
       justify-content: center;
       gap: 12px;
-      padding: 16px;
+      padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
       background: #0b0d12;
       color: #f1f5f9;
       font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -146,6 +155,34 @@
 
     .beat-dot.visible {
       display: inline-block;
+    }
+
+    .offline-badge[hidden],
+    .meta button[hidden] {
+      display: none;
+    }
+
+    .offline-badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #451a03;
+      border: 1px solid #f59e0b;
+      color: #fef3c7;
+      font-size: 0.75rem;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+
+    .offline-badge.ready {
+      background: #064e3b;
+      border-color: #34d399;
+      color: #d1fae5;
+    }
+
+    .offline-badge.is-offline {
+      background: #451a03;
+      border-color: #f59e0b;
+      color: #fef3c7;
     }
 
     .canvas-frame {
@@ -415,6 +452,11 @@
         color: ButtonText;
         border: 2px solid ButtonText;
       }
+      .offline-badge {
+        background: Canvas;
+        color: CanvasText;
+        border: 2px solid CanvasText;
+      }
       .tab-btn.active,
       button.active-toggle {
         background: Highlight;
@@ -447,6 +489,9 @@
     <div class="meta">
       <span id="beat-dot" class="beat-dot" aria-hidden="true"></span>
       <span id="res-label">800×600</span> &middot; <span id="fps">-- FPS</span>
+      <span id="offline-badge" class="offline-badge" role="status" aria-live="polite" hidden>Offline</span>
+      <button id="install-btn" type="button" hidden title="Install this app for offline use">Install App</button>
+      <button id="update-btn" type="button" hidden title="Reload to apply cached app update">Reload to update</button>
       <button id="pause-btn" type="button" aria-pressed="false" title="Pause or resume animation (P)">Pause</button>
       <button id="motion-btn" type="button" aria-pressed="false" title="Reduce animation speed and disable flashing strobes">Reduce Motion</button>
       <button id="fullscreen-btn" type="button" aria-pressed="false" title="Toggle fullscreen (F)"><span aria-hidden="true">&#x26F6;</span> Fullscreen</button>
@@ -993,6 +1038,7 @@ void main() {
       VOICE_ORB_FRAGMENT_SHADER,
       COMPOSITE_FRAGMENT_SHADER,
     } from "./src/shaders/avatar-shaders.js";
+    import { createPwaController } from "./src/pwa-register.js";
 
     const canvasFrame = document.getElementById("canvas-frame");
     const canvas = document.getElementById("glcanvas");
@@ -1000,6 +1046,9 @@ void main() {
     const resLabel = document.getElementById("res-label");
     const fpsEl = document.getElementById("fps");
     const beatDot = document.getElementById("beat-dot");
+    const offlineBadge = document.getElementById("offline-badge");
+    const installBtn = document.getElementById("install-btn");
+    const updateBtn = document.getElementById("update-btn");
     const pauseBtn = document.getElementById("pause-btn");
     const motionBtn = document.getElementById("motion-btn");
     const fullscreenBtn = document.getElementById("fullscreen-btn");
@@ -1230,16 +1279,14 @@ void main() {
     let reducedMotion = motionQuery.matches;
     let isPaused = false;
 
-    let activeShader =
-      location.hash === "#horizon"
-        ? "horizon"
-        : location.hash === "#singularity"
-          ? "singularity"
-          : location.hash === "#voice"
-            ? "voice"
-            : reducedMotion
-              ? "voice"
-              : "horizon";
+    function shaderFromHash(hash) {
+      if (hash === "#horizon") return "horizon";
+      if (hash === "#singularity") return "singularity";
+      if (hash === "#voice") return "voice";
+      return null;
+    }
+
+    let activeShader = shaderFromHash(location.hash) ?? (reducedMotion ? "voice" : "horizon");
 
     function announce(message) {
       if (!srAnnounce) return;
@@ -1516,7 +1563,67 @@ void main() {
 
     cameraCapture.refreshDevices();
 
+    let prevPwaState = {
+      offlineReady: false,
+      updateAvailable: false,
+      isStandalone: false,
+      isOnline: navigator.onLine !== false,
+    };
+
+    const pwa = createPwaController({
+      onStateChange: (state) => {
+        if (!state.isOnline) {
+          offlineBadge.hidden = false;
+          offlineBadge.textContent = "Offline";
+          offlineBadge.classList.add("is-offline");
+          offlineBadge.classList.remove("ready");
+        } else if (state.offlineReady) {
+          offlineBadge.hidden = false;
+          offlineBadge.textContent = "Offline ready";
+          offlineBadge.classList.add("ready");
+          offlineBadge.classList.remove("is-offline");
+        } else {
+          offlineBadge.hidden = true;
+          offlineBadge.classList.remove("is-offline", "ready");
+        }
+        installBtn.hidden = !state.canInstall || state.isStandalone;
+        updateBtn.hidden = !state.updateAvailable;
+
+        if (state.updateAvailable && !prevPwaState.updateAvailable) {
+          announce("App update available");
+        } else if (state.offlineReady && !prevPwaState.offlineReady) {
+          announce("App ready for offline use");
+        }
+        if (state.isStandalone && !prevPwaState.isStandalone) {
+          announce("App installed");
+        }
+        if (state.isOnline !== prevPwaState.isOnline) {
+          announce(state.isOnline ? "Back online" : "Offline mode active");
+        }
+
+        prevPwaState = state;
+      },
+    });
+
+    installBtn.addEventListener("click", async () => {
+      await pwa.promptInstall();
+    });
+
+    updateBtn.addEventListener("click", () => {
+      pwa.applyUpdate();
+    });
+
+    window.addEventListener("hashchange", () => {
+      const targetShader = shaderFromHash(location.hash);
+      if (targetShader && targetShader !== activeShader) {
+        setShader(targetShader);
+      }
+    });
+
+    pwa.init();
+
     window.addEventListener("pagehide", () => {
+      pwa.destroy();
       cameraCapture.destroy();
       audioCapture.destroy();
     });

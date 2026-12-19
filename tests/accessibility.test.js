@@ -104,3 +104,14 @@ Deno.test("every form input and select has an accessible label", () => {
     );
   }
 });
+
+Deno.test("PWA metadata and header controls expose accessible names, roles, and hidden defaults", () => {
+  assert.match(html, /<link\s+rel="manifest"\s+href="\.\/manifest\.webmanifest"/, "Missing manifest link");
+  assert.match(html, /<meta\s+name="theme-color"\s+content="#0b0d12"/, "Missing theme-color meta");
+  assert.match(html, /id="offline-badge"[^>]*role="status"[^>]*aria-live="polite"[^>]*hidden[^>]*>Offline</,
+    "#offline-badge must be a polite status region hidden by default");
+  assert.match(html, /id="install-btn"[^>]*hidden[^>]*>Install App</,
+    "#install-btn must have matching visible label 'Install App' and be hidden by default");
+  assert.match(html, /id="update-btn"[^>]*hidden[^>]*>Reload to update</,
+    "#update-btn must have matching visible label 'Reload to update' and be hidden by default");
+});
