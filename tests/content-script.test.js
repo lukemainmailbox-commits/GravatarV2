@@ -115,9 +115,11 @@ function createHarness(options = {}) {
         data,
         ports: Array.isArray(transfer) ? transfer : [],
       };
-      for (const fn of [...messageListeners]) {
-        fn(event);
-      }
+      queueMicrotask(() => {
+        for (const fn of [...messageListeners]) {
+          fn(event);
+        }
+      });
     },
   };
 
@@ -165,6 +167,14 @@ function createHarness(options = {}) {
   const prevChrome = globalThis.chrome;
   const prevMC = globalThis.MessageChannel;
 
+  let mcRestored = false;
+  const restoreMessageChannel = () => {
+    if (mcRestored) return;
+    mcRestored = true;
+    if (prevMC === undefined) delete globalThis.MessageChannel;
+    else Object.defineProperty(globalThis, "MessageChannel", { value: prevMC, configurable: true, writable: true });
+  };
+
   try {
     Object.defineProperty(globalThis, "window", { value: fakeWindow, configurable: true, writable: true });
     Object.defineProperty(globalThis, "document", { value: fakeDoc, configurable: true, writable: true });
@@ -187,6 +197,9 @@ function createHarness(options = {}) {
       writable: true,
     });
     (0, eval)(CONTENT_SCRIPT_SRC);
+  } catch (err) {
+    restoreMessageChannel();
+    throw err;
   } finally {
     if (prevWindow === undefined) delete globalThis.window;
     else Object.defineProperty(globalThis, "window", { value: prevWindow, configurable: true, writable: true });
@@ -196,8 +209,6 @@ function createHarness(options = {}) {
     else Object.defineProperty(globalThis, "browser", { value: prevBrowser, configurable: true, writable: true });
     if (prevChrome === undefined) delete globalThis.chrome;
     else Object.defineProperty(globalThis, "chrome", { value: prevChrome, configurable: true, writable: true });
-    if (prevMC === undefined) delete globalThis.MessageChannel;
-    else Object.defineProperty(globalThis, "MessageChannel", { value: prevMC, configurable: true, writable: true });
   }
 
   return {
@@ -223,6 +234,7 @@ function createHarness(options = {}) {
     },
     cleanup() {
       bridgeResult.dispose();
+      restoreMessageChannel();
     },
   };
 }

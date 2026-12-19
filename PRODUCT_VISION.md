@@ -85,10 +85,10 @@ flowchart LR
   PWA -.->|"OBS / WKWebView"| DESK
 ```
 
-### Tier 1 — Installable Offline PWA & Clean-Feed Web App *(Planned / In Progress)*
+### Tier 1 — Installable Offline PWA & Clean-Feed Web App *(Shipped / Expanding)*
 - **Best for**: Zero-admin install on macOS, Windows, Linux, and mobile; offline launch; screen-share or OBS Virtual Camera capture.
-- **Scope**: W3C `manifest.webmanifest`, offline cache-first Service Worker (`sw.js`), committed `any` + `maskable` + Apple Touch PNG icons, subpath-safe relative URLs, `16:9` Call HD resolution option, `?clean=1` borderless clean-feed pop-out window (pairs immediately with OBS Virtual Camera or `v4l2loopback` for desktop apps), HTTPS static hosting, and local launcher scripts.
-- **Active Plan**: See [`.agents/plans/offline-pwa.plan.md`](./.agents/plans/offline-pwa.plan.md).
+- **Scope**: W3C `manifest.webmanifest`, offline cache-first Service Worker (`sw.js` with `updateViaCache: "none"`, `!response.redirected`, and trailing-slash scope isolation), committed `any` + `maskable` + Apple Touch PNG icons, subpath-safe relative URLs, automated GitHub Pages deployment via `.github/workflows/deploy-pages.yml` (staging `dist/pwa/` with `.nojekyll` and `auditPagesBundle()`), and local `--subpath` preview (`./build-pwa.sh --serve --subpath <repo>`). Planned expansion adds `16:9` Call HD resolution and `?clean=1` borderless clean-feed pop-out window (pairs immediately with OBS Virtual Camera or `v4l2loopback` for desktop apps).
+- **Active Plans**: See [`.agents/plans/offline-pwa.plan.md`](./.agents/plans/offline-pwa.plan.md) and [`.agents/plans/pwa-github-pages-deployment.plan.md`](./.agents/plans/pwa-github-pages-deployment.plan.md).
 
 ### Tier 2 — Cross-Browser Manifest V3 Virtual Avatar Extensions *(Shipped)*
 - **Best for**: Direct outgoing camera and microphone injection into browser-based video calls with zero OS drivers or admin privileges.

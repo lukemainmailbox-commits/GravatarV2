@@ -133,7 +133,7 @@ export function createPwaController(options = {}) {
       swContainer.addEventListener?.("controllerchange", handleControllerChange);
 
       try {
-        const reg = await swContainer.register(swUrl, { scope });
+        const reg = await swContainer.register(swUrl, { scope, updateViaCache: "none" });
         if (destroyed) return { ok: false, reason: "destroyed" };
         registration = reg;
         state.registered = true;

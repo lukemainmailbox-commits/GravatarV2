@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "shaders-pwa-";
-const CACHE_VERSION = "fa0958567570";
+const CACHE_VERSION = "65d8239c4fa1";
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const PRECACHE_ASSETS = [
@@ -22,11 +22,15 @@ const PRECACHE_ASSETS = [
 ];
 
 function getScopeUrl() {
-  return new URL(self.registration?.scope || "./", self.location.href);
+  const url = new URL(self.registration?.scope || "./", self.location.href);
+  if (!url.pathname.endsWith("/")) {
+    url.pathname = `${url.pathname}/`;
+  }
+  return url;
 }
 
 function isCacheableResponse(response) {
-  return Boolean(response && response.ok && response.type === "basic");
+  return Boolean(response && response.ok && response.type === "basic" && !response.redirected);
 }
 
 self.addEventListener("install", (event) => {

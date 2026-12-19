@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { buildExtension, generateOrbIconPng } from "./build-extension.js";
 
 const ROOT_URL = new URL("../", import.meta.url);
@@ -158,43 +159,58 @@ export async function buildSafariWebExtension() {
  * Generates the Swift macOS + iOS Safari Web Extension Xcode project in
  * `safari/Shader Avatar/` using `xcrun safari-web-extension-converter`.
  *
- * @param {{ webExtDir?: string, projectLocation?: string, appName?: string, bundleIdentifier?: string }} [options={}]
+ * @param {{
+ *   rootUrl?: URL,
+ *   webExtDir?: string,
+ *   projectLocation?: string,
+ *   appName?: string,
+ *   bundleIdentifier?: string,
+ *   mkdir?: (path: string) => Promise<void>,
+ *   runCommand?: (command: string, args: string[]) => Promise<{ success: boolean, code: number, stdout: string, stderr: string }>,
+ * }} [options={}]
  * @returns {Promise<void>}
  */
 export async function convertSafariXcodeProject(options = {}) {
-  const webExtPath = options.webExtDir ?? wsUrl("dist/safari/web-extension").pathname;
-  const projectLocation = options.projectLocation ?? wsUrl("safari").pathname;
+  const rootUrl = options.rootUrl ?? ROOT_URL;
+  const webExtPath = options.webExtDir ?? fileURLToPath(new URL("dist/safari/web-extension", rootUrl));
+  const projectLocation = options.projectLocation ?? fileURLToPath(new URL("safari", rootUrl));
   const appName = options.appName ?? "Shader Avatar";
   const bundleIdentifier = options.bundleIdentifier ?? "com.shaderavatar.extension";
-
-  await Deno.mkdir(wsUrl("safari/"), { recursive: true });
-
-  const cmd = new Deno.Command("xcrun", {
-    args: [
-      "safari-web-extension-converter",
-      webExtPath,
-      "--project-location",
-      projectLocation,
-      "--app-name",
-      appName,
-      "--bundle-identifier",
-      bundleIdentifier,
-      "--swift",
-      "--copy-resources",
-      "--no-open",
-      "--no-prompt",
-      "--force",
-    ],
-    stdout: "piped",
-    stderr: "piped",
+  const mkdir = options.mkdir ?? ((path) => Deno.mkdir(path, { recursive: true }));
+  const runCommand = options.runCommand ?? (async (command, args) => {
+    const out = await new Deno.Command(command, {
+      args,
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    return {
+      success: out.success,
+      code: out.code,
+      stdout: new TextDecoder().decode(out.stdout),
+      stderr: new TextDecoder().decode(out.stderr),
+    };
   });
 
-  const out = await cmd.output();
-  const stdoutText = new TextDecoder().decode(out.stdout);
-  const stderrText = new TextDecoder().decode(out.stderr);
+  await mkdir(projectLocation);
+
+  const out = await runCommand("xcrun", [
+    "safari-web-extension-converter",
+    webExtPath,
+    "--project-location",
+    projectLocation,
+    "--app-name",
+    appName,
+    "--bundle-identifier",
+    bundleIdentifier,
+    "--swift",
+    "--copy-resources",
+    "--no-open",
+    "--no-prompt",
+    "--force",
+  ]);
   if (!out.success) {
     throw new Error(
-      `safari-web-extension-converter failed (exit ${out.code}):\n${stdoutText}\n${stderrText}`
+      `safari-web-extension-converter failed (exit ${out.code}):\n${out.stdout}\n${out.stderr}`
     );
   }
   console.log(`Generated Safari Xcode project at ${projectLocation}/${appName}/`);

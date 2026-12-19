@@ -118,9 +118,13 @@ function createSwHarness(options = {}) {
     constructor(body, init = {}) {
       super(body, init);
       this._type = init.type ?? "basic";
+      this._redirected = Boolean(init.redirected);
     }
     get type() {
       return this._type;
+    }
+    get redirected() {
+      return this._redirected;
     }
     clone() {
       const cloned = new MockResponse("cloned", {
@@ -128,6 +132,7 @@ function createSwHarness(options = {}) {
         statusText: this.statusText,
         headers: this.headers,
         type: this._type,
+        redirected: this._redirected,
       });
       return cloned;
     }
@@ -310,4 +315,50 @@ Deno.test("sw fetch caches valid basic 200 responses and skips 404/500/opaque re
   assert.equal(cacheMap.has(`${scope}missing.js`), false);
   assert.equal(cacheMap.has(`${scope}error.js`), false);
   assert.equal(cacheMap.has(`${scope}opaque.js`), false);
+});
+
+Deno.test("sw normalizes trailing-slash-less scope and isolates sibling repo prefixes", async () => {
+  const bareScope = "https://user.github.io/Shader-Avatar-Manager";
+  const h = createSwHarness({ scope: bareScope });
+
+  await h.dispatch("install");
+  for (const req of h.mockCaches.addedRequests) {
+    assert.ok(
+      req.url.startsWith(`${bareScope}/`),
+      `Expected precache URL under ${bareScope}/, got ${req.url}`
+    );
+  }
+
+  const inScopeRes = await h.dispatch("fetch", {
+    request: new h.MockRequest(`${bareScope}/index.html`, { method: "GET", mode: "navigate" }),
+  });
+  assert.equal(inScopeRes.handled, true);
+  assert.equal(inScopeRes.response.status, 200);
+
+  const siblingRes = await h.dispatch("fetch", {
+    request: new h.MockRequest(`${bareScope}-v2/index.html`, { method: "GET", mode: "navigate" }),
+  });
+  assert.equal(siblingRes.handled, false);
+});
+
+Deno.test("sw fetch skips caching redirected responses on asset and navigate requests", async () => {
+  const scope = "https://user.github.io/Shader-Avatar-Manager/";
+  const versionMatch = SW_SRC.match(/const\s+CACHE_VERSION\s*=\s*["']([^"']+)["']/);
+  const currentCache = `shaders-pwa-${versionMatch[1]}`;
+
+  const h = createSwHarness({
+    scope,
+    fetchImpl: () => new h.MockResponse("redir", { status: 200, type: "basic", redirected: true }),
+  });
+
+  await h.dispatch("fetch", {
+    request: new h.MockRequest(`${scope}index.html`, { method: "GET", mode: "navigate" }),
+  });
+  await h.dispatch("fetch", {
+    request: new h.MockRequest(`${scope}redirected.js`, { method: "GET", mode: "cors" }),
+  });
+
+  const cacheMap = h.mockCaches.store.get(currentCache);
+  assert.equal(cacheMap.has(`${scope}index.html`), false);
+  assert.equal(cacheMap.has(`${scope}redirected.js`), false);
 });

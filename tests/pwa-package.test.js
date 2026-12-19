@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   PWA_ICON_SPECS,
+  auditPagesBundle,
   auditPwa,
   collectHtmlModuleGraph,
   parseSwPrecacheAssets,
@@ -28,6 +29,9 @@ function createVirtualFs(files) {
       const val = files[rel];
       if (val === undefined) throw new Error(`Missing virtual file: ${rel}`);
       return typeof val === "string" ? new TextEncoder().encode(val) : val;
+    },
+    async listFiles() {
+      return Object.keys(files).sort();
     },
   };
 }
@@ -121,5 +125,152 @@ Deno.test("auditPwa rejects missing manifest fields, absolute paths, missing ico
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "sw.js": badSw })),
     /audio-analysis\.js.*missing from sw\.js PRECACHE_ASSETS/
+  );
+});
+
+Deno.test("auditPwa rejects root-relative URLs and imports while allowing relative, anchor, and https links", async () => {
+  const baseFiles = {};
+  const swText = await Deno.readTextFile(new URL("sw.js", ROOT_URL));
+  for (const rel of [
+    "manifest.webmanifest",
+    "index.html",
+    "sw.js",
+    ...PWA_ICON_SPECS.map((s) => s.relPath),
+  ]) {
+    baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
+  }
+  for (const asset of parseSwPrecacheAssets(swText)) {
+    const rel = asset === "./" ? "index.html" : asset.replace(/^\.\//, "");
+    baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
+  }
+
+  const indexText = new TextDecoder().decode(baseFiles["index.html"]);
+  const allowedHtml = indexText.replace(
+    "</body>",
+    '  <a href="https://example.com/docs">Docs</a>\n</body>'
+  );
+  await auditPwa(createVirtualFs({ ...baseFiles, "index.html": allowedHtml }));
+
+  await assert.rejects(
+    () =>
+      auditPwa(
+        createVirtualFs({
+          ...baseFiles,
+          "index.html": indexText.replace("./icons/icon-32.png", "/icons/icon-32.png"),
+        })
+      ),
+    /root-relative path "\/icons\/icon-32\.png"/
+  );
+
+  await assert.rejects(
+    () =>
+      auditPwa(
+        createVirtualFs({
+          ...baseFiles,
+          "index.html": indexText.replace(
+            "</body>",
+            '  <script src="/src/pwa-register.js"></script>\n</body>'
+          ),
+        })
+      ),
+    /root-relative path "\/src\/pwa-register\.js"/
+  );
+
+  await assert.rejects(
+    () =>
+      auditPwa(
+        createVirtualFs({
+          ...baseFiles,
+          "index.html": indexText.replace(
+            'from "./src/pwa-register.js"',
+            'from "/src/pwa-register.js"'
+          ),
+        })
+      ),
+    /root-relative path "\/src\/pwa-register\.js"/
+  );
+
+  const pwaRegText = new TextDecoder().decode(baseFiles["src/pwa-register.js"]);
+  await assert.rejects(
+    () =>
+      auditPwa(
+        createVirtualFs({
+          ...baseFiles,
+          "src/pwa-register.js": `import "/src/audio-analysis.js";\n${pwaRegText}`,
+        })
+      ),
+    /root-relative path "\/src\/audio-analysis\.js"/
+  );
+});
+
+Deno.test("auditPagesBundle passes on dist/pwa/ and verifies .nojekyll and manifest integrity", async () => {
+  const result = await auditPagesBundle({ baseDirUrl: new URL("dist/pwa/", ROOT_URL) });
+  assert.match(result.cacheVersion, /^[a-f0-9]{12}$/);
+
+  const noJekyll = await Deno.readFile(new URL("dist/pwa/.nojekyll", ROOT_URL));
+  assert.equal(noJekyll.length, 0);
+
+  const noJekyllEntry = result.releaseManifest.files.find((f) => f.path === ".nojekyll");
+  assert.ok(noJekyllEntry, ".nojekyll must be listed in dist/pwa/release-manifest.json");
+  assert.equal(noJekyllEntry.size, 0);
+  assert.equal(noJekyllEntry.sha256, await sha256Hex(noJekyll));
+});
+
+Deno.test("auditPagesBundle rejects missing .nojekyll, missing manifest, stray files, and checksum drift", async () => {
+  const distUrl = new URL("dist/pwa/", ROOT_URL);
+  const manifestText = await Deno.readTextFile(new URL("release-manifest.json", distUrl));
+  const manifest = JSON.parse(manifestText);
+  const baseFiles = {
+    "release-manifest.json": new TextEncoder().encode(manifestText),
+  };
+  for (const entry of manifest.files) {
+    baseFiles[entry.path] = await Deno.readFile(new URL(entry.path, distUrl));
+  }
+
+  // Happy baseline using virtual FS
+  await auditPagesBundle(createVirtualFs(baseFiles));
+
+  // Missing .nojekyll
+  const noNoJekyll = { ...baseFiles };
+  delete noNoJekyll[".nojekyll"];
+  await assert.rejects(
+    () => auditPagesBundle(createVirtualFs(noNoJekyll)),
+    /\.nojekyll/
+  );
+
+  // Missing release-manifest.json
+  const noManifest = { ...baseFiles };
+  delete noManifest["release-manifest.json"];
+  await assert.rejects(
+    () => auditPagesBundle(createVirtualFs(noManifest)),
+    /release-manifest\.json/
+  );
+
+  // Stray unmanifested files
+  for (const stray of ["README.md", ".DS_Store", "extension/manifest.json"]) {
+    await assert.rejects(
+      () =>
+        auditPagesBundle(
+          createVirtualFs({
+            ...baseFiles,
+            [stray]: "unexpected",
+          })
+        ),
+      /stray|unmanifested/i
+    );
+  }
+
+  // Corrupted file bytes (checksum mismatch)
+  await assert.rejects(
+    () =>
+      auditPagesBundle(
+        createVirtualFs({
+          ...baseFiles,
+          "manifest.webmanifest": new TextEncoder().encode(
+            new TextDecoder().decode(baseFiles["manifest.webmanifest"]) + " "
+          ),
+        })
+      ),
+    /size|sha-256|checksum/i
   );
 });

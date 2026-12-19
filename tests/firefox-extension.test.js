@@ -122,10 +122,6 @@ async function loadOptionsHarness({
     "llm-status",
   ];
   const elements = new Map(ids.map((id) => [id, makeMockElement(id)]));
-  elements.get("llm-provider").value = provider;
-  elements.get("llm-endpoint").value = endpointUrl;
-  elements.get("llm-model").value = model;
-  elements.get("llm-api-key").value = apiKey;
 
   const events = [];
   const localMem = new Map();
@@ -228,6 +224,10 @@ async function loadOptionsHarness({
     const url = new URL(`../extension/options.js?t=${++importCounter}`, import.meta.url).href;
     await import(url);
     await new Promise((r) => setTimeout(r, 0));
+    elements.get("llm-provider").value = provider;
+    elements.get("llm-endpoint").value = endpointUrl;
+    elements.get("llm-model").value = model;
+    elements.get("llm-api-key").value = apiKey;
     return { elements, events, localMem, syncMem, sentMessages, createdTabs, restore };
   } catch (err) {
     restore();
@@ -537,15 +537,18 @@ Deno.test("background.js handles async messages safely and always invokes sendRe
     try {
       // Simulate throwing getter on local.get inside TEST_LLM_CONNECTION
       const prevBrowser = globalThis.browser;
-      const origGet = prevBrowser.storage.local.get;
-      prevBrowser.storage.local.get = () => {
-        throw new Error("Sync throw in storage.local.get");
-      };
+      const origGetDesc = Object.getOwnPropertyDescriptor(prevBrowser.storage.local, "get");
+      Object.defineProperty(prevBrowser.storage.local, "get", {
+        configurable: true,
+        get() {
+          throw new Error("Sync throw in storage.local.get");
+        },
+      });
       const testConn = await bg.send({ type: "TEST_LLM_CONNECTION" });
       assert.equal(testConn.handled, true);
       assert.equal(testConn.resp.ok, false);
       assert.equal(testConn.resp.code, "INTERNAL");
-      prevBrowser.storage.local.get = origGet;
+      Object.defineProperty(prevBrowser.storage.local, "get", origGetDesc);
 
       // Cancel falls back to storage.local cleanly even when session throws
       const cancel = await bg.send({ type: "CANCEL_CUSTOM_SHADER" });
