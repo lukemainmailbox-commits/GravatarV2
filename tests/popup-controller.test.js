@@ -224,6 +224,9 @@ function createPopupEnv(options = {}) {
       for (const fn of [...(winListeners.get(type) ?? [])]) fn({ type });
     },
   };
+  if (options.winConfirm) {
+    win.confirm = options.winConfirm;
+  }
 
   const syncMem = new Map();
   const localMem = new Map();
@@ -368,7 +371,7 @@ function createPopupEnv(options = {}) {
     win: /** @type {any} */ (win),
     root,
     isActionPopup: options.isActionPopup ?? true,
-    confirmFn: options.confirmFn ?? (() => true),
+    confirmFn: options.confirmFn,
     engineFactory,
     audioPipelineFactory: options.audioPipelineFactory,
     cameraCaptureFactory: options.cameraCaptureFactory,
@@ -669,6 +672,7 @@ Deno.test("init respects persisted reducedMotion: false, Reset Defaults resets a
   let camStopped = false;
   const env = createPopupEnv({
     prefersReducedMotion: true,
+    confirmFn: () => true,
     initialStored: { ...DEFAULT_AVATAR_SETTINGS, reducedMotion: false },
     cameraCaptureFactory: () => ({
       startCamera: async () => ({ ok: true, state: { active: true } }),
@@ -914,6 +918,178 @@ Deno.test("toggling #enabled-btn sets .is-paused and PAUSED badge while keeping 
   assert.equal(badge.hidden, true);
   assert.equal(btn.textContent, "Avatar On");
   assert.equal(btn.getAttribute("aria-pressed"), "true");
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("action popup Reset Defaults uses inline two-step confirmation without calling window.confirm()", async () => {
+  let camStopped = false;
+  let winConfirmCalled = false;
+  const env = createPopupEnv({
+    isActionPopup: true,
+    winConfirm() {
+      winConfirmCalled = true;
+      throw new Error("window.confirm must not be called in action popup");
+    },
+    initialStored: { ...DEFAULT_AVATAR_SETTINGS, shader: "singularity" },
+    cameraCaptureFactory: () => ({
+      startCamera: async () => ({ ok: true, state: { active: true } }),
+      stop: async () => { camStopped = true; },
+      getFrame: () => null,
+      getState: () => ({ active: false }),
+      refreshDevices: async () => [],
+      destroy: async () => {},
+    }),
+  });
+
+  await env.ctrl.init();
+  const resetBtn = env.elements.get("reset-defaults-btn");
+  const statusEl = env.elements.get("popup-status");
+  const writesBefore = env.storageSetCalls.length;
+
+  // First click arms inline confirmation without resetting
+  await resetBtn.dispatchEvent("click");
+  assert.equal(winConfirmCalled, false);
+  assert.equal(resetBtn.textContent, "Confirm Reset?");
+  assert.equal(statusEl.textContent, "Click Reset Defaults again within 5 seconds to confirm");
+  assert.equal(env.ctrl.getSettings().shader, "singularity");
+  assert.equal(camStopped, false);
+  assert.equal(env.storageSetCalls.length, writesBefore);
+
+  // Second click performs full reset and restores button label
+  await resetBtn.dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(winConfirmCalled, false);
+  assert.equal(camStopped, true);
+  assert.equal(env.ctrl.getSettings().shader, DEFAULT_AVATAR_SETTINGS.shader);
+  assert.ok(env.engineCalls.resetCamera.includes(true));
+  assert.equal(resetBtn.textContent, "Reset Defaults");
+  assert.equal(statusEl.textContent, "Reset avatar settings to defaults");
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("inline Reset Defaults confirmation reverts after 5s timeout, clears timer on pagehide, and respects injected confirmFn returning false", async () => {
+  // 1. Timeout expiry disarms button; pagehide clears pending timer
+  {
+    const env = createPopupEnv({
+      isActionPopup: true,
+      initialStored: { ...DEFAULT_AVATAR_SETTINGS, shader: "singularity" },
+    });
+    await env.ctrl.init();
+    const resetBtn = env.elements.get("reset-defaults-btn");
+
+    await resetBtn.dispatchEvent("click");
+    assert.equal(resetBtn.textContent, "Confirm Reset?");
+    assert.equal(env.timers.size, 1);
+
+    env.flushTimers();
+    assert.equal(resetBtn.textContent, "Reset Defaults");
+    assert.equal(env.ctrl.getSettings().shader, "singularity");
+
+    // Re-arm and verify pagehide cleans up timer without resetting
+    await resetBtn.dispatchEvent("click");
+    assert.equal(resetBtn.textContent, "Confirm Reset?");
+    assert.equal(env.timers.size, 1);
+    env.win.dispatchEvent("pagehide");
+    assert.equal(env.timers.size, 0);
+  }
+
+  // 2. Injected confirmFn returning false cancels reset cleanly
+  {
+    let confirmCalls = 0;
+    const env = createPopupEnv({
+      isActionPopup: true,
+      confirmFn() {
+        confirmCalls++;
+        return false;
+      },
+      initialStored: { ...DEFAULT_AVATAR_SETTINGS, shader: "singularity" },
+    });
+    await env.ctrl.init();
+    await env.elements.get("reset-defaults-btn").dispatchEvent("click");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(confirmCalls, 1);
+    assert.equal(env.ctrl.getSettings().shader, "singularity");
+    env.win.dispatchEvent("pagehide");
+  }
+});
+
+Deno.test("populateDeviceSelect populates devices via replaceChildren() or textContent without assigning innerHTML", async () => {
+  const mediaDevices = {
+    async enumerateDevices() {
+      return [
+        { kind: "audioinput", deviceId: "mic-1", label: "Studio Mic" },
+        { kind: "audioinput", deviceId: "shader-avatar-mic", label: "Shader Avatar Mic" },
+        { kind: "videoinput", deviceId: "cam-1", label: "FaceTime HD" },
+        { kind: "videoinput", deviceId: "shader-avatar-cam", label: "Shader Avatar Camera" },
+      ];
+    },
+  };
+
+  const env = createPopupEnv({
+    mediaDevices,
+    initialStored: {
+      ...DEFAULT_AVATAR_SETTINGS,
+      audio: { ...DEFAULT_AVATAR_SETTINGS.audio, deviceId: "mic-1" },
+      camera: { ...DEFAULT_AVATAR_SETTINGS.camera, deviceId: "cam-1" },
+    },
+  });
+
+  const audioSelect = env.elements.get("audio-device");
+  const camSelect = env.elements.get("cam-device");
+  audioSelect.ownerDocument = env.doc;
+  camSelect.ownerDocument = env.doc;
+
+  let replaceChildrenCalls = 0;
+  audioSelect.replaceChildren = () => {
+    replaceChildrenCalls++;
+    audioSelect.children = [];
+  };
+
+  // Throw if innerHTML is ever assigned on either select
+  for (const sel of [audioSelect, camSelect]) {
+    Object.defineProperty(sel, "innerHTML", {
+      configurable: true,
+      get() {
+        return "";
+      },
+      set() {
+        throw new Error("innerHTML must not be assigned on device select elements");
+      },
+    });
+  }
+
+  // Simulate minimal mock without replaceChildren() on camSelect by clearing children on textContent = ""
+  Object.defineProperty(camSelect, "textContent", {
+    configurable: true,
+    get() {
+      return "";
+    },
+    set(val) {
+      if (val === "") camSelect.children = [];
+    },
+  });
+
+  await env.ctrl.init();
+  assert.equal(replaceChildrenCalls, 1);
+  assert.deepEqual(
+    audioSelect.children.map((o) => [o.value, o.textContent]),
+    [
+      ["", "System Default"],
+      ["mic-1", "Studio Mic"],
+    ]
+  );
+  assert.equal(audioSelect.value, "mic-1");
+
+  assert.deepEqual(
+    camSelect.children.map((o) => [o.value, o.textContent]),
+    [
+      ["", "System Default"],
+      ["cam-1", "FaceTime HD"],
+    ]
+  );
+  assert.equal(camSelect.value, "cam-1");
 
   env.win.dispatchEvent("pagehide");
 });

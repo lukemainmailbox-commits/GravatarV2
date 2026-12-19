@@ -28,6 +28,7 @@
       <div class="profile-actions">
         <button id="grant-mic-btn" type="button" class="action-btn">Grant Microphone Access</button>
         <button id="grant-cam-btn" type="button" class="action-btn">Grant Camera Access</button>
+        <button id="grant-site-access-btn" type="button" class="action-btn">Grant Call Site Access</button>
       </div>
       <div class="check-grid">
         <div class="check-row">
@@ -67,7 +68,7 @@
     <section id="llm-setup" class="panel" aria-labelledby="llm-setup-heading">
       <h2 id="llm-setup-heading">Custom Avatar LLM Setup</h2>
       <p class="options-text">
-        Optional: connect your own API key (or a local Ollama / OpenAI-compatible endpoint) to generate custom GLSL avatars from text descriptions. Only the text description and shader compile errors are sent to your chosen endpoint—your API key stays strictly in local browser storage (<code>chrome.storage.local</code>), never synced or exported, and no camera, microphone, or call data ever leaves your device.
+        Optional: connect your own API key (or a local Ollama / OpenAI-compatible endpoint) to generate custom GLSL avatars from text descriptions. Only the text description and shader compile errors are sent to your chosen endpoint—your API key stays strictly in local browser storage (<code>storage.local</code>), never synced or exported, and no camera, microphone, or call data ever leaves your device.
       </p>
       <div class="control-row">
         <label for="llm-provider">Provider</label>
@@ -123,7 +124,7 @@
         <li><strong>Local GPU rendering:</strong> All WebGL2 shaders (including Custom AI shaders), FFT/waveform analysis, and camera compositing execute strictly inside your browser tab on your local GPU.</li>
         <li><strong>Optional Custom AI prompts only:</strong> If you use the optional <em>Custom</em> tab, only your typed avatar description (and GLSL compile errors during automatic repair) is sent to the LLM endpoint you configure.</li>
         <li><strong>Zero media or call collection:</strong> No camera frames, microphone audio, call metadata, cookies, DOM content, or analytics ever leave your device.</li>
-        <li><strong>Local-only API credentials:</strong> LLM API keys are saved strictly in <code>chrome.storage.local</code>—never synced to <code>storage.sync</code>, never included in JSON exports, and never exposed to web pages.</li>
+        <li><strong>Local-only API credentials:</strong> LLM API keys are saved strictly in <code>storage.local</code>—never synced to <code>storage.sync</code>, never included in JSON exports, and never exposed to web pages.</li>
         <li><strong>Camera off by default &amp; Privacy Blur:</strong> Your physical webcam is never opened unless you check <em>Enable Camera</em>, and <em>Privacy Blur</em> downsamples it into an ambient color wash.</li>
       </ul>
     </section>
@@ -131,7 +132,7 @@
     <section id="import" class="panel" aria-labelledby="profile-heading">
       <h2 id="profile-heading">Portable Avatar Profile</h2>
       <p class="options-text">
-        Settings are stored locally and synced through your browser profile via <code>chrome.storage.sync</code>. Export or import a portable <code>.json</code> file to carry your exact avatar setup anywhere.
+        Settings are stored locally and synced through your browser profile via <code>storage.sync</code>. Export or import a portable <code>.json</code> file to carry your exact avatar setup anywhere.
       </p>
       <div class="profile-actions">
         <button id="options-export-btn" type="button" class="action-btn">Export JSON</button>

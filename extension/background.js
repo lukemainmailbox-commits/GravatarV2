@@ -163,13 +163,22 @@ if (ext?.runtime?.onMessage) {
   ext.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || typeof message.type !== "string") return false;
 
+    const replyError = (err, fallback) => {
+      const msg = err && typeof err === "object" && "message" in err ? String(err.message) : fallback;
+      sendResponse({ ok: false, code: "INTERNAL", error: msg });
+    };
+
     if (message.type === "GENERATE_CUSTOM_SHADER") {
-      void handleGenerateOrRepair(message, false).then((resp) => sendResponse(resp));
+      void handleGenerateOrRepair(message, false)
+        .then((resp) => sendResponse(resp))
+        .catch((err) => replyError(err, "Generation failed."));
       return true;
     }
 
     if (message.type === "REPAIR_CUSTOM_SHADER") {
-      void handleGenerateOrRepair(message, true).then((resp) => sendResponse(resp));
+      void handleGenerateOrRepair(message, true)
+        .then((resp) => sendResponse(resp))
+        .catch((err) => replyError(err, "Repair failed."));
       return true;
     }
 
@@ -178,22 +187,28 @@ if (ext?.runtime?.onMessage) {
         activeJob.controller.abort();
         activeJob = null;
       }
-      void saveCustomGenState({
-        status: "idle",
-        requestId: "",
-        attempt: 0,
-        error: "",
-        candidateGlsl: "",
-      }).then(() => sendResponse({ ok: true }));
+      void Promise.resolve()
+        .then(() =>
+          saveCustomGenState({
+            status: "idle",
+            requestId: "",
+            attempt: 0,
+            error: "",
+            candidateGlsl: "",
+          })
+        )
+        .then(() => sendResponse({ ok: true }))
+        .catch((err) => replyError(err, "Failed to cancel custom shader generation."));
       return true;
     }
 
     if (message.type === "TEST_LLM_CONNECTION") {
       void (async () => {
         const config = message.config ?? (await loadLlmConfig());
-        const res = await testLlmConnection({ config });
-        sendResponse(res);
-      })();
+        return await testLlmConnection({ config });
+      })()
+        .then((res) => sendResponse(res))
+        .catch((err) => replyError(err, "Connection test failed."));
       return true;
     }
 

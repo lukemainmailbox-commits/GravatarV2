@@ -63,13 +63,15 @@ import { MAX_CUSTOM_PROMPT_LENGTH } from "../shaders/custom-shader-validator.js"
  * @param {string} fallbackPrefix
  */
 function populateDeviceSelect(selectEl, devices, selectedId, fallbackPrefix) {
-  if (!selectEl || typeof selectEl.ownerDocument?.createElement !== "function" && typeof selectEl.innerHTML !== "string") {
-    return;
-  }
+  if (!selectEl) return;
   const list = Array.isArray(devices) ? devices : [];
   const doc = selectEl.ownerDocument ?? null;
   if (doc && typeof doc.createElement === "function" && typeof selectEl.appendChild === "function") {
-    selectEl.innerHTML = "";
+    if (typeof selectEl.replaceChildren === "function") {
+      selectEl.replaceChildren();
+    } else {
+      selectEl.textContent = "";
+    }
     const defOpt = doc.createElement("option");
     defOpt.value = "";
     defOpt.textContent = "System Default";
@@ -128,6 +130,7 @@ export function createPopupController(deps = {}) {
   const clearIntervalFn = deps.clearIntervalFn ?? ((id) => clearInterval(id));
   const createObjectURL = deps.createObjectURL ?? ((blob) => URL.createObjectURL(blob));
   const revokeObjectURL = deps.revokeObjectURL ?? ((url) => URL.revokeObjectURL(url));
+  const hasCustomConfirm = typeof deps.confirmFn === "function";
   const confirmFn = deps.confirmFn ??
     (typeof win?.confirm === "function" ? (msg) => win.confirm(msg) : () => true);
 
@@ -240,6 +243,9 @@ export function createPopupController(deps = {}) {
   let detachCamVideoListeners = null;
   /** @type {HTMLElement | null} */
   let previewVideoHost = null;
+  let resetConfirmArmed = false;
+  /** @type {any} */
+  let resetConfirmTimer = null;
   let cleanedUp = false;
 
   function isLlmConfigured(cfg) {
@@ -908,6 +914,18 @@ export function createPopupController(deps = {}) {
     return id;
   }
 
+  function disarmResetConfirm() {
+    resetConfirmArmed = false;
+    if (resetConfirmTimer !== null) {
+      clearTimeoutFn(resetConfirmTimer);
+      trackedTimeouts.delete(resetConfirmTimer);
+      resetConfirmTimer = null;
+    }
+    if (el.resetDefaultsBtn) {
+      el.resetDefaultsBtn.textContent = "Reset Defaults";
+    }
+  }
+
   function bindEvents() {
     el.enabledBtn.addEventListener("click", () => {
       void applyPatch({ enabled: !settings.enabled });
@@ -1402,7 +1420,20 @@ export function createPopupController(deps = {}) {
     });
 
     el.resetDefaultsBtn.addEventListener("click", async () => {
-      if (!confirmFn("Reset all Shader Avatar settings to defaults?")) {
+      if (isActionPopup && !hasCustomConfirm) {
+        if (!resetConfirmArmed) {
+          resetConfirmArmed = true;
+          el.resetDefaultsBtn.textContent = "Confirm Reset?";
+          el.statusLine.textContent = "Click Reset Defaults again within 5 seconds to confirm";
+          resetConfirmTimer = scheduleTrackedTimeout(() => {
+            resetConfirmTimer = null;
+            resetConfirmArmed = false;
+            el.resetDefaultsBtn.textContent = "Reset Defaults";
+          }, 5000);
+          return;
+        }
+        disarmResetConfirm();
+      } else if (!confirmFn("Reset all Shader Avatar settings to defaults?")) {
         return;
       }
       showError("");
@@ -1433,6 +1464,8 @@ export function createPopupController(deps = {}) {
       clearIntervalFn(statsIntervalId);
       statsIntervalId = null;
     }
+    resetConfirmArmed = false;
+    resetConfirmTimer = null;
     for (const id of [...trackedTimeouts]) {
       clearTimeoutFn(id);
       trackedTimeouts.delete(id);

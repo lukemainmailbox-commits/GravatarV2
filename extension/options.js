@@ -8,10 +8,11 @@ import {
 import {
   clearLlmApiKey,
   getWebExtApi,
-  hasLlmHostPermission,
   loadCustomShaderRecord,
   loadLlmConfig,
   loadStoredAvatarSettings,
+  normalizeLlmOriginPattern,
+  requestCallSiteHostPermissions,
   requestLlmHostPermission,
   saveCustomShaderRecord,
   saveLlmConfig,
@@ -24,6 +25,7 @@ const errorEl = /** @type {HTMLElement} */ (document.getElementById("options-err
 const statusEl = /** @type {HTMLElement} */ (document.getElementById("options-status"));
 const grantMicBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-mic-btn"));
 const grantCamBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-cam-btn"));
+const grantSiteAccessBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-site-access-btn"));
 const optEnabled = /** @type {HTMLInputElement | null} */ (document.getElementById("options-enabled"));
 const optCamEnabled = /** @type {HTMLInputElement | null} */ (document.getElementById("options-cam-enabled"));
 const optShader = /** @type {HTMLSelectElement | null} */ (document.getElementById("options-shader"));
@@ -126,6 +128,18 @@ grantCamBtn?.addEventListener("click", () => {
   void requestMediaPermission({ video: true, audio: false }, "Camera");
 });
 
+grantSiteAccessBtn?.addEventListener("click", async () => {
+  showError("");
+  const perm = await requestCallSiteHostPermissions();
+  if (!perm.ok) {
+    showError(perm.error || "Call site access was not granted.");
+    return;
+  }
+  statusEl.textContent = perm.standalone
+    ? "Call site permissions are managed by the browser in standalone mode."
+    : `Call site access granted (${perm.origins.join(", ")}).`;
+});
+
 optEnabled?.addEventListener("change", () => {
   void patchOptions({ enabled: optEnabled.checked });
 });
@@ -226,8 +240,14 @@ llmProviderEl?.addEventListener("change", () => {
 
 llmSaveBtn?.addEventListener("click", async () => {
   showError("");
-  const config = await saveLlmConfig(readLlmFormConfig());
-  const perm = await requestLlmHostPermission(config.endpointUrl);
+  const rawConfig = readLlmFormConfig();
+  const norm = normalizeLlmOriginPattern(rawConfig.endpointUrl);
+  if (!norm.ok) {
+    showError(norm.error);
+    return;
+  }
+  const perm = await requestLlmHostPermission(rawConfig.endpointUrl);
+  await saveLlmConfig(rawConfig);
   if (!perm.ok) {
     showError(perm.error || "Host permission denied.");
     if (llmStatusEl) llmStatusEl.textContent = "Saved config locally, but host access was not granted.";
@@ -242,19 +262,13 @@ llmSaveBtn?.addEventListener("click", async () => {
 
 llmTestBtn?.addEventListener("click", async () => {
   showError("");
-  const config = await saveLlmConfig(readLlmFormConfig());
-  const permCheck = await hasLlmHostPermission(config.endpointUrl);
-  if (!permCheck.ok) {
-    showError(permCheck.error || "Invalid LLM endpoint URL.");
+  const rawConfig = readLlmFormConfig();
+  const perm = await requestLlmHostPermission(rawConfig.endpointUrl);
+  if (!perm.ok) {
+    showError(perm.error || "Host permission is required to test this endpoint.");
     return;
   }
-  if (!permCheck.granted) {
-    const granted = await requestLlmHostPermission(config.endpointUrl);
-    if (!granted.ok) {
-      showError(granted.error || "Host permission is required to test this endpoint.");
-      return;
-    }
-  }
+  const config = await saveLlmConfig(rawConfig);
   if (llmStatusEl) llmStatusEl.textContent = "Testing connection...";
   const ext = getWebExtApi();
   let res;

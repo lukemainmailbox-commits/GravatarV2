@@ -11,7 +11,7 @@ Use this project in two ways:
 
 ## Prerequisites
 
-- **WebGL2-capable browser**: Chrome (`111+`), Microsoft Edge, Brave, Arc, Firefox (web app only), or Safari (`16.4+` / `18+`).
+- **WebGL2-capable browser**: Chrome (`111+`), Microsoft Edge, Brave, Arc, Firefox (`140+`), or Safari (`16.4+` / `18+`).
 - **Local HTTP server** *(for running the standalone web app)*: Python 3 (`python3` on macOS/Linux, `py` on Windows) or Node.js (`npx`).
 - **[Deno](https://deno.com/)** *(optional for running the web app or loading the pre-built `extension/` folder)*: required only to rebuild extension bundles from `src/`, package Chrome Web Store / Safari releases, or run tests.
 - **Xcode** *(macOS only)*: required only to build or sign the Safari Web Extension container app.
@@ -90,6 +90,21 @@ Install the **Shader Avatar — Voice Orb & Singularity** Manifest V3 extension 
 
 **Reloading after local edits:** Run `deno run --allow-read --allow-write scripts/build-extension.js`, click the **Reload** icon on the **Shader Avatar** card in `chrome://extensions`, and refresh any open call tab so `page-bridge.js` re-injects at `document_start`.
 
+### Firefox (`140+`, Temporary Add-on via `about:debugging`)
+
+1. Build the Firefox MV3 extension bundle and `.xpi` archive from the repository root:
+
+   ```bash
+   deno run --allow-read --allow-write scripts/build-firefox.js
+   ```
+
+2. Open `about:debugging#/runtime/this-firefox` in Firefox.
+3. Click **Load Temporary Add-on…** and select `dist/firefox/web-extension/manifest.json`.
+4. Grant site access under `about:addons` → **Shader Avatar** → **Permissions**, or click **Setup & Privacy → Grant Call Site Access** in the extension options tab.
+5. Open or reload an HTTPS video call tab (or `https://webrtc.github.io/samples/src/content/getusermedia/gum/`) and click the **Shader Avatar** toolbar icon.
+
+See [FIREFOX_EXTENSION.md](./FIREFOX_EXTENSION.md) for Gecko MV3 manifest differences, compatibility fixes, and AMO submission notes.
+
 ### Safari on macOS (Unsigned Local Test Build)
 
 1. Generate the Safari Web Extension bundle and Xcode project from the repository root:
@@ -134,6 +149,10 @@ See [SAFARI_EXTENSION.md](./SAFARI_EXTENSION.md) for WebKit compatibility and Xc
   3. Confirm the requested permissions (`storage` and HTTPS video-call site access).
   4. Pin the **Shader Avatar** icon to your toolbar and reload any open video call tab.
   - Store installs receive automatic background updates with no Developer mode prompts.
+- **Firefox (addons.mozilla.org / Signed `.xpi`)**:
+  1. Install **Shader Avatar** from addons.mozilla.org (or open a signed `.xpi` package directly in Firefox).
+  2. Approve the requested permissions (`storage` and video-call site access).
+  3. Pin the **Shader Avatar** icon to your toolbar and reload any open video call tab.
 - **Safari (Mac App Store / iOS App Store)**:
   1. Install **Shader Avatar** from the App Store.
   2. Launch the **Shader Avatar** app once so macOS/iOS registers the Safari extension.
@@ -159,6 +178,18 @@ See [SAFARI_EXTENSION.md](./SAFARI_EXTENSION.md) for WebKit compatibility and Xc
 
 > **Note:** Consumer builds of Chrome block unsigned local `.crx` installations outside the Chrome Web Store. For managed company devices without store access, administrators can deploy via Chrome Enterprise's `ExtensionInstallForcelist` policy.
 
+#### Firefox Production Package (AMO / Signed `.xpi`)
+
+1. Build and audit the Firefox MV3 `.xpi` archive from the repository root:
+
+   ```bash
+   deno run --allow-read --allow-write scripts/build-firefox.js
+   ```
+
+   This writes `dist/firefox/web-extension/`, `dist/firefox/shader-avatar-firefox-v1.0.0.xpi`, and SHA-256 metadata in `dist/firefox/release-manifest.json`.
+2. *(Optional)* Run `npx --yes web-ext lint -s dist/firefox/web-extension` to double-check against Mozilla's linter.
+3. Upload `dist/firefox/shader-avatar-firefox-v1.0.0.xpi` to [addons.mozilla.org](https://addons.mozilla.org/developers/) (Listed or Unlisted signing). Confirm the permanent `browser_specific_settings.gecko.id` before your first submission.
+
 #### Safari Production Release (Signed & Notarized / App Store)
 
 1. Build the Safari Web Extension and Xcode project:
@@ -181,6 +212,8 @@ See [SAFARI_EXTENSION.md](./SAFARI_EXTENSION.md) for WebKit compatibility and Xc
 - **`file://` CORS error when opening `index.html`**: Start the local HTTP server (`python3 -m http.server 8123`) and visit `http://localhost:8123/` instead of opening the HTML file directly.
 - **Microphone or camera permission blocked**: Confirm the page URL starts with `http://localhost`, `http://127.0.0.1`, or `https://` (browsers block `getUserMedia` on plain `http://` LAN IP addresses).
 - **Extension does not appear in a call's camera list**: Reload the call tab after enabling or reloading the extension so `page-bridge.js` wraps `navigator.mediaDevices` at `document_start`.
+- **Firefox temporary add-on loses site access after loading**: Enable access under `about:addons` → **Shader Avatar** → **Permissions**, or click **Setup & Privacy → Grant Call Site Access**, then reload the call tab.
+- **Firefox `permissions.request` error on custom LLM setup**: Use the rebuilt `dist/firefox/web-extension/` bundle (which invokes `permissions.request()` synchronously inside click handlers) rather than an outdated build.
 - **Unsigned Safari extension turns off after restarting Safari**: Re-enable **Safari → Settings → Developer → Allow Unsigned Extensions** (only required for unsigned test builds, not signed production builds).
 - **WebGL2 initialization error**: Make sure hardware acceleration is enabled in your browser settings.
 
@@ -190,6 +223,7 @@ See [SAFARI_EXTENSION.md](./SAFARI_EXTENSION.md) for WebKit compatibility and Xc
 
 - [README.md](./README.md) — Project overview, shaders, controls, accessibility, and tests
 - [AVATAR_EXTENSION.md](./AVATAR_EXTENSION.md) — Extension architecture and engineering details
+- [FIREFOX_EXTENSION.md](./FIREFOX_EXTENSION.md) — Firefox `140+` MV3 compatibility, `.xpi` build, and AMO guide
 - [SAFARI_EXTENSION.md](./SAFARI_EXTENSION.md) — Safari / WebKit compatibility and Xcode guide
 - [store/STORE_LISTING.md](./store/STORE_LISTING.md) — Chrome Web Store submission metadata & reviewer guide
 - [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md) — Extension privacy policy

@@ -1,0 +1,697 @@
+import assert from "node:assert/strict";
+import {
+  DEFAULT_GECKO_ID,
+  MIN_FIREFOX_VERSION,
+  auditExtensionForFirefox,
+  createFirefoxManifest,
+} from "../scripts/build-firefox.js";
+
+const ROOT = new URL("../", import.meta.url);
+
+async function sha256Hex(bytes) {
+  const buf = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function readZipCentralDirectoryNames(zip) {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  let eocdOffset = -1;
+  for (let i = zip.length - 22; i >= Math.max(0, zip.length - 65557); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  assert.ok(eocdOffset !== -1, "XPI archive is missing End of Central Directory record");
+
+  const entryCount = view.getUint16(eocdOffset + 10, true);
+  let offset = view.getUint32(eocdOffset + 16, true);
+  const decoder = new TextDecoder();
+  const names = [];
+
+  for (let i = 0; i < entryCount; i++) {
+    assert.equal(view.getUint32(offset, true), 0x02014b50, `Invalid central directory signature at ${offset}`);
+    const nameLen = view.getUint16(offset + 28, true);
+    const extraLen = view.getUint16(offset + 30, true);
+    const commentLen = view.getUint16(offset + 32, true);
+    names.push(decoder.decode(zip.subarray(offset + 46, offset + 46 + nameLen)));
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+  return names;
+}
+
+function makeMockElement(id, tag = "div") {
+  const listeners = new Map();
+  return {
+    id,
+    tagName: tag.toUpperCase(),
+    value: "",
+    checked: false,
+    hidden: false,
+    textContent: "",
+    placeholder: "",
+    files: [],
+    style: {},
+    classList: {
+      add() {},
+      remove() {},
+      toggle() {},
+      contains: () => false,
+    },
+    setAttribute() {},
+    getAttribute: () => null,
+    addEventListener(type, fn) {
+      const set = listeners.get(type) ?? new Set();
+      set.add(fn);
+      listeners.set(type, set);
+    },
+    removeEventListener(type, fn) {
+      listeners.get(type)?.delete(fn);
+    },
+    dispatchEvent(type, ev = {}) {
+      const results = [];
+      for (const fn of [...(listeners.get(type) ?? [])]) {
+        results.push(fn({ type, target: this, preventDefault() {}, ...ev }));
+      }
+      return results;
+    },
+    focus() {},
+    click() {},
+    appendChild() {},
+    remove() {},
+  };
+}
+
+let importCounter = 0;
+
+async function loadOptionsHarness({
+  permissionResult = true,
+  permissionError = null,
+  endpointUrl = "https://api.openai.com/v1/chat/completions",
+  provider = "openai",
+  model = "gpt-4o-mini",
+  apiKey = "sk-test",
+  runtimeSendMessage = async () => ({ ok: true, message: "OK" }),
+} = {}) {
+  const ids = [
+    "options-error",
+    "options-status",
+    "grant-mic-btn",
+    "grant-cam-btn",
+    "grant-site-access-btn",
+    "options-enabled",
+    "options-cam-enabled",
+    "options-shader",
+    "options-intercept-mode",
+    "options-audio-mode",
+    "options-export-btn",
+    "options-import-btn",
+    "options-import-file",
+    "options-reset-btn",
+    "llm-provider",
+    "llm-endpoint",
+    "llm-model",
+    "llm-api-key",
+    "llm-save-btn",
+    "llm-test-btn",
+    "llm-clear-key-btn",
+    "llm-status",
+  ];
+  const elements = new Map(ids.map((id) => [id, makeMockElement(id)]));
+  elements.get("llm-provider").value = provider;
+  elements.get("llm-endpoint").value = endpointUrl;
+  elements.get("llm-model").value = model;
+  elements.get("llm-api-key").value = apiKey;
+
+  const events = [];
+  const localMem = new Map();
+  const sentMessages = [];
+
+  const mockBrowser = {
+    permissions: {
+      request(arg) {
+        events.push(["permissions.request", arg.origins]);
+        if (permissionError) return Promise.reject(permissionError);
+        return Promise.resolve(permissionResult);
+      },
+      contains(arg) {
+        events.push(["permissions.contains", arg.origins]);
+        return Promise.resolve(false);
+      },
+    },
+    storage: {
+      local: {
+        async get(k) {
+          return localMem.has(k) ? { [k]: localMem.get(k) } : {};
+        },
+        async set(obj) {
+          events.push(["storage.local.set", Object.keys(obj)]);
+          for (const [k, v] of Object.entries(obj)) localMem.set(k, v);
+        },
+      },
+      sync: {
+        async get() {
+          return {};
+        },
+        async set() {},
+      },
+      onChanged: {
+        addListener() {},
+        removeListener() {},
+      },
+    },
+    runtime: {
+      async sendMessage(msg) {
+        sentMessages.push(msg);
+        return await runtimeSendMessage(msg);
+      },
+    },
+  };
+
+  const prevDoc = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const prevBrowser = Object.getOwnPropertyDescriptor(globalThis, "browser");
+  const prevChrome = Object.getOwnPropertyDescriptor(globalThis, "chrome");
+
+  Object.defineProperty(globalThis, "document", {
+    value: {
+      body: makeMockElement("body", "body"),
+      getElementById: (id) => elements.get(id) ?? null,
+      createElement: (tag) => makeMockElement(`created-${tag}`, tag),
+    },
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "window", {
+    value: { location: { hash: "" }, confirm: () => true },
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "browser", {
+    value: mockBrowser,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "chrome", {
+    value: undefined,
+    configurable: true,
+    writable: true,
+  });
+
+  const restore = () => {
+    for (const [name, desc] of [
+      ["document", prevDoc],
+      ["window", prevWin],
+      ["browser", prevBrowser],
+      ["chrome", prevChrome],
+    ]) {
+      if (desc) Object.defineProperty(globalThis, name, desc);
+      else delete /** @type {any} */ (globalThis)[name];
+    }
+  };
+
+  try {
+    const url = new URL(`../extension/options.js?t=${++importCounter}`, import.meta.url).href;
+    await import(url);
+    await new Promise((r) => setTimeout(r, 0));
+    return { elements, events, localMem, sentMessages, restore };
+  } catch (err) {
+    restore();
+    throw err;
+  }
+}
+
+async function flushMicrotasks(ticks = 6) {
+  for (let i = 0; i < ticks; i++) {
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
+
+Deno.test("options.js invokes browser.permissions.request synchronously for Save, Test, and Grant Call Site Access", async () => {
+  const h = await loadOptionsHarness({ permissionResult: true });
+  try {
+    // 1. Grant Call Site Access button
+    h.events.length = 0;
+    const siteClick = h.elements.get("grant-site-access-btn").dispatchEvent("click");
+    assert.deepEqual(h.events[0], [
+      "permissions.request",
+      ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+    ]);
+    await Promise.all(siteClick);
+    await flushMicrotasks();
+    assert.match(h.elements.get("options-status").textContent, /Call site access granted/i);
+
+    // 2. Save & Grant Host Access button (before any storage.local.set)
+    h.events.length = 0;
+    const saveClick = h.elements.get("llm-save-btn").dispatchEvent("click");
+    assert.deepEqual(h.events[0], [
+      "permissions.request",
+      ["https://api.openai.com/*"],
+    ]);
+    await Promise.all(saveClick);
+    await flushMicrotasks();
+    assert.ok(h.events.some(([k]) => k === "storage.local.set"));
+    assert.match(h.elements.get("llm-status").textContent, /host access granted/i);
+
+    // 3. Test Connection button (no pre-check permissions.contains or storage.local.set)
+    h.events.length = 0;
+    const testClick = h.elements.get("llm-test-btn").dispatchEvent("click");
+    assert.deepEqual(h.events[0], [
+      "permissions.request",
+      ["https://api.openai.com/*"],
+    ]);
+    assert.equal(h.events.some(([k]) => k === "permissions.contains"), false);
+    await Promise.all(testClick);
+    await flushMicrotasks();
+    assert.equal(h.sentMessages.length, 1);
+    assert.equal(h.sentMessages[0].type, "TEST_LLM_CONNECTION");
+  } finally {
+    h.restore();
+  }
+});
+
+Deno.test("options.js sad paths: denied Save saves config locally, denied Test skips TEST_LLM_CONNECTION, invalid URL skips permissions.request", async () => {
+  // Denied Save & Test
+  {
+    const h = await loadOptionsHarness({ permissionResult: false });
+    try {
+      const saveClick = h.elements.get("llm-save-btn").dispatchEvent("click");
+      await Promise.all(saveClick);
+      await flushMicrotasks();
+      assert.equal(h.localMem.get("shaderAvatarLlmConfig").apiKey, "sk-test");
+      assert.match(h.elements.get("llm-status").textContent, /host access was not granted/i);
+      assert.equal(h.elements.get("options-error").hidden, false);
+
+      const testClick = h.elements.get("llm-test-btn").dispatchEvent("click");
+      await Promise.all(testClick);
+      await flushMicrotasks();
+      assert.equal(h.sentMessages.length, 0, "TEST_LLM_CONNECTION must not be sent when permission is denied");
+    } finally {
+      h.restore();
+    }
+  }
+
+  // Invalid endpoint URL (plain http non-localhost)
+  {
+    const h = await loadOptionsHarness({
+      permissionResult: true,
+      endpointUrl: "http://example.com/v1",
+    });
+    try {
+      h.events.length = 0;
+      const saveClick = h.elements.get("llm-save-btn").dispatchEvent("click");
+      await Promise.all(saveClick);
+      await flushMicrotasks();
+      assert.equal(h.events.some(([k]) => k === "permissions.request"), false);
+      assert.equal(h.elements.get("options-error").hidden, false);
+      assert.match(h.elements.get("options-error").textContent, /https:\/\//i);
+    } finally {
+      h.restore();
+    }
+  }
+});
+
+async function loadBackgroundHarness({
+  throwOnSessionSet = false,
+  throwOnLocalGet = false,
+  fetchImpl = null,
+} = {}) {
+  let messageListener = null;
+  const sessionMem = new Map();
+  const localMem = new Map([
+    [
+      "shaderAvatarLlmConfig",
+      {
+        provider: "openai",
+        endpointUrl: "https://api.openai.com/v1/chat/completions",
+        model: "gpt-4o-mini",
+        apiKey: "sk-test",
+      },
+    ],
+  ]);
+
+  const storageObj = {
+    local: {
+      async get(key) {
+        if (throwOnLocalGet) throw new Error("storage.local.get failed");
+        return localMem.has(key) ? { [key]: localMem.get(key) } : {};
+      },
+      async set(obj) {
+        for (const [k, v] of Object.entries(obj)) localMem.set(k, v);
+      },
+    },
+    sync: {
+      async get() {
+        return {};
+      },
+      async set() {},
+    },
+    onChanged: {
+      addListener() {},
+      removeListener() {},
+    },
+  };
+
+  Object.defineProperty(storageObj, "session", {
+    configurable: true,
+    get() {
+      if (throwOnSessionSet) {
+        return {
+          async get() {
+            throw new Error("storage.session unavailable");
+          },
+          async set() {
+            throw new Error("storage.session.set exploded");
+          },
+        };
+      }
+      return {
+        async get(key) {
+          return sessionMem.has(key) ? { [key]: sessionMem.get(key) } : {};
+        },
+        async set(obj) {
+          for (const [k, v] of Object.entries(obj)) sessionMem.set(k, v);
+        },
+      };
+    },
+  });
+
+  const mockBrowser = {
+    storage: storageObj,
+    action: {
+      async setBadgeText() {},
+      async setBadgeBackgroundColor() {},
+      async setBadgeTextColor() {},
+    },
+    runtime: {
+      onInstalled: { addListener() {} },
+      onStartup: { addListener() {} },
+      onMessage: {
+        addListener(fn) {
+          messageListener = fn;
+        },
+      },
+    },
+  };
+
+  const prevBrowser = Object.getOwnPropertyDescriptor(globalThis, "browser");
+  const prevChrome = Object.getOwnPropertyDescriptor(globalThis, "chrome");
+  const prevFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
+
+  Object.defineProperty(globalThis, "browser", {
+    value: mockBrowser,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "chrome", {
+    value: undefined,
+    configurable: true,
+    writable: true,
+  });
+  if (fetchImpl) {
+    Object.defineProperty(globalThis, "fetch", {
+      value: fetchImpl,
+      configurable: true,
+      writable: true,
+    });
+  }
+
+  const restore = () => {
+    for (const [name, desc] of [
+      ["browser", prevBrowser],
+      ["chrome", prevChrome],
+      ["fetch", prevFetch],
+    ]) {
+      if (desc) Object.defineProperty(globalThis, name, desc);
+      else delete /** @type {any} */ (globalThis)[name];
+    }
+  };
+
+  try {
+    const url = new URL(`../extension/background.js?t=${++importCounter}`, import.meta.url).href;
+    await import(url);
+    assert.ok(typeof messageListener === "function", "background.js must register runtime.onMessage listener");
+    return {
+      send(message) {
+        return new Promise((resolve) => {
+          const handled = messageListener(message, {}, (resp) => resolve({ handled, resp }));
+          if (!handled) resolve({ handled: false, resp: undefined });
+        });
+      },
+      restore,
+    };
+  } catch (err) {
+    restore();
+    throw err;
+  }
+}
+
+Deno.test("background.js handles async messages safely and always invokes sendResponse on unexpected rejections", async () => {
+  const validGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.7,0.9,1.0);}";
+
+  // Happy paths
+  {
+    const bg = await loadBackgroundHarness({
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: validGlsl } }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        ),
+    });
+    try {
+      const unknown = await bg.send({ type: "UNKNOWN_TYPE" });
+      assert.equal(unknown.handled, false);
+
+      const gen = await bg.send({ type: "GENERATE_CUSTOM_SHADER", requestId: "r-gen", prompt: "Orb" });
+      assert.equal(gen.handled, true);
+      assert.equal(gen.resp.ok, true);
+      assert.equal(gen.resp.glsl, validGlsl);
+
+      const rep = await bg.send({
+        type: "REPAIR_CUSTOM_SHADER",
+        requestId: "r-rep",
+        prompt: "Orb",
+        brokenGlsl: "broken",
+        compilerError: "syntax error",
+        attempt: 1,
+      });
+      assert.equal(rep.handled, true);
+      assert.equal(rep.resp.ok, true);
+
+      const cancel = await bg.send({ type: "CANCEL_CUSTOM_SHADER" });
+      assert.equal(cancel.handled, true);
+      assert.equal(cancel.resp.ok, true);
+
+      const testConn = await bg.send({ type: "TEST_LLM_CONNECTION" });
+      assert.equal(testConn.handled, true);
+      assert.equal(testConn.resp.ok, true);
+    } finally {
+      bg.restore();
+    }
+  }
+
+  // Sad paths: forced rejection inside storage.session and storage.local still calls sendResponse
+  {
+    const bg = await loadBackgroundHarness({
+      throwOnSessionSet: true,
+      throwOnLocalGet: true,
+      fetchImpl: async () => {
+        throw new Error("Network down");
+      },
+    });
+    try {
+      // Simulate throwing getter on local.get inside TEST_LLM_CONNECTION
+      const prevBrowser = globalThis.browser;
+      const origGet = prevBrowser.storage.local.get;
+      prevBrowser.storage.local.get = () => {
+        throw new Error("Sync throw in storage.local.get");
+      };
+      const testConn = await bg.send({ type: "TEST_LLM_CONNECTION" });
+      assert.equal(testConn.handled, true);
+      assert.equal(testConn.resp.ok, false);
+      assert.equal(testConn.resp.code, "INTERNAL");
+      prevBrowser.storage.local.get = origGet;
+
+      // Cancel falls back to storage.local cleanly even when session throws
+      const cancel = await bg.send({ type: "CANCEL_CUSTOM_SHADER" });
+      assert.equal(cancel.handled, true);
+      assert.equal(cancel.resp.ok, true);
+    } finally {
+      bg.restore();
+    }
+  }
+
+  // Forced rejection on CANCEL_CUSTOM_SHADER when storage.local.set rejects after session fails
+  {
+    const bg = await loadBackgroundHarness({
+      throwOnSessionSet: true,
+    });
+    try {
+      globalThis.browser.storage.local.set = async () => {
+        throw new Error("Disk full");
+      };
+      globalThis.browser.storage.local.get = async () => {
+        throw new Error("Disk read error");
+      };
+      const gen = await bg.send({ type: "GENERATE_CUSTOM_SHADER", requestId: "r-err", prompt: "Orb" });
+      assert.equal(gen.handled, true);
+      assert.equal(gen.resp.ok, false);
+    } finally {
+      bg.restore();
+    }
+  }
+});
+
+Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ without mutating input", () => {
+  const chromeManifest = {
+    manifest_version: 3,
+    name: "Shader Avatar",
+    version: "1.0.0",
+    version_name: "1.0.0",
+    minimum_chrome_version: "111",
+    permissions: ["storage"],
+    optional_host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+    web_accessible_resources: [{ resources: ["page-bridge.js"], matches: ["https://*/*"] }],
+    background: { service_worker: "background.js", type: "module" },
+    content_scripts: [
+      { matches: ["https://*/*"], js: ["page-bridge.js"], world: "MAIN", run_at: "document_start", all_frames: true },
+      { matches: ["https://*/*"], js: ["content-script.js"], world: "ISOLATED", run_at: "document_start", all_frames: true },
+    ],
+  };
+  const snapshot = structuredClone(chromeManifest);
+
+  const firefox = createFirefoxManifest(chromeManifest);
+  assert.deepEqual(chromeManifest, snapshot, "Input manifest must not be mutated");
+  assert.equal(firefox.minimum_chrome_version, undefined);
+  assert.equal(firefox.version_name, undefined);
+  assert.equal(firefox.web_accessible_resources, undefined);
+  assert.deepEqual(firefox.background, { scripts: ["background.js"], type: "module" });
+  assert.equal(firefox.background.service_worker, undefined);
+  assert.deepEqual(firefox.browser_specific_settings?.gecko, {
+    id: DEFAULT_GECKO_ID,
+    strict_min_version: MIN_FIREFOX_VERSION,
+    data_collection_permissions: { required: ["none"] },
+  });
+  assert.deepEqual(firefox.permissions, ["storage"]);
+  assert.deepEqual(firefox.optional_host_permissions, chromeManifest.optional_host_permissions);
+  assert.equal(firefox.content_scripts.find((c) => c.world === "MAIN")?.js[0], "page-bridge.js");
+  assert.equal(firefox.content_scripts.find((c) => c.world === "ISOLATED")?.js[0], "content-script.js");
+});
+
+Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/security violations", async () => {
+  const releaseManifest = JSON.parse(
+    await Deno.readTextFile(new URL("dist/firefox/release-manifest.json", ROOT))
+  );
+  const relFiles = releaseManifest.entries.map((e) => e.path);
+  const audited = await auditExtensionForFirefox(relFiles);
+  assert.equal(audited.manifest_version, 3);
+
+  const validBase = {
+    manifest_version: 3,
+    name: "Shader Avatar",
+    description: "Live WebGL2 call avatar.",
+    content_security_policy: { extension_pages: "script-src 'self'; object-src 'none'" },
+    background: { scripts: ["background.js"], type: "module" },
+    browser_specific_settings: {
+      gecko: {
+        id: "shader-avatar@shaderavatar.app",
+        strict_min_version: "140.0",
+        data_collection_permissions: { required: ["none"] },
+      },
+    },
+    content_scripts: [
+      { matches: ["https://*/*"], js: ["content-script.js"], run_at: "document_start" },
+    ],
+  };
+
+  async function expectAuditFailure(manifest, extraFiles = {}, pattern = /Firefox Audit:/) {
+    const files = {
+      "manifest.json": JSON.stringify(manifest),
+      "background.js": "export const ok = true;",
+      "content-script.js": "export const cs = true;",
+      ...extraFiles,
+    };
+    await assert.rejects(
+      () => auditExtensionForFirefox(Object.keys(files), undefined, async (rel) => files[rel]),
+      pattern
+    );
+  }
+
+  await expectAuditFailure({ ...validBase, manifest_version: 2 }, {}, /manifest_version/);
+  await expectAuditFailure(
+    { ...validBase, background: { service_worker: "background.js", scripts: ["background.js"] } },
+    {},
+    /service_worker/
+  );
+  await expectAuditFailure({ ...validBase, background: { type: "module" } }, {}, /background\.scripts/);
+  await expectAuditFailure(
+    { ...validBase, browser_specific_settings: { gecko: { ...validBase.browser_specific_settings.gecko, id: "bad-id" } } },
+    {},
+    /gecko\.id/
+  );
+  await expectAuditFailure(
+    { ...validBase, browser_specific_settings: { gecko: { ...validBase.browser_specific_settings.gecko, strict_min_version: "128.0" } } },
+    {},
+    />= 140\.0/
+  );
+  await expectAuditFailure(
+    { ...validBase, browser_specific_settings: { gecko: { id: "shader-avatar@shaderavatar.app", strict_min_version: "140.0" } } },
+    {},
+    /data_collection_permissions/
+  );
+  await expectAuditFailure(
+    { ...validBase, action: { default_popup: "missing.html" } },
+    {},
+    /missing file/
+  );
+  await expectAuditFailure(
+    { ...validBase, content_scripts: [{ matches: ["http://example.com/*"], js: ["content-script.js"] }] },
+    {},
+    /insecure content_scripts/
+  );
+  await expectAuditFailure(validBase, { "background.js": "eval('1');" }, /eval\(\)/);
+  await expectAuditFailure(validBase, { "background.js": "new Function('return 1');" }, /new Function\(\)/);
+  await expectAuditFailure(validBase, { "background.js": "document.write('x');" }, /document\.write\(\)/);
+  await expectAuditFailure(validBase, { "background.js": "el.innerHTML = '';" }, /innerHTML assignment/);
+  await expectAuditFailure(validBase, { "popup.html": "<html><script>alert(1)</script></html>" }, /inline <script>/);
+  await expectAuditFailure(
+    validBase,
+    { "popup.html": '<html><script src="https://evil.example/x.js"></script></html>' },
+    /remote script/
+  );
+});
+
+Deno.test("dist/firefox/ release-manifest, .xpi archive, and JS files pass integrity and innerHTML checks", async () => {
+  const releaseManifest = JSON.parse(
+    await Deno.readTextFile(new URL("dist/firefox/release-manifest.json", ROOT))
+  );
+  const xpiBytes = await Deno.readFile(new URL(releaseManifest.xpiFile, ROOT));
+
+  assert.deepEqual(Array.from(xpiBytes.slice(0, 4)), [0x50, 0x4b, 0x03, 0x04]);
+  assert.equal(xpiBytes.length, releaseManifest.xpiSizeBytes);
+  assert.equal(await sha256Hex(xpiBytes), releaseManifest.xpiSha256);
+
+  const zipNames = readZipCentralDirectoryNames(xpiBytes);
+  assert.equal(zipNames.length, releaseManifest.entryCount);
+  for (const required of ["manifest.json", "background.js", "content-script.js", "page-bridge.js", "popup.html", "options.html"]) {
+    assert.ok(zipNames.includes(required), `.xpi must contain ${required} at root`);
+  }
+  for (const name of zipNames) {
+    assert.ok(!name.startsWith("extension/"), `Unexpected extension/ prefix in XPI: ${name}`);
+    assert.ok(!name.includes(".DS_Store"), `Unexpected .DS_Store in XPI: ${name}`);
+    assert.ok(!name.startsWith("tests/"), `Unexpected tests/ directory in XPI: ${name}`);
+    assert.ok(!name.split("/").some((seg) => seg.startsWith(".")), `Hidden file found in XPI: ${name}`);
+  }
+
+  for (const entry of releaseManifest.entries) {
+    const data = await Deno.readFile(new URL(`dist/firefox/web-extension/${entry.path}`, ROOT));
+    assert.equal(data.length, entry.sizeBytes, `Size mismatch for ${entry.path}`);
+    assert.equal(await sha256Hex(data), entry.sha256, `SHA-256 mismatch for ${entry.path}`);
+    if (entry.path.endsWith(".js")) {
+      const text = new TextDecoder().decode(data);
+      assert.equal(text.includes(".innerHTML"), false, `Packaged JS must not reference .innerHTML: ${entry.path}`);
+    }
+  }
+});

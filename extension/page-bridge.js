@@ -3810,7 +3810,21 @@ function createAvatarEngine(canvas, options = {}) {
     }
     const supportsManualFrame = typeof globalThis.CanvasCaptureMediaStreamTrack !== "undefined" &&
       typeof globalThis.CanvasCaptureMediaStreamTrack?.prototype?.requestFrame === "function";
-    const stream = canvas.captureStream(supportsManualFrame ? 0 : fps);
+    let stream = canvas.captureStream(supportsManualFrame ? 0 : fps);
+    if (supportsManualFrame) {
+      const initialTracks = stream && typeof stream.getVideoTracks === "function"
+        ? stream.getVideoTracks()
+        : [];
+      const hasRequestFrame = initialTracks.some((track) => typeof track.requestFrame === "function");
+      if (initialTracks.length === 0 || !hasRequestFrame) {
+        if (stream && typeof stream.getTracks === "function") {
+          for (const track of stream.getTracks()) {
+            track.stop?.();
+          }
+        }
+        stream = canvas.captureStream(fps);
+      }
+    }
     if (stream && typeof stream.getVideoTracks === "function") {
       for (const track of stream.getVideoTracks()) {
         capturedVideoTracks.add(track);
