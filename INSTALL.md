@@ -44,8 +44,28 @@ This generates PNG icons in `icons/`, stamps a deterministic SHA-256 `CACHE_VERS
 ### Caveats
 
 - **Keep site data for `http://localhost:8123`:** Clearing cookies/site data for that origin deletes the precached app shell; re-run `./build-pwa.sh --serve` to re-cache it.
-- **Mobile/iOS, macOS Safari & multi-device installs:** Local `http://localhost:8123` installs apply only to that machine and browser profile. For macOS Safari (**File → Add to Dock…**), iOS/iPadOS (**Share → Add to Home Screen**), or multi-device access, host `dist/pwa/` over HTTPS (for example via GitHub Pages).
+- **Mobile/iOS, macOS Safari & multi-device installs:** Local `http://localhost:8123` installs apply only to that machine and browser profile. For macOS Safari (**File → Add to Dock…**), iOS/iPadOS (**Share → Add to Home Screen**), or multi-device access, host `dist/pwa/` over HTTPS (for example via GitHub Pages below).
 - **Secure context for audio/camera & Service Workers:** Plain `http://` LAN IP addresses block Service Workers and `getUserMedia`; always use `http://localhost`, `http://127.0.0.1`, or `https://`.
+
+### Deploying & Installing via GitHub Pages (HTTPS)
+
+The repository includes [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml), which builds, audits (including `.nojekyll`, `release-manifest.json`, and subpath-safe URL checks), runs the PWA/shared-core test suites, type-checks the PWA modules, and deploys `dist/pwa/` to GitHub Pages with zero manual branch management.
+
+1. **One-time repository setup:** Open **Settings → Pages → Build and deployment** on GitHub and set **Source** to **GitHub Actions**.
+2. **Deploy:** Push or merge to `main` (or trigger manually via **Actions → Deploy PWA to GitHub Pages → Run workflow**). Pull requests targeting `main` run the build, audit, and tests only—never deploying or holding Pages write permissions.
+3. **Open the live HTTPS app:** Visit `https://lukemainmailbox-commits.github.io/Shader-Avatar-Manager/` (all URLs are strictly `./`-relative, so the same bundle works unchanged on forks and custom domains configured in GitHub Pages settings).
+4. **Install over HTTPS:**
+   - **Desktop Chromium (Chrome, Edge, Brave, Arc):** Wait for **Offline ready**, then click **Install App** (or the address-bar install icon).
+   - **macOS Safari:** Click **File → Add to Dock…**.
+   - **iOS / iPadOS Safari:** Tap **Share → Add to Home Screen**.
+5. **Updates:** After a new deployment, reopen the app and click **Reload to update** when it appears (`updateViaCache: "none"` bypasses GitHub Pages' 10-minute `sw.js` cache).
+
+To test subpath-hosted behavior locally before pushing:
+
+```bash
+./build-pwa.sh --serve --subpath Shader-Avatar-Manager
+# Open http://localhost:8123/Shader-Avatar-Manager/
+```
 
 ---
 

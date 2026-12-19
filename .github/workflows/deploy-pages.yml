@@ -1,0 +1,81 @@
+name: Deploy PWA to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}"
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Build and audit offline PWA bundle
+        run: deno run --allow-read --allow-write scripts/build-pwa.js
+
+      - name: Run PWA and shared-core tests
+        run: |
+          deno test --allow-read \
+            tests/pwa-package.test.js \
+            tests/pwa-service-worker.test.js \
+            tests/pwa-register.test.js \
+            tests/github-pages.test.js \
+            tests/accessibility.test.js \
+            tests/shader-contract.test.js \
+            tests/audio-analysis.test.js \
+            tests/audio-capture.test.js \
+            tests/audio-gpu.test.js \
+            tests/camera-capture.test.js \
+            tests/camera-gpu.test.js
+
+      - name: Type-check PWA modules
+        run: |
+          deno check \
+            src/audio-analysis.js \
+            src/audio-capture.js \
+            src/audio-gpu.js \
+            src/camera-capture.js \
+            src/camera-gpu.js \
+            src/pwa-register.js \
+            src/shaders/avatar-shaders.js
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/pwa
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -121,6 +121,9 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 
 ```text
 .
+├── .github/
+│   └── workflows/
+│       └── deploy-pages.yml             # Automated GitHub Pages build, audit, test & deploy workflow
 ├── index.html                           # Standalone 3-shader WebGL2 showcase UI, CSS, PWA wiring & app logic
 ├── manifest.webmanifest                 # W3C Web App Manifest (standalone, icons, shader shortcuts)
 ├── sw.js                                # Offline Service Worker with SHA-256 cache versioning
@@ -166,7 +169,7 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 ├── store/                               # Chrome Web Store listing, privacy policy (MD/HTML), & generated PNG assets
 ├── dist/                                # Packaged release outputs (pwa/, cws/, firefox/, safari/)
 ├── safari/                              # Generated macOS & iOS Safari Web Extension Xcode project
-└── tests/                               # 24 Deno unit, contract, accessibility, & packaging test suites
+└── tests/                               # 25 Deno unit, contract, accessibility, & packaging test suites
     ├── accessibility.test.js
     ├── audio-analysis.test.js
     ├── audio-capture.test.js
@@ -182,6 +185,7 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
     ├── cws-package.test.js
     ├── extension-package.test.js
     ├── firefox-extension.test.js
+    ├── github-pages.test.js
     ├── popup-controller.test.js
     ├── pwa-package.test.js
     ├── pwa-register.test.js
@@ -228,8 +232,12 @@ The **Voice Orb**, **Singularity**, **Sonic Horizon**, and **Custom AI** shaders
   ```bash
   ./build-pwa.sh
   # or: deno run --allow-read --allow-write scripts/build-pwa.js
+  # local GitHub Pages subpath preview:
+  ./build-pwa.sh --serve --subpath Shader-Avatar-Manager
   ```
-  Generates `icons/*.png`, stamps a deterministic SHA-256 `CACHE_VERSION` into `sw.js`, audits manifest/precached module coverage, and stages `dist/pwa/`.
+  Generates `icons/*.png`, stamps a deterministic SHA-256 `CACHE_VERSION` into `sw.js`, audits manifest/precached module coverage and subpath-safe relative paths, stages `dist/pwa/` with `.nojekyll`, and verifies bundle integrity via `auditPagesBundle()`.
+- **GitHub Pages Deployment**:
+  Automated via [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml) on push to `main` (or manual `workflow_dispatch`); pull requests run build, audit, and PWA/shared-core tests without deploying. See [INSTALL.md](./INSTALL.md#deploying--installing-via-github-pages-https) for one-time GitHub Pages settings and HTTPS install steps.
 - **Build Browser Extensions (Chrome, Firefox, Safari)**:
   ```bash
   ./build-extension.sh            # cws, firefox, and safari
@@ -275,7 +283,7 @@ Based on repository commit history:
 Requires [Deno](https://deno.com/) (zero external dependencies or build steps):
 
 ```bash
-# Run the full unit and contract test suite (24 files)
+# Run the full unit and contract test suite (25 files)
 deno test --allow-read
 
 # Type-check JSDoc annotations across src/

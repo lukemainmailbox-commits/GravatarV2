@@ -85,6 +85,8 @@ function createFakeEnv(options = {}) {
   const controller = createPwaController({
     windowObj,
     navigatorObj,
+    swUrl: options.swUrl,
+    scope: options.scope,
     onStateChange: (s) => states.push(s),
     reloadFn: () => {
       reloadCount++;
@@ -127,7 +129,9 @@ Deno.test("createPwaController registers ./sw.js with relative scope and marks f
   const res = await env.controller.init();
 
   assert.equal(res.ok, true);
-  assert.deepEqual(env.swContainer.registerCalls, [{ url: "./sw.js", opts: { scope: "./" } }]);
+  assert.deepEqual(env.swContainer.registerCalls, [
+    { url: "./sw.js", opts: { scope: "./", updateViaCache: "none" } },
+  ]);
   assert.equal(env.controller.getState().registered, true);
   assert.equal(env.controller.getState().offlineReady, false);
 
@@ -140,6 +144,16 @@ Deno.test("createPwaController registers ./sw.js with relative scope and marks f
 
   env.swContainer.emit("controllerchange");
   assert.equal(env.getReloadCount(), 0, "First-install controllerchange must not reload the page");
+});
+
+Deno.test("createPwaController preserves updateViaCache none with custom swUrl and scope", async () => {
+  const env = createFakeEnv({ swUrl: "./custom-sw.js", scope: "./sub/" });
+  const res = await env.controller.init();
+
+  assert.equal(res.ok, true);
+  assert.deepEqual(env.swContainer.registerCalls, [
+    { url: "./custom-sw.js", opts: { scope: "./sub/", updateViaCache: "none" } },
+  ]);
 });
 
 Deno.test("createPwaController detects waiting and newly installed updates and reloads once on applyUpdate", async () => {

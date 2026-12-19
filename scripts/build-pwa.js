@@ -129,6 +129,46 @@ function extractModuleImports(source) {
   return imports;
 }
 
+function assertNoRootRelativePaths(indexHtml, moduleScriptBody, moduleSources) {
+  const htmlWithoutBlocks = indexHtml
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<script\b[\s\S]*?<\/script>/gi, "")
+    .replace(/<style\b[\s\S]*?<\/style>/gi, "");
+
+  const attrRe = /\b(?:href|src)\s*=\s*["'](\/(?!\/)[^"']*)["']/i;
+  const attrMatch = htmlWithoutBlocks.match(attrRe);
+  if (attrMatch) {
+    throw new Error(
+      `PWA Audit: index.html root-relative path "${attrMatch[1]}" breaks GitHub Pages subpath hosting.`
+    );
+  }
+
+  const staticImportRe = /(?:^|\n)\s*import\s+(?:[\s\S]*?\s+from\s+)?["'](\/(?!\/)[^"']+)["']/;
+  const dynamicImportRe = /\bimport\s*\(\s*["'](\/(?!\/)[^"']+)["']\s*\)/;
+  const targets = [["index.html", moduleScriptBody], ...moduleSources];
+  for (const [label, source] of targets) {
+    const match = source.match(staticImportRe) || source.match(dynamicImportRe);
+    if (match) {
+      throw new Error(
+        `PWA Audit: ${label} root-relative path "${match[1]}" breaks GitHub Pages subpath hosting.`
+      );
+    }
+  }
+}
+
+async function listFilesRecursive(dirUrl, prefix = "") {
+  const files = [];
+  for await (const entry of Deno.readDir(dirUrl)) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory) {
+      files.push(...(await listFilesRecursive(new URL(`${entry.name}/`, dirUrl), rel)));
+    } else if (entry.isFile) {
+      files.push(rel);
+    }
+  }
+  return files.sort();
+}
+
 export async function collectHtmlModuleGraph(indexHtml, readTextFile) {
   const scriptMatch = indexHtml.match(/<script\s+type="module">([\s\S]*?)<\/script>/);
   if (!scriptMatch) {
@@ -360,12 +400,16 @@ export async function auditPwa(options = {}) {
     await readFile(toPlainRelPath(asset));
   }
 
+  const moduleScriptBodyMatch = indexHtml.match(/<script\s+type="module">([\s\S]*?)<\/script>/);
   const moduleGraph = await collectHtmlModuleGraph(indexHtml, readTextFile);
+  const moduleSources = [];
   for (const modPath of moduleGraph) {
     if (!precacheSet.has(modPath)) {
       throw new Error(`PWA Audit: imported module "${modPath}" is missing from sw.js PRECACHE_ASSETS.`);
     }
+    moduleSources.push([modPath, await readTextFile(toPlainRelPath(modPath))]);
   }
+  assertNoRootRelativePaths(indexHtml, moduleScriptBodyMatch ? moduleScriptBodyMatch[1] : "", moduleSources);
 
   return {
     manifest,
@@ -373,6 +417,82 @@ export async function auditPwa(options = {}) {
     precacheAssets,
     moduleGraph,
   };
+}
+
+export async function auditPagesBundle(options = {}) {
+  const baseDirUrl = options.baseDirUrl ?? wsUrl("dist/pwa/");
+  const readTextFile = options.readTextFile ?? ((rel) => Deno.readTextFile(new URL(rel, baseDirUrl)));
+  const readFile = options.readFile ?? ((rel) => Deno.readFile(new URL(rel, baseDirUrl)));
+  const listFiles = options.listFiles ?? (() => listFilesRecursive(baseDirUrl));
+
+  const audit = await auditPwa({ baseDirUrl, readTextFile, readFile });
+
+  let noJekyllBytes;
+  try {
+    noJekyllBytes = await readFile(".nojekyll");
+  } catch (err) {
+    throw new Error(
+      `Pages Bundle Audit: missing .nojekyll marker (${err instanceof Error ? err.message : String(err)}).`
+    );
+  }
+  if (noJekyllBytes.length !== 0) {
+    throw new Error(`Pages Bundle Audit: .nojekyll must be empty (got ${noJekyllBytes.length} bytes).`);
+  }
+
+  let releaseManifestRaw;
+  try {
+    releaseManifestRaw = await readTextFile("release-manifest.json");
+  } catch (err) {
+    throw new Error(
+      `Pages Bundle Audit: missing release-manifest.json (${err instanceof Error ? err.message : String(err)}).`
+    );
+  }
+  const releaseManifest = JSON.parse(releaseManifestRaw);
+  if (releaseManifest.cacheVersion !== audit.cacheVersion) {
+    throw new Error(
+      `Pages Bundle Audit: release-manifest cacheVersion "${releaseManifest.cacheVersion}" does not match sw.js "${audit.cacheVersion}".`
+    );
+  }
+  if (!Array.isArray(releaseManifest.files) || releaseManifest.fileCount !== releaseManifest.files.length) {
+    throw new Error("Pages Bundle Audit: release-manifest.json fileCount does not match files length.");
+  }
+
+  const expectedPaths = new Set(["release-manifest.json"]);
+  let hasNoJekyllEntry = false;
+  for (const entry of releaseManifest.files) {
+    if (entry.path === ".nojekyll") hasNoJekyllEntry = true;
+    expectedPaths.add(entry.path);
+    const bytes = await readFile(entry.path);
+    if (bytes.length !== entry.size) {
+      throw new Error(
+        `Pages Bundle Audit: size mismatch for "${entry.path}" (expected ${entry.size}, got ${bytes.length}).`
+      );
+    }
+    const digest = await sha256Hex(bytes);
+    if (digest !== entry.sha256) {
+      throw new Error(
+        `Pages Bundle Audit: SHA-256 mismatch for "${entry.path}" (expected ${entry.sha256}, got ${digest}).`
+      );
+    }
+  }
+  if (!hasNoJekyllEntry) {
+    throw new Error("Pages Bundle Audit: release-manifest.json must list .nojekyll.");
+  }
+
+  const actualFiles = await listFiles();
+  for (const rel of actualFiles) {
+    if (!expectedPaths.has(rel)) {
+      throw new Error(`Pages Bundle Audit: stray unmanifested file "${rel}" in Pages bundle.`);
+    }
+  }
+  const actualSet = new Set(actualFiles);
+  for (const rel of expectedPaths) {
+    if (!actualSet.has(rel)) {
+      throw new Error(`Pages Bundle Audit: expected file "${rel}" is missing from Pages bundle.`);
+    }
+  }
+
+  return { ...audit, releaseManifest };
 }
 
 export async function buildPwa() {
@@ -429,6 +549,15 @@ export async function buildPwa() {
     });
   }
 
+  const emptyBytes = new Uint8Array(0);
+  await Deno.writeFile(new URL(".nojekyll", outDirUrl), emptyBytes);
+  manifestEntries.push({
+    path: ".nojekyll",
+    size: 0,
+    sha256: await sha256Hex(emptyBytes),
+  });
+  manifestEntries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
   const releaseManifest = {
     cacheVersion,
     fileCount: manifestEntries.length,
@@ -438,6 +567,8 @@ export async function buildPwa() {
     new URL("release-manifest.json", outDirUrl),
     JSON.stringify(releaseManifest, null, 2) + "\n"
   );
+
+  await auditPagesBundle({ baseDirUrl: outDirUrl });
 
   console.log(
     `Built offline PWA (${PWA_ICON_SPECS.length} icons, cacheVersion=${cacheVersion}, ${manifestEntries.length} staged files in dist/pwa/).`
