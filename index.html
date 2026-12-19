@@ -440,14 +440,12 @@
   <header>
     <h1 class="sr-only">WebGL2 Audio-Reactive Shader Visualizers</h1>
     <div id="shader-tablist" class="shader-tabs" role="tablist" aria-label="Shader visualizers">
-      <button id="tab-mandelbulb" class="tab-btn" data-shader="mandelbulb" role="tab" aria-controls="controls-mandelbulb" aria-selected="false" tabindex="-1">3D Mandelbulb</button>
-      <button id="tab-techno" class="tab-btn active" data-shader="techno" role="tab" aria-controls="controls-techno" aria-selected="true" tabindex="0">Techno Tunnel</button>
-      <button id="tab-horizon" class="tab-btn" data-shader="horizon" role="tab" aria-controls="controls-horizon" aria-selected="false" tabindex="-1">Sonic Horizon</button>
+      <button id="tab-horizon" class="tab-btn active" data-shader="horizon" role="tab" aria-controls="controls-horizon" aria-selected="true" tabindex="0">Sonic Horizon</button>
       <button id="tab-singularity" class="tab-btn" data-shader="singularity" role="tab" aria-controls="controls-singularity" aria-selected="false" tabindex="-1">Singularity</button>
       <button id="tab-voice" class="tab-btn" data-shader="voice" role="tab" aria-controls="controls-voice" aria-selected="false" tabindex="-1">Voice Orb</button>
     </div>
     <div class="meta">
-      <span id="beat-dot" class="beat-dot visible" aria-hidden="true"></span>
+      <span id="beat-dot" class="beat-dot" aria-hidden="true"></span>
       <span id="res-label">800×600</span> &middot; <span id="fps">-- FPS</span>
       <button id="pause-btn" type="button" aria-pressed="false" title="Pause or resume animation (P)">Pause</button>
       <button id="motion-btn" type="button" aria-pressed="false" title="Reduce animation speed and disable flashing strobes">Reduce Motion</button>
@@ -457,7 +455,7 @@
 
   <main id="main-content">
     <div id="canvas-frame" class="canvas-frame">
-      <canvas id="glcanvas" width="800" height="600" tabindex="0" role="img" aria-label="Techno Tunnel WebGL2 shader canvas. Use arrow keys to steer, plus or minus for speed, and R to reset view."></canvas>
+      <canvas id="glcanvas" width="800" height="600" tabindex="0" role="img" aria-label="Sonic Horizon WebGL2 shader canvas. Use arrow keys to look around, plus or minus for altitude, and R to reset view."></canvas>
       <button id="fs-exit-btn" class="fs-exit-btn" type="button" title="Exit fullscreen (Esc or F)">Exit Fullscreen</button>
       <div id="error" class="error-overlay" role="alert" aria-live="assertive"></div>
     </div>
@@ -529,89 +527,8 @@
       </div>
     </section>
 
-    <!-- Controls: 3D Mandelbulb -->
-    <div id="controls-mandelbulb" class="controls hidden" role="tabpanel" aria-labelledby="tab-mandelbulb" tabindex="0" hidden>
-      <div class="control-group">
-        <label for="power">Power</label>
-        <input id="power" type="range" min="2" max="12" step="0.1" value="8" aria-valuetext="8.0" />
-        <span id="power-val" class="val" aria-hidden="true">8.0</span>
-      </div>
-
-      <div class="control-group">
-        <label for="iters">Iterations</label>
-        <input id="iters" type="range" min="4" max="14" step="1" value="9" aria-valuetext="9 iterations" />
-        <span id="iters-val" class="val" aria-hidden="true">9</span>
-      </div>
-
-      <div class="control-group">
-        <label for="mb-palette">Palette</label>
-        <select id="mb-palette">
-          <option value="0" selected>Cosmic Gold</option>
-          <option value="1">Abyssal Cyan</option>
-          <option value="2">Solar Magma</option>
-          <option value="3">Iridescent</option>
-        </select>
-      </div>
-
-      <div class="control-group">
-        <input id="autorotate" type="checkbox" checked />
-        <label for="autorotate">Auto-orbit</label>
-      </div>
-
-      <div class="control-group" title="Toggle live device sound reactivity for 3D Mandelbulb">
-        <input id="mb-audio-toggle" type="checkbox" data-audio-toggle="mandelbulb" checked />
-        <label for="mb-audio-toggle">Sound</label>
-      </div>
-
-      <div class="control-group" title="Toggle optional live camera background under 3D Mandelbulb">
-        <input id="mb-camera-toggle" type="checkbox" data-camera-toggle="mandelbulb" checked />
-        <label for="mb-camera-toggle">Camera</label>
-      </div>
-
-      <button id="reset-btn" type="button">Reset View</button>
-    </div>
-
-    <!-- Controls: Techno Tunnel -->
-    <div id="controls-techno" class="controls" role="tabpanel" aria-labelledby="tab-techno" tabindex="0">
-      <div class="control-group">
-        <label for="bpm">BPM</label>
-        <input id="bpm" type="range" min="90" max="170" step="1" value="132" aria-valuetext="132 beats per minute" />
-        <span id="bpm-val" class="val" aria-hidden="true">132</span>
-      </div>
-
-      <div class="control-group">
-        <label for="intensity">Intensity</label>
-        <input id="intensity" type="range" min="0.3" max="1.8" step="0.05" value="1.0" aria-valuetext="1.0" />
-        <span id="intensity-val" class="val" aria-hidden="true">1.0</span>
-      </div>
-
-      <div class="control-group">
-        <label for="techno-palette">Palette</label>
-        <select id="techno-palette">
-          <option value="0" selected>Acid Laser</option>
-          <option value="1">Berghain Red</option>
-          <option value="2">UV Rave</option>
-          <option value="3">Mono Strobe</option>
-        </select>
-      </div>
-
-      <div class="control-group" title="Toggle live device sound reactivity for Techno Tunnel">
-        <input id="techno-audio-toggle" type="checkbox" data-audio-toggle="techno" checked />
-        <label for="techno-audio-toggle">Sound</label>
-      </div>
-
-      <div class="control-group" title="Toggle optional live camera background under Techno Tunnel">
-        <input id="techno-camera-toggle" type="checkbox" data-camera-toggle="techno" checked />
-        <label for="techno-camera-toggle">Camera</label>
-      </div>
-
-      <div class="control-group">
-        <button id="tap-btn" type="button" title="Tap along to the kick drum (or press Space)">Tap BPM</button>
-      </div>
-    </div>
-
     <!-- Controls: Sonic Horizon -->
-    <div id="controls-horizon" class="controls hidden" role="tabpanel" aria-labelledby="tab-horizon" tabindex="0" hidden>
+    <div id="controls-horizon" class="controls" role="tabpanel" aria-labelledby="tab-horizon" tabindex="0">
       <div class="control-group">
         <label for="horizon-speed">Speed</label>
         <input id="horizon-speed" type="range" min="0.2" max="2.5" step="0.05" value="1.0" aria-valuetext="1.0" />
@@ -724,567 +641,12 @@
   </main>
 
   <footer class="hint" role="contentinfo">
-    <span id="hint-left">Drag or focus canvas with arrow keys to steer &middot; Scroll or +/- for speed &middot; Space to tap BPM</span>
+    <span id="hint-left">Drag or focus canvas with arrow keys to look around &middot; Scroll or +/- for altitude &middot; R to reset</span>
     <div class="control-group">
       <input id="shortcuts-toggle" type="checkbox" checked />
-      <label for="shortcuts-toggle">Single-key shortcuts (1–5, F, P)</label>
+      <label for="shortcuts-toggle">Single-key shortcuts (1–3, F, P)</label>
     </div>
   </footer>
-
-  <!-- Fragment Shader 1: 3D Mandelbulb Distance Estimator (Audio-Reactive) -->
-  <script id="fs-mandelbulb" type="x-shader/x-fragment">#version 300 es
-precision highp float;
-
-uniform vec2      u_resolution;
-uniform float     u_time;
-uniform vec2      u_angles;      // yaw, pitch
-uniform float     u_distance;    // camera radius
-uniform float     u_power;       // Mandelbulb power (classic = 8.0)
-uniform int       u_iterations;  // fractal iterations
-uniform int       u_palette;     // color palette index
-uniform vec4      u_audio;       // x: bass, y: mid, z: high, w: rms
-uniform float     u_beatPulse;   // onset/kick impulse (0..1)
-uniform float     u_audioActive; // 0.0 off, 1.0 live audio
-uniform float     u_audioReact;  // reactivity multiplier
-uniform sampler2D u_audioTex;    // 512x2: row 0 = FFT spectrum, row 1 = waveform
-
-out vec4 fragColor;
-
-const float BAILOUT = 2.2;
-const float BOUND_R = 2.2;
-const int   MAX_STEPS = 140;
-
-vec3 palette(float t, int id) {
-  vec3 a, b, c, d;
-  if (id == 0) {
-    a = vec3(0.42, 0.36, 0.32);
-    b = vec3(0.45, 0.36, 0.28);
-    c = vec3(0.95, 0.85, 0.70);
-    d = vec3(0.10, 0.22, 0.45);
-  } else if (id == 1) {
-    a = vec3(0.18, 0.42, 0.54);
-    b = vec3(0.28, 0.42, 0.44);
-    c = vec3(1.00, 1.00, 0.90);
-    d = vec3(0.55, 0.22, 0.08);
-  } else if (id == 2) {
-    a = vec3(0.48, 0.20, 0.12);
-    b = vec3(0.48, 0.34, 0.20);
-    c = vec3(1.00, 0.80, 0.50);
-    d = vec3(0.02, 0.16, 0.38);
-  } else {
-    a = vec3(0.46, 0.46, 0.50);
-    b = vec3(0.46, 0.44, 0.46);
-    c = vec3(1.00, 1.00, 1.00);
-    d = vec3(0.00, 0.33, 0.67);
-  }
-  return clamp(a + b * cos(6.2831853 * (c * t + d)), 0.0, 1.0);
-}
-
-vec2 intersectSphere(vec3 ro, vec3 rd, float rad) {
-  float b = dot(ro, rd);
-  float c = dot(ro, ro) - rad * rad;
-  float h = b * b - c;
-  if (h < 0.0) return vec2(-1.0);
-  h = sqrt(h);
-  return vec2(-b - h, -b + h);
-}
-
-vec2 mandelbulbDE(vec3 pos, float powerVal) {
-  vec3 z = pos;
-  float dr = 1.0;
-  float r = 0.0;
-  float trap = 1e10;
-
-  for (int i = 0; i < 16; i++) {
-    if (i >= u_iterations) break;
-    r = length(z);
-    if (r > BAILOUT) break;
-
-    float rs = max(r, 1e-6);
-    float theta = acos(clamp(z.z / rs, -1.0, 1.0));
-    float phi   = atan(z.y, z.x);
-
-    dr = pow(rs, powerVal - 1.0) * powerVal * dr + 1.0;
-
-    float zr = pow(rs, powerVal);
-    theta *= powerVal;
-    phi   *= powerVal;
-
-    z = zr * vec3(
-      sin(theta) * cos(phi),
-      sin(theta) * sin(phi),
-      cos(theta)
-    ) + pos;
-
-    trap = min(trap, dot(z, z));
-  }
-
-  float rs = max(r, 1e-6);
-  float dist = 0.5 * log(rs) * rs / max(dr, 1e-6);
-  return vec2(dist, trap);
-}
-
-vec3 calcNormal(vec3 p, float eps, float powerVal) {
-  const vec2 k = vec2(1.0, -1.0);
-  return normalize(
-    k.xyy * mandelbulbDE(p + k.xyy * eps, powerVal).x +
-    k.yyx * mandelbulbDE(p + k.yyx * eps, powerVal).x +
-    k.yxy * mandelbulbDE(p + k.yxy * eps, powerVal).x +
-    k.xxx * mandelbulbDE(p + k.xxx * eps, powerVal).x
-  );
-}
-
-float calcSoftShadow(vec3 ro, vec3 rd, float mint, float maxt, float k, float powerVal) {
-  float res = 1.0;
-  float t = mint;
-  for (int i = 0; i < 42; i++) {
-    float h = mandelbulbDE(ro + rd * t, powerVal).x;
-    if (h < 0.0005) return 0.0;
-    res = min(res, k * h / t);
-    t += clamp(h, 0.005, 0.15);
-    if (t > maxt) break;
-  }
-  return clamp(res, 0.0, 1.0);
-}
-
-float calcAO(vec3 pos, vec3 nor, float powerVal) {
-  float occ = 0.0;
-  float sca = 1.0;
-  for (int i = 0; i < 5; i++) {
-    float h = 0.012 + 0.045 * float(i);
-    float d = mandelbulbDE(pos + h * nor, powerVal).x;
-    occ += (h - d) * sca;
-    sca *= 0.7;
-  }
-  return clamp(1.0 - 2.4 * occ, 0.0, 1.0);
-}
-
-vec3 acesToneMap(vec3 x) {
-  const float a = 2.51;
-  const float b = 0.03;
-  const float c = 2.43;
-  const float d = 0.59;
-  const float e = 0.14;
-  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
-}
-
-void main() {
-  vec2 uv = (gl_FragCoord.xy - 0.5 * u_resolution) / u_resolution.y;
-
-  float audioOn = u_audioActive * u_audioReact;
-  float bass = u_audio.x;
-  float mid  = u_audio.y;
-  float high = u_audio.z;
-
-  // Bass & transient pulse smoothly morph the Mandelbulb power & camera distance
-  float effPower = clamp(u_power + (bass * 0.85 + u_beatPulse * 0.45) * audioOn, 2.0, 14.0);
-  float effDist  = max(1.15, u_distance - (bass * 0.15 + u_beatPulse * 0.12) * audioOn);
-
-  float yaw   = u_angles.x;
-  float pitch = u_angles.y;
-  vec3 ro = effDist * vec3(
-    cos(pitch) * sin(yaw),
-    sin(pitch),
-    cos(pitch) * cos(yaw)
-  );
-  vec3 target = vec3(0.0);
-
-  vec3 cw = normalize(target - ro);
-  vec3 cu = normalize(cross(cw, vec3(0.0, 1.0, 0.0)));
-  vec3 cv = cross(cu, cw);
-  vec3 rd = normalize(uv.x * cu + uv.y * cv + 1.85 * cw);
-
-  vec3 bg = mix(
-    vec3(0.025, 0.032, 0.050),
-    vec3(0.075, 0.095, 0.145),
-    clamp(0.55 - 0.6 * length(uv), 0.0, 1.0)
-  );
-
-  // Subtle concentric FFT + waveform aura behind the fractal when live audio is active
-  if (audioOn > 0.001) {
-    float ang = abs(atan(uv.y, uv.x)) / 3.14159265;
-    float bgSpec = texture(u_audioTex, vec2(clamp(ang * 0.68 + 0.01, 0.01, 0.99), 0.25)).r;
-    float bgWave = texture(u_audioTex, vec2(clamp(ang, 0.01, 0.99), 0.75)).r - 0.5;
-    float ringR = 0.34 + (0.11 * bgSpec + 0.05 * bgWave + 0.04 * u_beatPulse) * audioOn;
-    float halo = exp(-36.0 * abs(length(uv) - ringR));
-    bg += palette(0.28 + 0.45 * ang + 0.15 * mid, u_palette) * halo * (0.08 + 0.32 * bgSpec) * audioOn;
-  }
-
-  vec3 col = bg;
-
-  vec2 bounds = intersectSphere(ro, rd, BOUND_R);
-  if (bounds.y > 0.0) {
-    float t = max(0.0, bounds.x);
-    float tMax = bounds.y;
-    bool hit = false;
-    float trap = 0.0;
-    float minDist = 1e10;
-    int steps = 0;
-
-    for (int i = 0; i < MAX_STEPS; i++) {
-      steps = i;
-      vec3 p = ro + rd * t;
-      vec2 res = mandelbulbDE(p, effPower);
-      float d = res.x;
-      minDist = min(minDist, d);
-
-      float eps = max(0.00025, 0.00055 * t);
-      if (d < eps) {
-        hit = true;
-        trap = res.y;
-        break;
-      }
-
-      t += d * 0.9;
-      if (t > tMax) break;
-    }
-
-    if (hit) {
-      vec3 p = ro + rd * t;
-      float normEps = max(0.00035, 0.0008 * t);
-      vec3 n = calcNormal(p, normEps, effPower);
-      vec3 v = -rd;
-
-      float trapVal = smoothstep(0.08, 1.15, trap);
-      float radial  = clamp((length(p) - 0.65) * 1.4, 0.0, 1.0);
-      float specSample = texture(u_audioTex, vec2(clamp(0.04 + 0.68 * trapVal, 0.01, 0.99), 0.25)).r;
-
-      float palPhase = 0.12 + 0.58 * trapVal + 0.25 * radial + (0.18 * mid + 0.14 * specSample) * audioOn;
-      vec3 albedo = palette(palPhase, u_palette);
-
-      vec3 keyDir  = normalize(vec3(0.65, 0.75, 0.45));
-      vec3 fillDir = normalize(vec3(-0.70, 0.25, -0.50));
-
-      float diffKey  = max(dot(n, keyDir), 0.0);
-      float diffFill = max(dot(n, fillDir), 0.0);
-      float shadow   = calcSoftShadow(p + n * normEps * 2.5, keyDir, 0.01, 2.5, 10.0, effPower);
-      float ao       = calcAO(p, n, effPower);
-      float stepAO   = clamp(1.0 - float(steps) / float(MAX_STEPS), 0.0, 1.0);
-      ao *= mix(0.45, 1.0, stepAO);
-
-      vec3 hKey = normalize(keyDir + v);
-      float spec = pow(max(dot(n, hKey), 0.0), 48.0) * shadow;
-      float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.5);
-
-      vec3 light = vec3(0.0);
-      light += albedo * vec3(1.15, 1.08, 0.98) * diffKey * shadow * (1.0 + 0.25 * u_beatPulse * audioOn);
-      light += albedo * vec3(0.32, 0.45, 0.65) * diffFill * ao;
-      light += albedo * vec3(0.16, 0.20, 0.28) * (0.5 + 0.5 * n.y) * ao;
-      light += vec3(0.85, 0.90, 1.00) * spec * (0.45 + 0.55 * high * audioOn);
-      light += palette(0.65 + 0.2 * trapVal, u_palette) * fresnel * (0.45 + (0.55 * bass + 0.50 * u_beatPulse) * audioOn) * ao;
-
-      // Spectral emissive shimmer along fractal ridges
-      light += palette(0.75 + 0.25 * radial, u_palette) * specSample * (0.30 + 0.65 * mid) * audioOn * ao;
-
-      float fog = 1.0 - exp(-0.045 * t * t);
-      col = mix(light, bg, clamp(fog, 0.0, 0.5));
-    } else {
-      float glow = exp(-14.0 * max(minDist, 0.0));
-      col += palette(0.35 + 0.15 * mid * audioOn, u_palette) * glow * (0.18 + (0.26 * bass + 0.24 * u_beatPulse) * audioOn);
-    }
-  }
-
-  col = acesToneMap(col * 1.15);
-  col = pow(col, vec3(1.0 / 2.2));
-  col *= 1.0 - 0.18 * dot(uv, uv);
-
-  fragColor = vec4(col, 1.0);
-}
-</script>
-
-  <!-- Fragment Shader 2: Beat-Synced Industrial Techno Cyber-Tunnel (Live FFT + Waveform) -->
-  <script id="fs-techno" type="x-shader/x-fragment">#version 300 es
-precision highp float;
-
-uniform vec2      u_resolution;
-uniform float     u_time;
-uniform float     u_beat;        // continuous beat counter (BPM or live energy-driven)
-uniform vec4      u_audio;       // x: bass/kick, y: mid/synth, z: high/hat, w: rms
-uniform float     u_beatPulse;   // onset/kick impulse (0..1)
-uniform float     u_audioActive; // 0.0 synthetic, 1.0 live audio
-uniform float     u_audioReact;  // reactivity multiplier
-uniform sampler2D u_audioTex;    // 512x2: row 0 = FFT spectrum, row 1 = waveform
-uniform vec2      u_steer;       // mouse look offset
-uniform float     u_speed;       // scroll-adjusted speed multiplier
-uniform float     u_intensity;   // strobe & warp intensity
-uniform int       u_palette;     // color scheme index
-
-out vec4 fragColor;
-
-const float PI  = 3.14159265;
-const float TAU = 6.28318530;
-
-mat2 rot(float a) {
-  float c = cos(a), s = sin(a);
-  return mat2(c, -s, s, c);
-}
-
-// Polar repetition into an N-sided symmetric wedge along +X
-vec2 pModPolar(vec2 p, float reps) {
-  float angle = TAU / reps;
-  float a = atan(p.y, p.x) + angle * 0.5;
-  a = mod(a, angle) - angle * 0.5;
-  return vec2(cos(a), sin(a)) * length(p);
-}
-
-// Winding infinite tunnel centerline
-vec2 tunnelPath(float z) {
-  return vec2(
-    sin(z * 0.14) * 1.6 + cos(z * 0.065) * 0.85,
-    cos(z * 0.11) * 1.25 + sin(z * 0.05) * 0.45
-  );
-}
-
-// Techno neon palette pair: primary laser + secondary accent + strobe tint
-void getPalette(int id, out vec3 cPrimary, out vec3 cSecondary, out vec3 cStrobe) {
-  if (id == 0) {
-    // Acid Laser (electric cyan + acid magenta)
-    cPrimary   = vec3(0.05, 0.92, 1.00);
-    cSecondary = vec3(1.00, 0.08, 0.58);
-    cStrobe    = vec3(0.85, 0.97, 1.00);
-  } else if (id == 1) {
-    // Berghain Red (deep crimson laser + industrial amber)
-    cPrimary   = vec3(1.00, 0.07, 0.12);
-    cSecondary = vec3(1.00, 0.48, 0.04);
-    cStrobe    = vec3(1.00, 0.88, 0.82);
-  } else if (id == 2) {
-    // UV Rave (ultraviolet + acid lime)
-    cPrimary   = vec3(0.55, 0.12, 1.00);
-    cSecondary = vec3(0.28, 1.00, 0.18);
-    cStrobe    = vec3(0.90, 0.82, 1.00);
-  } else {
-    // Monochrome Strobe (stark brutalist white + ice silver)
-    cPrimary   = vec3(0.95, 0.97, 1.00);
-    cSecondary = vec3(0.45, 0.58, 0.72);
-    cStrobe    = vec3(1.00, 1.00, 1.00);
-  }
-}
-
-// Scene distance field:
-// returns vec3(solidWallDist, laserRingDist, portalDist)
-vec3 mapTunnel(vec3 p, float bass, float mid, float react) {
-  vec2 center = tunnelPath(p.z);
-  vec2 q = p.xy - center;
-
-  // Hypnotic twist along Z + slow 8-bar structural sway
-  float twist = p.z * 0.08 + sin(u_beat * 0.1963495) * 0.35;
-  q *= rot(twist);
-
-  // Fold into an octagonal brutalist tunnel
-  vec2 w = pModPolar(q, 8.0);
-
-  // Tunnel radius breathes with bass + kick transients
-  float R = 2.25 + 0.13 * bass * u_intensity * react;
-
-  // Outer faceted concrete/metal wall
-  float dShell = R - w.x;
-
-  // Periodic structural ribs every 2.4 units
-  float zRib = mod(p.z, 2.4) - 1.2;
-  float dRib = max((R - 0.30) - w.x, abs(zRib) - 0.15);
-
-  // Recessed longitudinal steel girders along the 8 folds
-  float dGirder = max((R - 0.20) - w.x, abs(w.y) - 0.09);
-
-  // Diagonal industrial bracing struts inside the ribs
-  float zBrace = mod(p.z + 1.2, 2.4) - 1.2;
-  float dBrace = max((R - 0.14) - w.x, abs(abs(w.y) - 0.42) - 0.06);
-  dBrace = max(dBrace, abs(zBrace) - 0.65);
-
-  float dWall = min(dShell, min(dRib, min(dGirder, dBrace)));
-
-  // 1) DMX laser rings seated along every rib (chase sequence)
-  float zRing = mod(p.z, 2.4) - 1.2;
-  float dRing = length(vec2(w.x - (R - 0.34), zRing)) - 0.028;
-
-  // 2) Twin neon wall rails running down the tunnel
-  float dRail = length(vec2(w.x - (R - 0.22), abs(w.y) - 0.24)) - 0.018;
-  float dLasers = min(dRing, dRail);
-
-  // 3) Floating rotating cyber-portals every 9.6 units (hollow center so camera flies through)
-  float portalSpacing = 9.6;
-  float portalId = floor(p.z / portalSpacing);
-  float zPortal = mod(p.z, portalSpacing) - 0.5 * portalSpacing;
-
-  vec2 qp = p.xy - center;
-  qp *= rot(portalId * 0.7854 + u_beat * 0.3927 * (mod(portalId, 2.0) * 2.0 - 1.0));
-  float pAng = abs(atan(qp.y, qp.x)) / PI;
-  float wave = (texture(u_audioTex, vec2(clamp(pAng, 0.01, 0.99), 0.75)).r - 0.5) * 2.0;
-
-  vec2 wp = pModPolar(qp, 6.0); // hexagonal laser gate inside octagonal tunnel
-  float gateRadius = 1.02 + 0.14 * mid * u_intensity * react + 0.22 * wave * u_audioActive * react;
-  float dPortal = length(vec2(wp.x - gateRadius, zPortal)) - 0.032;
-
-  return vec3(dWall, dLasers, dPortal);
-}
-
-vec3 calcWallNormal(vec3 p, float bass, float mid, float react) {
-  const vec2 e = vec2(0.0025, -0.0025);
-  return normalize(
-    e.xyy * mapTunnel(p + e.xyy, bass, mid, react).x +
-    e.yyx * mapTunnel(p + e.yyx, bass, mid, react).x +
-    e.yxy * mapTunnel(p + e.yxy, bass, mid, react).x +
-    e.xxx * mapTunnel(p + e.xxx, bass, mid, react).x
-  );
-}
-
-vec3 acesToneMap(vec3 x) {
-  const float a = 2.51;
-  const float b = 0.03;
-  const float c = 2.43;
-  const float d = 0.59;
-  const float e = 0.14;
-  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
-}
-
-void main() {
-  vec2 uv = (gl_FragCoord.xy - 0.5 * u_resolution) / u_resolution.y;
-
-  float react = mix(1.0, u_audioReact, u_audioActive);
-  float bass  = u_audio.x;
-  float mid   = u_audio.y;
-  float high  = u_audio.z;
-  float kick  = max(bass, u_beatPulse);
-
-  vec3 cPrimary, cSecondary, cStrobe;
-  getPalette(u_palette, cPrimary, cSecondary, cStrobe);
-
-  // Forward travel synced smoothly to beat + user speed
-  float zPos = u_beat * 2.4 * u_speed;
-  vec3 ro = vec3(tunnelPath(zPos), zPos);
-  vec3 ta = vec3(tunnelPath(zPos + 3.4), zPos + 3.4);
-
-  // Camera basis with subtle rhythmic roll + mouse steering
-  vec3 cw = normalize(ta - ro);
-  float roll = sin(u_beat * 0.1963495) * 0.28 + u_steer.x * 0.35;
-  vec3 up = vec3(sin(roll), cos(roll), 0.0);
-  vec3 cu = normalize(cross(cw, up));
-  vec3 cv = cross(cu, cw);
-
-  // Apply gentle mouse look pitch/yaw
-  vec2 steerUv = uv + vec2(u_steer.x * 0.45, u_steer.y * 0.35);
-
-  // Kick-reactive FOV punch
-  float fov = 1.18 - clamp(0.16 * kick * u_intensity * react, 0.0, 0.38);
-  vec3 rd = normalize(steerUv.x * cu + steerUv.y * cv + fov * cw);
-
-  // Raymarch walls while accumulating volumetric neon laser & portal glow
-  float t = 0.05;
-  float tMax = 42.0;
-  bool hitWall = false;
-  vec3 glow = vec3(0.0);
-
-  for (int i = 0; i < 84; i++) {
-    vec3 p = ro + rd * t;
-    vec3 res = mapTunnel(p, bass, mid, react);
-    float dWall   = res.x;
-    float dLaser  = res.y;
-    float dPortal = res.z;
-
-    // DMX chase wave along Z ribs + live 3D FFT equalizer mapping
-    float ringIdx = floor(p.z / 2.4);
-    float chase = 0.5 + 0.5 * sin(ringIdx * 0.85 - u_beat * 3.14159);
-    float freqU = clamp(fract(abs(ringIdx) * 0.0625) * 0.72 + 0.02, 0.01, 0.99);
-    float ringSpec = texture(u_audioTex, vec2(freqU, 0.25)).r * u_audioActive * react;
-    float strobeHit = pow(chase, 4.0) * (0.35 + 1.25 * kick * react) + ringSpec * 1.15;
-
-    // Subtle depth fade for volumetric glow
-    float depthFade = exp(-0.055 * t);
-
-    // Accumulate razor-sharp laser rings & rails glow
-    float laserGlow = 0.0016 / (0.0035 + dLaser * dLaser * 52.0);
-    vec3 ringCol = mix(cPrimary, cStrobe, clamp(strobeHit * 0.45, 0.0, 1.0));
-    glow += ringCol * laserGlow * (0.35 + 1.35 * strobeHit) * depthFade;
-
-    // Accumulate hexagonal cyber-portal glow (pulses with mid, high & onset)
-    float portalGlow = 0.0036 / (0.0045 + dPortal * dPortal * 38.0);
-    vec3 portalCol = mix(cSecondary, cStrobe, clamp((high * 0.5 + u_beatPulse * 0.35) * react, 0.0, 1.0));
-    glow += portalCol * portalGlow * (0.55 + (1.55 * mid + 0.75 * high) * react) * depthFade;
-
-    if (dWall < 0.0035) {
-      hitWall = true;
-      break;
-    }
-
-    // Step conservatively near thin lasers so volumetric glow doesn't skip them
-    float stepSize = min(dWall * 0.82, max(0.06, min(dLaser, dPortal) * 0.72));
-    t += max(stepSize, 0.02);
-    if (t > tMax) break;
-  }
-
-  // Deep pitch-black club void
-  vec3 col = vec3(0.003, 0.004, 0.007);
-
-  if (hitWall) {
-    vec3 p = ro + rd * t;
-    vec3 n = calcWallNormal(p, bass, mid, react);
-    vec3 v = -rd;
-
-    // Brutalist dark obsidian-concrete albedo with recessed panel seams
-    vec2 q = p.xy - tunnelPath(p.z);
-    float angle = atan(q.y, q.x);
-    float panelGrid = smoothstep(0.02, 0.06, abs(fract(p.z * 0.4167) - 0.5)) *
-                      smoothstep(0.02, 0.05, abs(fract(angle * 8.0 / TAU) - 0.5));
-    vec3 baseMat = mix(vec3(0.008, 0.010, 0.014), vec3(0.032, 0.036, 0.045), panelGrid);
-
-    // Moving club spotlight ahead of the camera
-    vec3 lightPos = vec3(tunnelPath(zPos + 5.5), zPos + 5.5);
-    vec3 lVec = lightPos - p;
-    float lDist = length(lVec);
-    vec3 lDir = lVec / max(lDist, 1e-4);
-
-    float diff = max(dot(n, lDir), 0.0);
-    vec3 h = normalize(lDir + v);
-    float spec = pow(max(dot(n, h), 0.0), 48.0);
-    float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.5);
-
-    // Proximity to nearest glowing laser ring lights up adjacent concrete ribs
-    vec3 dSurf = mapTunnel(p, bass, mid, react);
-    float ringBounce = exp(-7.5 * max(dSurf.y, 0.0));
-    float portalBounce = exp(-3.5 * max(dSurf.z, 0.0));
-
-    float wallSpec = texture(u_audioTex, vec2(clamp(abs(angle) / PI * 0.72 + 0.02, 0.01, 0.99), 0.25)).r * u_audioActive * react;
-
-    float atten = 1.0 / (1.0 + 0.07 * lDist * lDist);
-    vec3 lit = baseMat * 0.14;
-    lit += baseMat * cPrimary * diff * atten * (1.2 + 1.8 * kick * react);
-    lit += mix(cPrimary, cStrobe, 0.5) * spec * atten * (0.85 + 1.2 * high * react);
-    lit += cPrimary * ringBounce * (0.35 + (0.85 * kick + 0.75 * wallSpec) * react);
-    lit += cSecondary * portalBounce * (0.28 + 0.70 * mid * react);
-    lit += mix(cPrimary, cSecondary, 0.5) * fresnel * 0.14;
-
-    // Distance fog into pitch-black rave haze
-    float fog = 1.0 - exp(-0.0065 * t * t);
-    vec3 hazeCol = mix(cPrimary, cSecondary, 0.5) * (0.012 + 0.025 * kick * react);
-    col = mix(lit, hazeCol, clamp(fog, 0.0, 1.0));
-  }
-
-  // Add volumetric neon glow scaled by user intensity
-  col += glow * (0.85 + 0.65 * u_intensity);
-
-  // Radial beat-synced strobe flare from tunnel vanishing point
-  float centerGlow = exp(-6.5 * length(steerUv));
-  col += mix(cSecondary, cStrobe, 0.35) * centerGlow * (0.05 + 0.26 * kick * u_intensity * react);
-
-  // Single-pass chromatic dispersion on kick/onset hits
-  float rDist = length(uv);
-  float ca = (0.04 + 0.18 * kick * react) * u_intensity * rDist * rDist;
-  col.r *= 1.0 + ca * 1.15;
-  col.b *= 1.0 + ca * 0.9;
-  col.g *= 1.0 - ca * 0.25;
-
-  // Subtle CRT/LED wall horizontal scanlines
-  float scan = 0.95 + 0.05 * sin(gl_FragCoord.y * 1.5);
-  col *= scan;
-
-  // Filmic tone map, gamma, and punchy vignette
-  col = acesToneMap(col * 1.05);
-  col = pow(col, vec3(1.0 / 2.2));
-  col *= 1.0 - (0.34 - 0.06 * kick) * dot(uv, uv);
-
-  fragColor = vec4(col, 1.0);
-}
-</script>
 
   <!-- Fragment Shader 3: Sonic Horizon — Raymarched FFT Terrain & Oscilloscope Sky -->
   <script id="fs-horizon" type="x-shader/x-fragment">#version 300 es
@@ -1670,25 +1032,6 @@ void main() {
     const cameraOpacityVal = document.getElementById("camera-opacity-val");
     const cameraStatusEl = document.getElementById("camera-status");
 
-    // Mandelbulb UI
-    const controlsMandelbulb = document.getElementById("controls-mandelbulb");
-    const powerInput = document.getElementById("power");
-    const powerVal = document.getElementById("power-val");
-    const itersInput = document.getElementById("iters");
-    const itersVal = document.getElementById("iters-val");
-    const mbPaletteSelect = document.getElementById("mb-palette");
-    const autoRotateCheckbox = document.getElementById("autorotate");
-    const resetBtn = document.getElementById("reset-btn");
-
-    // Techno UI
-    const controlsTechno = document.getElementById("controls-techno");
-    const bpmInput = document.getElementById("bpm");
-    const bpmVal = document.getElementById("bpm-val");
-    const intensityInput = document.getElementById("intensity");
-    const intensityVal = document.getElementById("intensity-val");
-    const technoPaletteSelect = document.getElementById("techno-palette");
-    const tapBtn = document.getElementById("tap-btn");
-
     // Sonic Horizon UI
     const controlsHorizon = document.getElementById("controls-horizon");
     const horizonSpeedInput = document.getElementById("horizon-speed");
@@ -1718,8 +1061,6 @@ void main() {
 
     // Per-shader Sound Reactive toggles (allows every shader to opt in/out independently)
     const audioToggles = {
-      mandelbulb: document.getElementById("mb-audio-toggle"),
-      techno: document.getElementById("techno-audio-toggle"),
       horizon: document.getElementById("horizon-audio-toggle"),
       singularity: document.getElementById("singularity-audio-toggle"),
       voice: document.getElementById("voice-audio-toggle"),
@@ -1732,8 +1073,6 @@ void main() {
 
     // Per-shader Camera Layer toggles (allows every shader to opt in/out independently)
     const cameraToggles = {
-      mandelbulb: document.getElementById("mb-camera-toggle"),
-      techno: document.getElementById("techno-camera-toggle"),
       horizon: document.getElementById("horizon-camera-toggle"),
       singularity: document.getElementById("singularity-camera-toggle"),
       voice: document.getElementById("voice-camera-toggle"),
@@ -1792,8 +1131,6 @@ void main() {
     let programs;
     try {
       programs = {
-        mandelbulb: createProgram(vsSource, document.getElementById("fs-mandelbulb").textContent),
-        techno: createProgram(vsSource, document.getElementById("fs-techno").textContent),
         horizon: createProgram(vsSource, document.getElementById("fs-horizon").textContent),
         singularity: createProgram(vsSource, SINGULARITY_FRAGMENT_SHADER),
         voice: createProgram(vsSource, VOICE_ORB_FRAGMENT_SHADER),
@@ -1816,36 +1153,6 @@ void main() {
     // Initialize optional camera texture on TEXTURE1 & offscreen shader layer target on TEXTURE2
     const cameraTex = initCameraTexture(gl);
     const shaderLayerTarget = createShaderLayerTarget(gl, canvas.width, canvas.height);
-
-    const uMandelbulb = {
-      resolution:  gl.getUniformLocation(programs.mandelbulb, "u_resolution"),
-      time:        gl.getUniformLocation(programs.mandelbulb, "u_time"),
-      angles:      gl.getUniformLocation(programs.mandelbulb, "u_angles"),
-      distance:    gl.getUniformLocation(programs.mandelbulb, "u_distance"),
-      power:       gl.getUniformLocation(programs.mandelbulb, "u_power"),
-      iterations:  gl.getUniformLocation(programs.mandelbulb, "u_iterations"),
-      palette:     gl.getUniformLocation(programs.mandelbulb, "u_palette"),
-      audio:       gl.getUniformLocation(programs.mandelbulb, "u_audio"),
-      beatPulse:   gl.getUniformLocation(programs.mandelbulb, "u_beatPulse"),
-      audioActive: gl.getUniformLocation(programs.mandelbulb, "u_audioActive"),
-      audioReact:  gl.getUniformLocation(programs.mandelbulb, "u_audioReact"),
-      audioTex:    gl.getUniformLocation(programs.mandelbulb, "u_audioTex"),
-    };
-
-    const uTechno = {
-      resolution:  gl.getUniformLocation(programs.techno, "u_resolution"),
-      time:        gl.getUniformLocation(programs.techno, "u_time"),
-      beat:        gl.getUniformLocation(programs.techno, "u_beat"),
-      audio:       gl.getUniformLocation(programs.techno, "u_audio"),
-      beatPulse:   gl.getUniformLocation(programs.techno, "u_beatPulse"),
-      audioActive: gl.getUniformLocation(programs.techno, "u_audioActive"),
-      audioReact:  gl.getUniformLocation(programs.techno, "u_audioReact"),
-      audioTex:    gl.getUniformLocation(programs.techno, "u_audioTex"),
-      steer:       gl.getUniformLocation(programs.techno, "u_steer"),
-      speed:       gl.getUniformLocation(programs.techno, "u_speed"),
-      intensity:   gl.getUniformLocation(programs.techno, "u_intensity"),
-      palette:     gl.getUniformLocation(programs.techno, "u_palette"),
-    };
 
     const uHorizon = {
       resolution:  gl.getUniformLocation(programs.horizon, "u_resolution"),
@@ -1905,14 +1212,6 @@ void main() {
 
     // Active shader mode & accessibility state
     const SHADER_META = {
-      mandelbulb: {
-        name: "3D Mandelbulb",
-        hint: "Drag or use arrow keys on canvas to orbit · Scroll or +/- to zoom · R or double-click to reset",
-      },
-      techno: {
-        name: "Techno Tunnel",
-        hint: "Drag or use arrow keys on canvas to steer · Scroll or +/- for warp speed · Space to tap BPM",
-      },
       horizon: {
         name: "Sonic Horizon",
         hint: "Drag or use arrow keys on canvas to look around · Scroll or +/- for altitude · R to reset",
@@ -1932,17 +1231,15 @@ void main() {
     let isPaused = false;
 
     let activeShader =
-      location.hash === "#mandelbulb"
-        ? "mandelbulb"
-        : location.hash === "#horizon"
-          ? "horizon"
-          : location.hash === "#singularity"
-            ? "singularity"
-            : location.hash === "#voice"
+      location.hash === "#horizon"
+        ? "horizon"
+        : location.hash === "#singularity"
+          ? "singularity"
+          : location.hash === "#voice"
+            ? "voice"
+            : reducedMotion
               ? "voice"
-              : reducedMotion
-                ? "voice"
-                : "techno";
+              : "horizon";
 
     function announce(message) {
       if (!srAnnounce) return;
@@ -1953,7 +1250,7 @@ void main() {
     }
 
     function updateCanvasAccessibleName() {
-      const meta = SHADER_META[activeShader] || SHADER_META.techno;
+      const meta = SHADER_META[activeShader] || SHADER_META.horizon;
       const stateParts = [
         isPaused ? "paused" : "playing",
         reducedMotion ? "reduced motion on" : null,
@@ -1972,7 +1269,7 @@ void main() {
 
     function updateBeatDotVisibility(audioActive) {
       const reactiveNow = audioActive && isShaderAudioEnabled(activeShader);
-      beatDot.classList.toggle("visible", !reducedMotion && (activeShader === "techno" || reactiveNow));
+      beatDot.classList.toggle("visible", !reducedMotion && reactiveNow);
     }
 
     function syncMotionUI() {
@@ -2003,8 +1300,6 @@ void main() {
     }
 
     const controlPanels = {
-      mandelbulb: controlsMandelbulb,
-      techno: controlsTechno,
       horizon: controlsHorizon,
       singularity: controlsSingularity,
       voice: controlsVoice,
@@ -2026,10 +1321,10 @@ void main() {
         panel.hidden = !isCurrent;
       }
       updateBeatDotVisibility(audioCapture.getState().active);
-      hintLeft.textContent = (SHADER_META[name] || SHADER_META.techno).hint;
+      hintLeft.textContent = (SHADER_META[name] || SHADER_META.horizon).hint;
       updateCanvasAccessibleName();
       if (shouldAnnounce) {
-        announce(`${(SHADER_META[name] || SHADER_META.techno).name} shader selected`);
+        announce(`${(SHADER_META[name] || SHADER_META.horizon).name} shader selected`);
       }
     }
 
@@ -2262,16 +1557,6 @@ void main() {
     syncMotionUI();
     syncPauseUI();
 
-    // --- Mandelbulb camera state ---
-    const DEFAULT_MB = { yaw: 0.55, pitch: 0.35, distance: 3.45 };
-    const mbCam = { ...DEFAULT_MB };
-    const mbTarget = { ...DEFAULT_MB };
-
-    // --- Techno camera & beat state ---
-    const technoSteer = { x: 0, y: 0 };
-    const technoTarget = { x: 0, y: 0 };
-    let technoSpeed = 1.0;
-    let targetSpeed = 1.0;
     let beatCount = 0.0;
 
     // --- Sonic Horizon camera state ---
@@ -2304,32 +1589,6 @@ void main() {
       });
     });
 
-    // Tap tempo tracking
-    let tapTimes = [];
-    function registerTap() {
-      const now = performance.now();
-      if (tapTimes.length > 0 && now - tapTimes[tapTimes.length - 1] > 2000) {
-        tapTimes = [];
-      }
-      tapTimes.push(now);
-      if (tapTimes.length > 6) tapTimes.shift();
-
-      // Snap beat phase cleanly to the tapped downbeat
-      beatCount = Math.round(beatCount);
-
-      if (tapTimes.length >= 2) {
-        let sum = 0;
-        for (let i = 1; i < tapTimes.length; i++) {
-          sum += tapTimes[i] - tapTimes[i - 1];
-        }
-        const avgMs = sum / (tapTimes.length - 1);
-        const bpm = Math.round(Math.max(90, Math.min(170, 60000 / avgMs)));
-        bpmInput.value = String(bpm);
-        bpmVal.textContent = String(bpm);
-      }
-    }
-    tapBtn.addEventListener("click", registerTap);
-
     // Pointer & wheel interaction
     let isDragging = false;
     let lastX = 0;
@@ -2349,10 +1608,7 @@ void main() {
       lastX = e.clientX;
       lastY = e.clientY;
 
-      if (activeShader === "mandelbulb") {
-        mbTarget.yaw -= dx * 0.0075;
-        mbTarget.pitch = Math.max(-1.45, Math.min(1.45, mbTarget.pitch + dy * 0.0075));
-      } else if (activeShader === "horizon") {
+      if (activeShader === "horizon") {
         horizonTarget.x = Math.max(-1.0, Math.min(1.0, horizonTarget.x + dx * 0.005));
         horizonTarget.y = Math.max(-0.55, Math.min(0.65, horizonTarget.y - dy * 0.005));
       } else if (activeShader === "singularity") {
@@ -2361,9 +1617,6 @@ void main() {
       } else if (activeShader === "voice") {
         voiceTarget.yaw -= dx * 0.006;
         voiceTarget.pitch = Math.max(-1.2, Math.min(1.2, voiceTarget.pitch + dy * 0.006));
-      } else {
-        technoTarget.x = Math.max(-1.0, Math.min(1.0, technoTarget.x + dx * 0.005));
-        technoTarget.y = Math.max(-0.8, Math.min(0.8, technoTarget.y - dy * 0.005));
       }
     });
 
@@ -2374,10 +1627,7 @@ void main() {
 
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
-      if (activeShader === "mandelbulb") {
-        const factor = Math.exp(e.deltaY * 0.0012);
-        mbTarget.distance = Math.max(1.25, Math.min(6.0, mbTarget.distance * factor));
-      } else if (activeShader === "horizon") {
+      if (activeShader === "horizon") {
         horizonTarget.altitude = Math.max(0.75, Math.min(3.6, horizonTarget.altitude + e.deltaY * 0.002));
       } else if (activeShader === "singularity") {
         const factor = Math.exp(e.deltaY * 0.0012);
@@ -2385,17 +1635,11 @@ void main() {
       } else if (activeShader === "voice") {
         const factor = Math.exp(e.deltaY * 0.0012);
         voiceTarget.distance = Math.max(2.3, Math.min(5.6, voiceTarget.distance * factor));
-      } else {
-        targetSpeed = Math.max(0.35, Math.min(2.4, targetSpeed - e.deltaY * 0.001));
       }
     }, { passive: false });
 
     function resetView() {
-      if (activeShader === "mandelbulb") {
-        mbTarget.yaw = DEFAULT_MB.yaw;
-        mbTarget.pitch = DEFAULT_MB.pitch;
-        mbTarget.distance = DEFAULT_MB.distance;
-      } else if (activeShader === "horizon") {
+      if (activeShader === "horizon") {
         horizonTarget.x = DEFAULT_HORIZON.x;
         horizonTarget.y = DEFAULT_HORIZON.y;
         horizonTarget.altitude = DEFAULT_HORIZON.altitude;
@@ -2407,15 +1651,10 @@ void main() {
         voiceTarget.yaw = DEFAULT_VOICE.yaw;
         voiceTarget.pitch = DEFAULT_VOICE.pitch;
         voiceTarget.distance = DEFAULT_VOICE.distance;
-      } else {
-        technoTarget.x = 0;
-        technoTarget.y = 0;
-        targetSpeed = 1.0;
       }
     }
 
     canvas.addEventListener("dblclick", resetView);
-    resetBtn.addEventListener("click", resetView);
     horizonResetBtn.addEventListener("click", resetView);
     singularityResetBtn.addEventListener("click", resetView);
     voiceResetBtn.addEventListener("click", resetView);
@@ -2427,10 +1666,7 @@ void main() {
         e.preventDefault();
         const sx = e.key === "ArrowRight" ? step : e.key === "ArrowLeft" ? -step : 0;
         const sy = e.key === "ArrowDown" ? step : e.key === "ArrowUp" ? -step : 0;
-        if (activeShader === "mandelbulb") {
-          mbTarget.yaw -= sx * 0.14;
-          mbTarget.pitch = Math.max(-1.45, Math.min(1.45, mbTarget.pitch + sy * 0.14));
-        } else if (activeShader === "horizon") {
+        if (activeShader === "horizon") {
           horizonTarget.x = Math.max(-1.0, Math.min(1.0, horizonTarget.x + sx * 0.12));
           horizonTarget.y = Math.max(-0.55, Math.min(0.65, horizonTarget.y - sy * 0.12));
         } else if (activeShader === "singularity") {
@@ -2439,23 +1675,16 @@ void main() {
         } else if (activeShader === "voice") {
           voiceTarget.yaw -= sx * 0.14;
           voiceTarget.pitch = Math.max(-1.2, Math.min(1.2, voiceTarget.pitch + sy * 0.14));
-        } else {
-          technoTarget.x = Math.max(-1.0, Math.min(1.0, technoTarget.x + sx * 0.15));
-          technoTarget.y = Math.max(-0.8, Math.min(0.8, technoTarget.y - sy * 0.15));
         }
       } else if (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "_") {
         e.preventDefault();
         const dir = e.key === "+" || e.key === "=" ? -1 : 1;
-        if (activeShader === "mandelbulb") {
-          mbTarget.distance = Math.max(1.25, Math.min(6.0, mbTarget.distance * Math.exp(dir * 0.12 * step)));
-        } else if (activeShader === "horizon") {
+        if (activeShader === "horizon") {
           horizonTarget.altitude = Math.max(0.75, Math.min(3.6, horizonTarget.altitude + dir * 0.2 * step));
         } else if (activeShader === "singularity") {
           singTarget.distance = Math.max(4.2, Math.min(15.0, singTarget.distance * Math.exp(dir * 0.12 * step)));
         } else if (activeShader === "voice") {
           voiceTarget.distance = Math.max(2.3, Math.min(5.6, voiceTarget.distance * Math.exp(dir * 0.12 * step)));
-        } else {
-          targetSpeed = Math.max(0.35, Math.min(2.4, targetSpeed - dir * 0.15 * step));
         }
       } else if (e.key.toLowerCase() === "r") {
         e.preventDefault();
@@ -2559,15 +1788,9 @@ void main() {
       } else if (e.key.toLowerCase() === "p") {
         e.preventDefault();
         togglePause();
-      } else if (e.key === "1") setShader("mandelbulb");
-      else if (e.key === "2") setShader("techno");
-      else if (e.key === "3") setShader("horizon");
-      else if (e.key === "4") setShader("singularity");
-      else if (e.key === "5") setShader("voice");
-      else if (e.code === "Space" && activeShader === "techno" && e.target.tagName !== "BUTTON") {
-        e.preventDefault();
-        registerTap();
-      }
+      } else if (e.key === "1") setShader("horizon");
+      else if (e.key === "2") setShader("singularity");
+      else if (e.key === "3") setShader("voice");
     });
 
     // Range readouts + accessible aria-valuetext updates
@@ -2581,10 +1804,6 @@ void main() {
       sync();
     }
 
-    bindRangeReadout(powerInput, powerVal, (v) => v.toFixed(1));
-    bindRangeReadout(itersInput, itersVal, (v) => String(v), (v) => `${v} iterations`);
-    bindRangeReadout(bpmInput, bpmVal, (v) => String(v), (v) => `${v} beats per minute`);
-    bindRangeReadout(intensityInput, intensityVal, (v) => v.toFixed(1));
     bindRangeReadout(horizonSpeedInput, horizonSpeedVal, (v) => v.toFixed(1));
     bindRangeReadout(horizonPeaksInput, horizonPeaksVal, (v) => v.toFixed(1));
     bindRangeReadout(singularitySpinInput, singularitySpinVal, (v) => v.toFixed(1));
@@ -2639,7 +1858,6 @@ void main() {
       uploadAudioTexture(gl, audioTex, audioTexBuf, AUDIO_TEX_WIDTH);
       drawAudioMeter(audioTexBuf, audioActive);
 
-      const bpm = parseFloat(bpmInput.value);
       const shaderAudioEnabled = isShaderAudioEnabled(activeShader);
       const frameAudio = computeFrameAudioUniforms({
         activeShader,
@@ -2647,12 +1865,11 @@ void main() {
         shaderAudioEnabled,
         liveAudio,
         beatCount,
-        bpm,
         audioReact,
         dt,
       });
 
-      if (activeShader === "techno" || (audioActive && shaderAudioEnabled)) {
+      if (audioActive && shaderAudioEnabled) {
         beatCount += frameAudio.beatDelta;
       }
 
@@ -2691,35 +1908,7 @@ void main() {
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
 
-      if (activeShader === "mandelbulb") {
-        if (autoRotateCheckbox.checked && !isDragging) {
-          const orbitBoost = frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.45 * audioReact : 0;
-          mbTarget.yaw += dt * (0.22 + orbitBoost);
-        }
-        mbCam.yaw      += (mbTarget.yaw - mbCam.yaw) * smooth;
-        mbCam.pitch    += (mbTarget.pitch - mbCam.pitch) * smooth;
-        mbCam.distance += (mbTarget.distance - mbCam.distance) * smooth;
-
-        gl.useProgram(programs.mandelbulb);
-        gl.uniform2f(uMandelbulb.resolution, canvas.width, canvas.height);
-        gl.uniform1f(uMandelbulb.time, elapsed);
-        gl.uniform2f(uMandelbulb.angles, mbCam.yaw, mbCam.pitch);
-        gl.uniform1f(uMandelbulb.distance, mbCam.distance);
-        gl.uniform1f(uMandelbulb.power, parseFloat(powerInput.value));
-        gl.uniform1i(uMandelbulb.iterations, parseInt(itersInput.value, 10));
-        gl.uniform1i(uMandelbulb.palette, parseInt(mbPaletteSelect.value, 10));
-        gl.uniform4f(
-          uMandelbulb.audio,
-          frameAudio.audio[0],
-          frameAudio.audio[1],
-          frameAudio.audio[2],
-          frameAudio.audio[3]
-        );
-        gl.uniform1f(uMandelbulb.beatPulse, frameAudio.beatPulse);
-        gl.uniform1f(uMandelbulb.audioActive, frameAudio.audioActive);
-        gl.uniform1f(uMandelbulb.audioReact, frameAudio.audioReact);
-        gl.uniform1i(uMandelbulb.audioTex, 0);
-      } else if (activeShader === "horizon") {
+      if (activeShader === "horizon") {
         if (!isDragging) {
           const spring = 1.0 - Math.exp(-1.8 * dt);
           horizonTarget.x += (0 - horizonTarget.x) * spring;
@@ -2776,7 +1965,7 @@ void main() {
         gl.uniform1f(uSingularity.audioActive, frameAudio.audioActive);
         gl.uniform1f(uSingularity.audioReact, frameAudio.audioReact);
         gl.uniform1i(uSingularity.audioTex, 0);
-      } else if (activeShader === "voice") {
+      } else {
         if (!isDragging) {
           const speechDrift = 0.08 + (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.35 * audioReact : 0);
           voiceTarget.yaw += dt * speechDrift;
@@ -2804,37 +1993,6 @@ void main() {
         gl.uniform1f(uVoice.audioActive, frameAudio.audioActive);
         gl.uniform1f(uVoice.audioReact, frameAudio.audioReact);
         gl.uniform1i(uVoice.audioTex, 0);
-      } else {
-        // Gently spring steering back toward center when not dragging
-        if (!isDragging) {
-          const spring = 1.0 - Math.exp(-2.2 * dt);
-          technoTarget.x += (0 - technoTarget.x) * spring;
-          technoTarget.y += (0 - technoTarget.y) * spring;
-        }
-        technoSteer.x += (technoTarget.x - technoSteer.x) * smooth;
-        technoSteer.y += (technoTarget.y - technoSteer.y) * smooth;
-        technoSpeed   += (targetSpeed - technoSpeed) * smooth;
-
-        gl.useProgram(programs.techno);
-        gl.uniform2f(uTechno.resolution, canvas.width, canvas.height);
-        gl.uniform1f(uTechno.time, elapsed);
-        gl.uniform1f(uTechno.beat, beatCount);
-        gl.uniform4f(
-          uTechno.audio,
-          frameAudio.audio[0],
-          frameAudio.audio[1],
-          frameAudio.audio[2],
-          frameAudio.audio[3]
-        );
-        gl.uniform1f(uTechno.beatPulse, frameAudio.beatPulse);
-        gl.uniform1f(uTechno.audioActive, frameAudio.audioActive);
-        gl.uniform1f(uTechno.audioReact, frameAudio.audioReact);
-        gl.uniform1i(uTechno.audioTex, 0);
-        gl.uniform2f(uTechno.steer, technoSteer.x, technoSteer.y);
-        gl.uniform1f(uTechno.speed, technoSpeed);
-        const rawIntensity = parseFloat(intensityInput.value);
-        gl.uniform1f(uTechno.intensity, reducedMotion ? Math.min(rawIntensity, 0.42) : rawIntensity);
-        gl.uniform1i(uTechno.palette, parseInt(technoPaletteSelect.value, 10));
       }
 
       gl.drawArrays(gl.TRIANGLES, 0, 3);

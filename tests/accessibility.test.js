@@ -23,7 +23,11 @@ Deno.test("WCAG landmarks, skip link, heading hierarchy, and live regions are pr
 });
 
 Deno.test("WAI-ARIA Tabs pattern links tabs to tabpanels with arrow-key roving focus", () => {
-  const shaders = ["mandelbulb", "techno", "horizon", "singularity", "voice"];
+  assert.equal(html.includes('id="tab-mandelbulb"'), false, "Mandelbulb tab must be removed");
+  assert.equal(html.includes('id="controls-mandelbulb"'), false, "Mandelbulb controls must be removed");
+  assert.equal(html.includes('id="tab-techno"'), false, "Techno Tunnel tab must be removed");
+  assert.equal(html.includes('id="controls-techno"'), false, "Techno Tunnel controls must be removed");
+  const shaders = ["horizon", "singularity", "voice"];
   for (const s of shaders) {
     assert.match(
       html,

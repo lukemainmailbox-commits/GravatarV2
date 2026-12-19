@@ -1,6 +1,6 @@
 # WebGL2 Audio-Reactive GLSL Shaders
 
-A zero-build, browser-native suite of **5 interactive WebGL2 (GLSL ES 3.00) fragment shaders** (`index.html`) paired with a **Manifest V3 Chrome, Firefox & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
+A zero-build, browser-native suite of **3 interactive WebGL2 (GLSL ES 3.00) fragment shaders** (`index.html`) paired with a **Manifest V3 Chrome, Firefox & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
 
 ---
 
@@ -8,11 +8,9 @@ A zero-build, browser-native suite of **5 interactive WebGL2 (GLSL ES 3.00) frag
 
 | Key | Hash | Shader | Description & Audio Reactivity | Controls |
 | --- | --- | --- | --- | --- |
-| `1` | `#mandelbulb` | **3D Mandelbulb** | Raymarched 3D fractal distance estimator. Bass & onsets morph fractal power and camera breathing; FFT drives spectral orbit-trap shimmer and a background spectrum halo. | Power, Iterations, Palette, Auto-orbit, Sound, Camera, Reset View |
-| `2` | `#techno` | **Techno Tunnel** | Brutalist octagonal neon cyber-tunnel with volumetric laser rings & hexagonal portals. 3D FFT-mapped tunnel ribs, waveform-rippled portals, and onset-triggered FOV punch & chromatic dispersion (falls back to synthetic BPM when audio is off). | BPM, Intensity, Palette, Sound, Camera, Tap BPM (`Space`) |
-| `3` | `#horizon` | **Sonic Horizon** | Raymarched retro-futuristic wireframe canyon & sliced sunset (plus a **Midnight Moon** nighttime variant with a full lunar disc and dense starfield). Live FFT sculpts towering mountain ridges while the time-domain waveform glows across the horizon and solar/lunar ring. | Speed, Peaks, Palette, Sound, Camera, Reset View |
-| `4` | `#singularity` | **Singularity** | Relativistic black hole with curved-spacetime gravitational lensing, warped starfield, and Doppler-beamed accretion disk. FFT maps radially across plasma filaments; live waveform ripples the photon/Einstein ring. | Spin, Gravity, Palette, Sound, Camera, Reset View |
-| `5` | `#voice` | **Voice Orb** | Calm, studio-lit 3D liquid glass sphere tuned for voice calls & podcasts. Emphasizes human speech frequencies (`mid` + `rms` + waveform) with concentric voice rings, and **smoothly dims into a low-lit standby glow during silence** (only while live audio is recording). | Fluidity, Glow, Palette, Sound, Camera, Reset View |
+| `1` | `#horizon` | **Sonic Horizon** | Raymarched retro-futuristic wireframe canyon & sliced sunset (plus a **Midnight Moon** nighttime variant with a full lunar disc and dense starfield). Live FFT sculpts towering mountain ridges while the time-domain waveform glows across the horizon and solar/lunar ring. | Speed, Peaks, Palette, Sound, Camera, Reset View |
+| `2` | `#singularity` | **Singularity** | Relativistic black hole with curved-spacetime gravitational lensing, warped starfield, and Doppler-beamed accretion disk. FFT maps radially across plasma filaments; live waveform ripples the photon/Einstein ring. | Spin, Gravity, Palette, Sound, Camera, Reset View |
+| `3` | `#voice` | **Voice Orb** | Calm, studio-lit 3D liquid glass sphere tuned for voice calls & podcasts. Emphasizes human speech frequencies (`mid` + `rms` + waveform) with concentric voice rings, and **smoothly dims into a low-lit standby glow during silence** (only while live audio is recording). | Fluidity, Glow, Palette, Sound, Camera, Reset View |
 
 ---
 
@@ -76,7 +74,7 @@ Navigate to:
 
 - **http://localhost:8123/** (or **http://127.0.0.1:8123/**)
 
-You can also open a specific shader directly via its URL hash (`#mandelbulb`, `#techno`, `#horizon`, `#singularity`, `#voice`):
+You can also open a specific shader directly via its URL hash (`#horizon`, `#singularity`, or `#voice`):
 
 - **http://localhost:8123/#voice**
 
@@ -96,15 +94,14 @@ Microphone, tab/system audio, and camera inputs start **off** by default. To act
 
 | Input | Action |
 | --- | --- |
-| `1` – `5` | Switch between the 5 shaders |
+| `1` – `3` | Switch between the 3 shaders |
 | `F` or **Fullscreen** button | Toggle fullscreen mode (dynamic WebGL2 viewport resize; `Esc` or `F` to exit) |
 | `P` or **Pause** button | Pause / resume shader animation |
-| `Space` | Tap BPM (when **Techno Tunnel** is active) |
 | `ArrowLeft` / `ArrowRight` / `Home` / `End` | Navigate shader tabs when focus is inside the tablist |
 | Canvas drag / focus + `Arrow` keys | Orbit, steer, or look around (`Shift + Arrow` for larger steps) |
 | Mouse wheel / focus + `+` or `-` | Zoom, adjust warp speed, or adjust camera altitude |
 | Double-click canvas / `R` / **Reset View** | Reset camera to default view |
-| **Single-key shortcuts** checkbox | Disable single-character shortcuts (`1`–`5`, `F`, `P`, `Space`) for speech recognition users |
+| **Single-key shortcuts** checkbox | Disable single-character shortcuts (`1`–`3`, `F`, `P`) for speech recognition users |
 
 ---
 
@@ -116,7 +113,7 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 - **Speech Recognition (Dragon NaturallySpeaking)**: Visible labels match accessible names (WCAG 2.5.3), inactive panels are removed with native `hidden`, and single-key shortcuts can be disabled with one click (WCAG 2.1.4).
 - **Magnifiers & 400% Reflow (ZoomText, SuperNova, Mobile)**: Fluid `max-width: 800px` layout with `flex-wrap`, responsive `4:3` canvas resizing, relative `rem` typography, and ≥ 24×24px interactive targets.
 - **High Contrast & Forced Colors**: High-contrast text (> 10:1) and control borders (≥ 3.6:1), vivid `#fde047` `:focus-visible` outlines, and full `@media (forced-colors: active)` system-color support.
-- **Motion & Photosensitivity**: **Pause / Resume** control, **Reduce Motion** toggle (auto-enabled from `prefers-reduced-motion: reduce`), calm default selection under reduced motion, and damped Techno Tunnel strobe intensity.
+- **Motion & Photosensitivity**: **Pause / Resume** control, **Reduce Motion** toggle (auto-enabled from `prefers-reduced-motion: reduce`), and calm default selection under reduced motion.
 
 ---
 
@@ -124,7 +121,7 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 
 ```text
 .
-├── index.html                           # Standalone 5-shader WebGL2 showcase UI, CSS, and app wiring
+├── index.html                           # Standalone 3-shader WebGL2 showcase UI, CSS, and app wiring
 ├── INSTALL.md                           # Step-by-step setup for local app, Chrome, Firefox, and Safari
 ├── AVATAR_EXTENSION.md                  # Manifest V3 virtual camera & mic bridge architecture guide
 ├── FIREFOX_EXTENSION.md                 # Firefox 140+ MV3 compatibility, .xpi build, & AMO guide

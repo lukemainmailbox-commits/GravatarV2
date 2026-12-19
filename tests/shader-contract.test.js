@@ -63,15 +63,11 @@ function extractUniformNames(shaderCode) {
 
 Deno.test("index.html has a shared Audio Input Bar outside all shader-specific controls", () => {
   const audioBarIdx = html.indexOf('id="audio-bar"');
-  const mbControlsIdx = html.indexOf('id="controls-mandelbulb"');
-  const technoControlsIdx = html.indexOf('id="controls-techno"');
   const horizonControlsIdx = html.indexOf('id="controls-horizon"');
   const singularityControlsIdx = html.indexOf('id="controls-singularity"');
   const voiceControlsIdx = html.indexOf('id="controls-voice"');
 
   assert.ok(audioBarIdx !== -1, 'Missing shared #audio-bar element');
-  assert.ok(audioBarIdx < mbControlsIdx, "#audio-bar should sit before #controls-mandelbulb");
-  assert.ok(audioBarIdx < technoControlsIdx, "#audio-bar should sit before #controls-techno");
   assert.ok(audioBarIdx < horizonControlsIdx, "#audio-bar should sit before #controls-horizon");
   assert.ok(audioBarIdx < singularityControlsIdx, "#audio-bar should sit before #controls-singularity");
   assert.ok(audioBarIdx < voiceControlsIdx, "#audio-bar should sit before #controls-voice");
@@ -93,7 +89,14 @@ Deno.test("index.html has a shared Audio Input Bar outside all shader-specific c
   assert.match(html, /<canvas[^>]*id="audio-meter"[^>]*>/, "#audio-meter must be a <canvas>");
 });
 
-Deno.test("all five fragment shaders declare unified audio uniforms and valid GLSL ES 3.00 structure", () => {
+Deno.test("all three fragment shaders declare unified audio uniforms and valid GLSL ES 3.00 structure", () => {
+  assert.equal(html.includes('id="fs-mandelbulb"'), false, "fs-mandelbulb must be removed");
+  assert.equal(html.includes('id="tab-mandelbulb"'), false, "tab-mandelbulb must be removed");
+  assert.equal(html.includes('id="controls-mandelbulb"'), false, "controls-mandelbulb must be removed");
+  assert.equal(html.includes('id="fs-techno"'), false, "fs-techno must be removed");
+  assert.equal(html.includes('id="tab-techno"'), false, "tab-techno must be removed");
+  assert.equal(html.includes('id="controls-techno"'), false, "controls-techno must be removed");
+
   const requiredUniformDecls = [
     /uniform\s+vec4\s+u_audio\s*;/,
     /uniform\s+float\s+u_beatPulse\s*;/,
@@ -102,7 +105,7 @@ Deno.test("all five fragment shaders declare unified audio uniforms and valid GL
     /uniform\s+sampler2D\s+u_audioTex\s*;/,
   ];
 
-  for (const id of ["fs-mandelbulb", "fs-techno", "fs-horizon", "fs-singularity", "fs-voice"]) {
+  for (const id of ["fs-horizon", "fs-singularity", "fs-voice"]) {
     const src = extractScriptById(html, id);
     assert.ok(src.trimStart().startsWith("#version 300 es"), `${id} must start with #version 300 es`);
     assertBalancedDelimiters(src, id);
@@ -113,8 +116,8 @@ Deno.test("all five fragment shaders declare unified audio uniforms and valid GL
     assert.match(src, /u_audioActive/, `${id} must gate effects by u_audioActive`);
   }
 
-  // Techno, Sonic Horizon, Singularity, and Voice Orb sample both FFT row (0.25) and waveform row (0.75) and use u_beatPulse
-  for (const id of ["fs-techno", "fs-horizon", "fs-singularity", "fs-voice"]) {
+  // Sonic Horizon, Singularity, and Voice Orb sample both FFT row (0.25) and waveform row (0.75) and use u_beatPulse
+  for (const id of ["fs-horizon", "fs-singularity", "fs-voice"]) {
     const src = extractScriptById(html, id);
     assert.match(src, /texture\s*\(\s*u_audioTex\s*,\s*vec2\([^\n]*,\s*0\.25\s*\)/, `${id} must sample FFT row (0.25)`);
     assert.match(src, /texture\s*\(\s*u_audioTex\s*,\s*vec2\([^\n]*,\s*0\.75\s*\)/, `${id} must sample waveform row (0.75)`);
@@ -122,7 +125,7 @@ Deno.test("all five fragment shaders declare unified audio uniforms and valid GL
   }
 });
 
-Deno.test("module script imports tested audio modules and binds every declared uniform for all five shaders", () => {
+Deno.test("module script imports tested audio modules and binds every declared uniform for all three shaders", () => {
   const js = extractModuleScript(html);
 
   assert.match(js, /from\s+["']\.\/src\/audio-analysis\.js["']/);
@@ -131,8 +134,6 @@ Deno.test("module script imports tested audio modules and binds every declared u
   assert.match(js, /from\s+["']\.\/src\/shaders\/avatar-shaders\.js["']/);
 
   for (const [id, progName] of [
-    ["fs-mandelbulb", "programs.mandelbulb"],
-    ["fs-techno", "programs.techno"],
     ["fs-horizon", "programs.horizon"],
     ["fs-singularity", "programs.singularity"],
     ["fs-voice", "programs.voice"],
@@ -146,7 +147,7 @@ Deno.test("module script imports tested audio modules and binds every declared u
 });
 
 Deno.test("every shader tab and control panel includes its own Sound Reactive option toggle", () => {
-  for (const shader of ["mandelbulb", "techno", "horizon", "singularity", "voice"]) {
+  for (const shader of ["horizon", "singularity", "voice"]) {
     assert.match(html, new RegExp(`data-shader="${shader}"`), `Missing tab button for ${shader}`);
     const panelStart = html.indexOf(`id="controls-${shader}"`);
     assert.ok(panelStart !== -1, `Missing control panel #controls-${shader}`);
@@ -198,15 +199,11 @@ Deno.test("Sonic Horizon includes a Midnight Moon nighttime variant", () => {
 
 Deno.test("index.html has a shared optional Camera Layer Bar outside all shader-specific controls", () => {
   const cameraBarIdx = html.indexOf('id="camera-bar"');
-  const mbControlsIdx = html.indexOf('id="controls-mandelbulb"');
-  const technoControlsIdx = html.indexOf('id="controls-techno"');
   const horizonControlsIdx = html.indexOf('id="controls-horizon"');
   const singularityControlsIdx = html.indexOf('id="controls-singularity"');
   const voiceControlsIdx = html.indexOf('id="controls-voice"');
 
   assert.ok(cameraBarIdx !== -1, 'Missing shared #camera-bar element');
-  assert.ok(cameraBarIdx < mbControlsIdx, "#camera-bar should sit before #controls-mandelbulb");
-  assert.ok(cameraBarIdx < technoControlsIdx, "#camera-bar should sit before #controls-techno");
   assert.ok(cameraBarIdx < horizonControlsIdx, "#camera-bar should sit before #controls-horizon");
   assert.ok(cameraBarIdx < singularityControlsIdx, "#camera-bar should sit before #controls-singularity");
   assert.ok(cameraBarIdx < voiceControlsIdx, "#camera-bar should sit before #controls-voice");
@@ -227,7 +224,7 @@ Deno.test("index.html has a shared optional Camera Layer Bar outside all shader-
 });
 
 Deno.test("every shader control panel includes its own optional Camera Layer toggle", () => {
-  for (const shader of ["mandelbulb", "techno", "horizon", "singularity", "voice"]) {
+  for (const shader of ["horizon", "singularity", "voice"]) {
     const panelStart = html.indexOf(`id="controls-${shader}"`);
     assert.ok(panelStart !== -1, `Missing control panel #controls-${shader}`);
     const nextControlIdx = html.indexOf('<div id="controls-', panelStart + 10);

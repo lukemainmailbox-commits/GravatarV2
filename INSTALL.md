@@ -2,7 +2,7 @@
 
 Use this project in two ways:
 
-- **Standalone Web App** — run all 5 interactive WebGL2 audio-reactive shaders (`index.html`) locally in any modern browser.
+- **Standalone Web App** — run all 3 interactive WebGL2 audio-reactive shaders (`index.html`) locally in any modern browser.
 - **Shader Avatar Browser Extension** — inject **Voice Orb** or **Singularity** directly into browser video calls (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi Meet, and standard WebRTC apps).
 
 **Jump to:** [Prerequisites](#prerequisites) · [1. Run Locally in Your Browser](#1-run-locally-in-your-browser-standalone-web-app) · [2. Install as a Test Extension](#2-install-as-a-test-extension-in-your-browser) · [3. Install as a Production Extension](#3-install-as-a-production-extension) · [Troubleshooting](#troubleshooting)
@@ -44,7 +44,7 @@ Open either URL in your browser:
 - `http://localhost:8123/`
 - `http://127.0.0.1:8123/`
 
-You can jump straight to any shader with its URL hash (`#mandelbulb`, `#techno`, `#horizon`, `#singularity`, or `#voice`), for example:
+You can jump straight to any shader with its URL hash (`#horizon`, `#singularity`, or `#voice`), for example:
 
 - `http://localhost:8123/#voice`
 
