@@ -29,11 +29,16 @@
         <button id="grant-mic-btn" type="button" class="action-btn">Grant Microphone Access</button>
         <button id="grant-cam-btn" type="button" class="action-btn">Grant Camera Access</button>
         <button id="grant-site-access-btn" type="button" class="action-btn">Grant Call Site Access</button>
+        <button id="open-preview-btn" type="button" class="action-btn">Open Full-Tab Preview</button>
       </div>
       <div class="check-grid">
         <div class="check-row">
           <input id="options-enabled" type="checkbox" checked />
           <label for="options-enabled">Avatar Enabled</label>
+        </div>
+        <div class="check-row">
+          <input id="options-paused" type="checkbox" />
+          <label for="options-paused">Pause Animation</label>
         </div>
         <div class="check-row">
           <input id="options-cam-enabled" type="checkbox" />
@@ -45,6 +50,7 @@
         <select id="options-shader">
           <option value="voice">Voice Orb</option>
           <option value="singularity">Singularity</option>
+          <option value="horizon">Sonic Horizon</option>
           <option value="custom">Custom AI</option>
         </select>
       </div>
@@ -103,8 +109,8 @@
       <h2 id="quick-start-heading">Quick Start for Video Calls</h2>
       <ol class="options-list">
         <li>Install or enable <strong>Shader Avatar</strong> and reload any already-open call tab (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, or Jitsi).</li>
-        <li>Click the <strong>Shader Avatar</strong> toolbar icon to pick <strong>Voice Orb</strong>, <strong>Singularity</strong>, or <strong>Custom</strong>, adjust palettes or mic mode, and verify the live preview.</li>
-        <li>Join your call: in <strong>Replace Default Camera</strong> mode your avatar streams automatically; in <strong>Virtual Device Only</strong> mode pick <em>Shader Avatar Camera (Voice Orb / Singularity)</em> and <em>Shader Avatar Mic</em> in your call settings.</li>
+        <li>Click the <strong>Shader Avatar</strong> toolbar icon to pick <strong>Voice Orb</strong>, <strong>Singularity</strong>, <strong>Sonic Horizon</strong>, or <strong>Custom</strong>, adjust palettes or mic mode, and verify the live preview.</li>
+        <li>Join your call: in <strong>Replace Default Camera</strong> mode your avatar streams automatically; in <strong>Virtual Device Only</strong> mode pick <em>Shader Avatar Camera</em> and <em>Shader Avatar Mic</em> in your call settings.</li>
       </ol>
     </section>
 

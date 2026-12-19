@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import {
+  AVATAR_SHADER_IDS,
+  AVATAR_SHADER_META,
+  DEFAULT_HORIZON_CAMERA,
+  HORIZON_FRAGMENT_SHADER,
   VERTEX_SHADER,
   SINGULARITY_FRAGMENT_SHADER,
   VOICE_ORB_FRAGMENT_SHADER,
@@ -12,6 +16,7 @@ const html = await Deno.readTextFile(htmlPath);
 
 const EXTRACTED_SHADERS = {
   "vs": VERTEX_SHADER,
+  "fs-horizon": HORIZON_FRAGMENT_SHADER,
   "fs-singularity": SINGULARITY_FRAGMENT_SHADER,
   "fs-voice": VOICE_ORB_FRAGMENT_SHADER,
   "fs-composite": COMPOSITE_FRAGMENT_SHADER,
@@ -287,4 +292,37 @@ Deno.test("CAMERA_PREP_FRAGMENT_SHADER has valid GLSL ES 3.00 structure and requ
   assert.match(CAMERA_PREP_FRAGMENT_SHADER, /out\s+vec4\s+fragColor\s*;/);
   assert.match(CAMERA_PREP_FRAGMENT_SHADER, /texture\s*\(\s*u_cameraTex/);
   assert.match(CAMERA_PREP_FRAGMENT_SHADER, /textureLod\s*\(\s*u_cameraTex/);
+});
+
+Deno.test("Sonic Horizon shader metadata and camera defaults are exported from single source of truth", () => {
+  assert.deepEqual(AVATAR_SHADER_IDS, ["voice", "singularity", "horizon", "custom"]);
+  assert.deepEqual(DEFAULT_HORIZON_CAMERA, { x: 0, y: 0, altitude: 1.55 });
+  assert.equal(Object.isFrozen(DEFAULT_HORIZON_CAMERA), true);
+
+  const meta = AVATAR_SHADER_META.horizon;
+  assert.ok(meta, "AVATAR_SHADER_META.horizon must be defined");
+  assert.equal(meta.palettes.length, 5);
+  assert.equal(meta.palettes[4], "Midnight Moon (Night)");
+  assert.deepEqual(meta.params.speed, { min: 0.2, max: 2.5, step: 0.05, default: 1.0 });
+  assert.deepEqual(meta.params.peaks, { min: 0.4, max: 2.2, step: 0.05, default: 1.0 });
+  assert.deepEqual(meta.params.palette, { min: 0, max: 4, default: 0 });
+});
+
+Deno.test("index.html removes inline fs-horizon script and imports HORIZON_FRAGMENT_SHADER", () => {
+  assert.equal(
+    html.includes('<script id="fs-horizon"'),
+    false,
+    "index.html must not duplicate inline <script id=\"fs-horizon\">"
+  );
+  const js = extractModuleScript(html);
+  assert.match(
+    js,
+    /import\s*\{[\s\S]*?\bHORIZON_FRAGMENT_SHADER\b[\s\S]*?\}\s*from\s*["']\.\/src\/shaders\/avatar-shaders\.js["']/,
+    "index.html module script must import HORIZON_FRAGMENT_SHADER"
+  );
+  assert.match(
+    js,
+    /horizon:\s*createProgram\(\s*vsSource\s*,\s*HORIZON_FRAGMENT_SHADER\s*\)/,
+    "index.html must compile programs.horizon with HORIZON_FRAGMENT_SHADER"
+  );
 });

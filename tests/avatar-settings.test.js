@@ -157,3 +157,120 @@ Deno.test("sanitizeAvatarSettings supports custom shader mode, caps prompt/title
   const badImport = parseAvatarSettings(JSON.stringify({ shader: "custom", customGlsl: "not valid glsl" }));
   assert.equal(badImport.ok, false);
 });
+
+Deno.test("DEFAULT_AVATAR_SETTINGS includes paused, shortcutsEnabled, horizon, and per-shader audio/camera flags", () => {
+  assert.equal(DEFAULT_AVATAR_SETTINGS.paused, false);
+  assert.equal(DEFAULT_AVATAR_SETTINGS.shortcutsEnabled, true);
+  assert.deepEqual(DEFAULT_AVATAR_SETTINGS.horizon, {
+    speed: 1.0,
+    peaks: 1.0,
+    palette: 0,
+    audioReactive: true,
+    cameraEnabled: true,
+  });
+  for (const id of ["voice", "singularity", "horizon", "custom"]) {
+    assert.equal(DEFAULT_AVATAR_SETTINGS[id].audioReactive, true, `${id}.audioReactive default`);
+    assert.equal(DEFAULT_AVATAR_SETTINGS[id].cameraEnabled, true, `${id}.cameraEnabled default`);
+  }
+  const encodedBytes = new TextEncoder().encode(serializeAvatarSettings(DEFAULT_AVATAR_SETTINGS)).length;
+  assert.ok(encodedBytes < 8192, `Serialized defaults (${encodedBytes} bytes) must fit comfortably under 8,192-byte storage.sync cap`);
+});
+
+Deno.test("sanitizeAvatarSettings accepts horizon, clamps bounds, handles non-finite/non-boolean inputs, and merges cleanly", () => {
+  const valid = sanitizeAvatarSettings({
+    shader: "horizon",
+    paused: true,
+    shortcutsEnabled: false,
+    horizon: { speed: 1.75, peaks: 1.4, palette: 4, audioReactive: false, cameraEnabled: false },
+    voice: { audioReactive: false, cameraEnabled: true },
+    singularity: { audioReactive: true, cameraEnabled: false },
+    custom: { audioReactive: false, cameraEnabled: false },
+  });
+  assert.equal(valid.shader, "horizon");
+  assert.equal(valid.paused, true);
+  assert.equal(valid.shortcutsEnabled, false);
+  assert.deepEqual(valid.horizon, {
+    speed: 1.75,
+    peaks: 1.4,
+    palette: 4,
+    audioReactive: false,
+    cameraEnabled: false,
+  });
+  assert.equal(valid.voice.audioReactive, false);
+  assert.equal(valid.voice.cameraEnabled, true);
+  assert.equal(valid.singularity.audioReactive, true);
+  assert.equal(valid.singularity.cameraEnabled, false);
+  assert.equal(valid.custom.audioReactive, false);
+  assert.equal(valid.custom.cameraEnabled, false);
+
+  const clamped = sanitizeAvatarSettings({
+    paused: "yes",
+    shortcutsEnabled: 1,
+    horizon: { speed: 99, peaks: 0.01, palette: -2, audioReactive: "no", cameraEnabled: null },
+  });
+  assert.equal(clamped.paused, false);
+  assert.equal(clamped.shortcutsEnabled, true);
+  assert.equal(clamped.horizon.speed, 2.5);
+  assert.equal(clamped.horizon.peaks, 0.4);
+  assert.equal(clamped.horizon.palette, 0);
+  assert.equal(clamped.horizon.audioReactive, true);
+  assert.equal(clamped.horizon.cameraEnabled, true);
+
+  const nonFinite = sanitizeAvatarSettings({
+    horizon: { speed: NaN, peaks: Infinity, palette: -Infinity },
+  });
+  assert.equal(nonFinite.horizon.speed, 1.0);
+  assert.equal(nonFinite.horizon.peaks, 1.0);
+  assert.equal(nonFinite.horizon.palette, 0);
+
+  const highPalette = sanitizeAvatarSettings({ horizon: { palette: 12.9 } });
+  assert.equal(highPalette.horizon.palette, 4);
+
+  const merged = mergeAvatarSettings(valid, {
+    horizon: { peaks: 0.8 },
+    voice: { cameraEnabled: false },
+  });
+  assert.equal(merged.horizon.speed, 1.75);
+  assert.equal(merged.horizon.peaks, 0.8);
+  assert.equal(merged.horizon.palette, 4);
+  assert.equal(merged.horizon.audioReactive, false);
+  assert.equal(merged.voice.audioReactive, false);
+  assert.equal(merged.voice.cameraEnabled, false);
+});
+
+Deno.test("parseAvatarSettings backfills new fields for legacy JSON profiles", () => {
+  const legacyJson = JSON.stringify({
+    version: 1,
+    enabled: true,
+    interceptMode: "replace",
+    shader: "singularity",
+    resolution: "480p",
+    fps: 24,
+    reducedMotion: false,
+    voice: { fluid: 1.2, glow: 0.8, palette: 1 },
+    singularity: { spin: 1.4, gravity: 1.1, palette: 2 },
+    camera: { enabled: false, blur: true, mirror: true, blendMode: 0, opacity: 0.8, deviceId: "" },
+    audio: { reactive: true, mode: "passthrough", gain: 1.2, reactivity: 1.0, deviceId: "" },
+  });
+
+  const parsed = parseAvatarSettings(legacyJson);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.settings.shader, "singularity");
+    assert.equal(parsed.settings.paused, false);
+    assert.equal(parsed.settings.shortcutsEnabled, true);
+    assert.deepEqual(parsed.settings.horizon, {
+      speed: 1.0,
+      peaks: 1.0,
+      palette: 0,
+      audioReactive: true,
+      cameraEnabled: true,
+    });
+    assert.equal(parsed.settings.voice.audioReactive, true);
+    assert.equal(parsed.settings.voice.cameraEnabled, true);
+    assert.equal(parsed.settings.singularity.audioReactive, true);
+    assert.equal(parsed.settings.singularity.cameraEnabled, true);
+    assert.equal(parsed.settings.custom.audioReactive, true);
+    assert.equal(parsed.settings.custom.cameraEnabled, true);
+  }
+});

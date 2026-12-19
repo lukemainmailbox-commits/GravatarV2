@@ -96,6 +96,28 @@ body.options-page {
   font-weight: 600;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.beat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-strong);
+  box-shadow: 0 0 8px var(--accent-strong);
+  display: none;
+  opacity: 0.25;
+  transform: scale(1);
+  transition: opacity 80ms linear, transform 80ms linear;
+}
+
+.beat-dot.visible {
+  display: inline-block;
+}
+
 .status-dot {
   width: 10px;
   height: 10px;
@@ -211,8 +233,32 @@ body.options-page {
   pointer-events: none;
 }
 
-.preview-paused-badge[hidden] {
+.preview-paused-badge[hidden],
+.fs-exit-btn[hidden] {
   display: none;
+}
+
+.fs-exit-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+}
+
+.preview-frame:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  border: none;
+  border-radius: 0;
+  aspect-ratio: auto;
+  background: #000;
+}
+
+.preview-frame:fullscreen #preview-canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 #preview-canvas {
@@ -271,7 +317,7 @@ body.options-page {
 
 .tablist {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
 }
 
@@ -371,13 +417,35 @@ body.options-page {
   cursor: not-allowed;
 }
 
+.audio-meters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.audio-meter {
+  flex: 0 0 140px;
+  width: 140px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
 .level-meter {
+  flex: 1 1 auto;
   width: 100%;
   height: 6px;
   border-radius: 999px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   overflow: hidden;
+}
+
+.shortcuts-row {
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .level-fill {
@@ -498,6 +566,8 @@ textarea {
   .group-box,
   .preview-frame,
   .preview-paused-badge,
+  .audio-meter,
+  .beat-dot,
   .status-line,
   .control-row select,
   .control-row input[type="text"],

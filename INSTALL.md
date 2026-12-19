@@ -72,7 +72,7 @@ This generates PNG icons in `icons/`, stamps a deterministic SHA-256 `CACHE_VERS
 2. Open `chrome://extensions` (or `edge://extensions` / `brave://extensions` / `arc://extensions`).
 3. Enable **Developer mode**.
 4. Click **Load unpacked** and select `extension/`.
-5. Pin **Shader Avatar** to your toolbar, reload any open HTTPS video call tab, and click the toolbar icon to pick **Voice Orb**, **Singularity**, or **Custom AI**.
+5. Pin **Shader Avatar** to your toolbar, reload any open HTTPS video call tab, and click the toolbar icon to pick **Voice Orb**, **Singularity**, **Sonic Horizon**, or **Custom AI**. Use **Fullscreen** or **Device / Tab** (or **Setup & Privacy → Open Full-Tab Preview**) to open `popup.html?standalone=1` for fullscreen preview and tab/system audio testing. Single-key shortcuts (`1`–`4`, `P`, `F`) can be toggled off from the popup footer.
 
 ### Firefox
 

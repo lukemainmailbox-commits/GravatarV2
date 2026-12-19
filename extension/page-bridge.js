@@ -820,9 +820,19 @@ function computeFrameCameraUniforms({
   const __mod_src_shaders_avatar_shaders_js = (() => {
 /**
  * Supported personal avatar shader identifiers.
- * @type {readonly ["voice", "singularity", "custom"]}
+ * @type {readonly ["voice", "singularity", "horizon", "custom"]}
  */
-const AVATAR_SHADER_IDS = Object.freeze(["voice", "singularity", "custom"]);
+const AVATAR_SHADER_IDS = Object.freeze(["voice", "singularity", "horizon", "custom"]);
+
+/**
+ * Default camera steering and altitude parameters for the **Sonic Horizon** shader.
+ * @type {Readonly<{ x: number, y: number, altitude: number }>}
+ */
+const DEFAULT_HORIZON_CAMERA = Object.freeze({
+  x: 0,
+  y: 0,
+  altitude: 1.55,
+});
 
 /**
  * Default orbit camera parameters for the **Custom AI** shader.
@@ -892,6 +902,24 @@ const AVATAR_SHADER_META = Object.freeze({
       palette: Object.freeze({ min: 0, max: 3, default: 0 }),
     }),
   }),
+  horizon: Object.freeze({
+    id: "horizon",
+    name: "Sonic Horizon",
+    shortDescription:
+      "Raymarched retro-futuristic wireframe canyon & sunset/midnight moon sculpted by live FFT.",
+    palettes: Object.freeze([
+      "Synthwave Sunset",
+      "Cyber Teal",
+      "Solar Flare",
+      "Aurora Borealis",
+      "Midnight Moon (Night)",
+    ]),
+    params: Object.freeze({
+      speed: Object.freeze({ min: 0.2, max: 2.5, step: 0.05, default: 1.0 }),
+      peaks: Object.freeze({ min: 0.4, max: 2.2, step: 0.05, default: 1.0 }),
+      palette: Object.freeze({ min: 0, max: 4, default: 0 }),
+    }),
+  }),
   custom: Object.freeze({
     id: "custom",
     name: "Custom AI",
@@ -915,6 +943,328 @@ const vec2 POS[3] = vec2[3](
 
 void main() {
   gl_Position = vec4(POS[gl_VertexID], 0.0, 1.0);
+}
+`;
+
+/**
+ * Fragment Shader: Sonic Horizon — Raymarched FFT Terrain & Oscilloscope Sky.
+ * @type {string}
+ */
+const HORIZON_FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+uniform vec2      u_resolution;
+uniform float     u_time;
+uniform vec4      u_audio;       // x: bass, y: mid, z: high, w: rms
+uniform float     u_beatPulse;   // onset/kick impulse (0..1)
+uniform float     u_audioActive; // 0.0 off, 1.0 live audio
+uniform float     u_audioReact;  // reactivity multiplier
+uniform sampler2D u_audioTex;    // 512x2: row 0 = FFT spectrum, row 1 = waveform
+uniform vec2      u_steer;       // camera pan/tilt offset
+uniform float     u_speed;       // forward cruise speed
+uniform float     u_peaks;       // mountain elevation multiplier
+uniform float     u_altitude;    // scroll-adjusted camera height
+uniform int       u_palette;     // color palette index
+
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(234.34, 435.345));
+  p += dot(p, p + 34.23);
+  return fract(p.x * p.y);
+}
+
+float noise2D(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.55;
+  for (int i = 0; i < 3; i++) {
+    float n = noise2D(p);
+    // Ridged noise for crisp crystalline mountain crests
+    v += a * (1.0 - abs(n * 2.0 - 1.0));
+    p = p * 2.07 + vec2(17.3, 9.2);
+    a *= 0.48;
+  }
+  return v;
+}
+
+void getHorizonPalette(
+  int id,
+  out vec3 skyTop,
+  out vec3 skyHorizon,
+  out vec3 sunTop,
+  out vec3 sunBot,
+  out vec3 gridCol,
+  out vec3 peakCol
+) {
+  if (id == 0) {
+    // Synthwave Sunset
+    skyTop     = vec3(0.03, 0.02, 0.11);
+    skyHorizon = vec3(0.36, 0.06, 0.34);
+    sunTop     = vec3(1.00, 0.88, 0.25);
+    sunBot     = vec3(1.00, 0.12, 0.48);
+    gridCol    = vec3(0.08, 0.90, 1.00);
+    peakCol    = vec3(1.00, 0.16, 0.64);
+  } else if (id == 1) {
+    // Cyber Teal
+    skyTop     = vec3(0.01, 0.04, 0.09);
+    skyHorizon = vec3(0.04, 0.26, 0.34);
+    sunTop     = vec3(0.75, 1.00, 0.98);
+    sunBot     = vec3(0.05, 0.72, 1.00);
+    gridCol    = vec3(0.15, 1.00, 0.85);
+    peakCol    = vec3(0.10, 0.62, 1.00);
+  } else if (id == 2) {
+    // Solar Flare
+    skyTop     = vec3(0.06, 0.015, 0.02);
+    skyHorizon = vec3(0.42, 0.10, 0.04);
+    sunTop     = vec3(1.00, 0.96, 0.72);
+    sunBot     = vec3(1.00, 0.28, 0.04);
+    gridCol    = vec3(1.00, 0.56, 0.12);
+    peakCol    = vec3(1.00, 0.16, 0.10);
+  } else if (id == 3) {
+    // Aurora Borealis
+    skyTop     = vec3(0.02, 0.03, 0.10);
+    skyHorizon = vec3(0.08, 0.24, 0.32);
+    sunTop     = vec3(0.60, 1.00, 0.78);
+    sunBot     = vec3(0.42, 0.26, 1.00);
+    gridCol    = vec3(0.32, 1.00, 0.62);
+    peakCol    = vec3(0.62, 0.34, 1.00);
+  } else {
+    // Midnight Moon (Nighttime)
+    skyTop     = vec3(0.004, 0.007, 0.022);
+    skyHorizon = vec3(0.032, 0.068, 0.145);
+    sunTop     = vec3(0.95, 0.97, 1.00);
+    sunBot     = vec3(0.58, 0.72, 0.92);
+    gridCol    = vec3(0.38, 0.76, 1.00);
+    peakCol    = vec3(0.52, 0.56, 0.96);
+  }
+}
+
+float terrainHeight(vec2 xz, float audioOn, float bass, float mid) {
+  float valley = smoothstep(0.65, 4.4, abs(xz.x));
+  float ridge = pow(fbm(xz * 0.23), 1.4) * 2.85;
+
+  // Live FFT spectrum sculpts mountain elevation across lateral distance & depth
+  float freqU = clamp(abs(xz.x) * 0.052 + fract(abs(xz.y) * 0.022) * 0.18 + 0.015, 0.01, 0.99);
+  float spec = texture(u_audioTex, vec2(freqU, 0.25)).r;
+  float audioLift = (spec * 2.55 + bass * 0.55 + mid * 0.35) * audioOn;
+
+  // Subtle floor undulation in the central canyon
+  float floorWave = (0.04 + 0.14 * bass * audioOn) * sin(xz.y * 0.9 - u_time * 2.2) * (1.0 - valley);
+  return (valley * (ridge + audioLift) + floorWave) * u_peaks;
+}
+
+vec3 calcTerrainNormal(vec2 xz, float audioOn, float bass, float mid) {
+  float e = 0.09;
+  float hL = terrainHeight(xz - vec2(e, 0.0), audioOn, bass, mid);
+  float hR = terrainHeight(xz + vec2(e, 0.0), audioOn, bass, mid);
+  float hD = terrainHeight(xz - vec2(0.0, e), audioOn, bass, mid);
+  float hU = terrainHeight(xz + vec2(0.0, e), audioOn, bass, mid);
+  return normalize(vec3(hL - hR, 2.0 * e, hD - hU));
+}
+
+vec3 acesToneMap(vec3 x) {
+  const float a = 2.51;
+  const float b = 0.03;
+  const float c = 2.43;
+  const float d = 0.59;
+  const float e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_resolution) / u_resolution.y;
+
+  float audioOn = u_audioActive * u_audioReact;
+  float bass = u_audio.x;
+  float mid  = u_audio.y;
+  float high = u_audio.z;
+  float kick = max(bass, u_beatPulse);
+
+  vec3 skyTop, skyHorizon, sunTop, sunBot, gridCol, peakCol;
+  getHorizonPalette(u_palette, skyTop, skyHorizon, sunTop, sunBot, gridCol, peakCol);
+
+  // Camera flying smoothly over the canyon floor
+  float zTravel = u_time * 3.6 * u_speed;
+  vec3 ro = vec3(u_steer.x * 1.9, u_altitude + 0.12 * kick * audioOn, zTravel);
+  vec3 target = vec3(u_steer.x * 3.4, u_altitude - 0.18 + u_steer.y * 1.4, zTravel + 8.0);
+
+  vec3 cw = normalize(target - ro);
+  vec3 cu = normalize(cross(cw, vec3(0.0, 1.0, 0.0)));
+  vec3 cv = cross(cu, cw);
+  float fov = 1.35 - clamp(0.12 * kick * audioOn, 0.0, 0.28);
+  vec3 rd = normalize(uv.x * cu + uv.y * cv + fov * cw);
+
+  bool isNight = (u_palette == 4);
+
+  // --- Sky backdrop, stars, sun/moon & live oscilloscope horizon ---
+  float skyT = clamp(rd.y * 1.85 + 0.18, 0.0, 1.0);
+  vec3 sky = mix(skyHorizon, skyTop, pow(skyT, 0.65));
+
+  // Crisp twinkling starfield in upper sky (denser & brighter in Midnight Moon nighttime variant)
+  if (rd.y > 0.015) {
+    vec2 starUv = (rd.xy / max(rd.z, 0.25)) * (isNight ? 32.0 : 28.0);
+    vec2 cell = floor(starUv);
+    vec2 f = fract(starUv) - 0.5;
+    float rnd = hash21(cell);
+    float starThresh = isNight ? 0.915 : 0.965;
+    if (rnd > starThresh) {
+      float twinkle = 0.55 + 0.45 * sin(u_time * (2.5 + 6.0 * rnd) + rnd * 62.0);
+      float star = exp(-65.0 * dot(f, f)) * smoothstep(0.015, 0.22, rd.y);
+      float nightBoost = isNight ? 1.45 : 1.0;
+      sky += vec3(0.88, 0.94, 1.0) * star * twinkle * nightBoost * (0.75 + 0.65 * high * audioOn);
+    }
+    if (isNight) {
+      // Secondary faint deep-sky star layer
+      vec2 fineUv = (rd.xy / max(rd.z, 0.25)) * 64.0 + vec2(11.7, 5.3);
+      vec2 fCell = floor(fineUv);
+      vec2 ff = fract(fineUv) - 0.5;
+      float fRnd = hash21(fCell);
+      if (fRnd > 0.955) {
+        float fineStar = exp(-85.0 * dot(ff, ff)) * smoothstep(0.03, 0.30, rd.y);
+        sky += vec3(0.75, 0.85, 1.0) * fineStar * (0.45 + 0.45 * high * audioOn);
+      }
+    }
+  }
+
+  // Retro-futuristic sun or serene full moon on the horizon
+  vec2 sunCenter = vec2(-u_steer.x * 0.14, (isNight ? 0.21 : 0.16) - u_steer.y * 0.12);
+  vec2 sunUv = uv - sunCenter;
+  float sunDist = length(sunUv);
+  float sunR = (isNight ? 0.165 : 0.21) + (isNight ? 0.018 : 0.028) * kick * audioOn;
+
+  // Volumetric solar / lunar halo
+  float haloFalloff = isNight ? 6.4 : 4.8;
+  float sunHalo = exp(-haloFalloff * sunDist) * (isNight ? (0.34 + 0.32 * kick * audioOn) : (0.45 + 0.45 * kick * audioOn));
+  sky += mix(sunBot, sunTop, 0.5) * sunHalo;
+
+  if (sunDist < sunR) {
+    float edge = smoothstep(sunR, sunR - 0.008, sunDist);
+    if (isNight) {
+      // Luminous Full Moon with spherical limb shading and subtle lunar maria craters
+      vec2 mCoord = sunUv / max(sunR, 1e-4);
+      float zSphere = sqrt(max(0.0, 1.0 - dot(mCoord, mCoord)));
+      float maria = fbm(mCoord * 3.4 + vec2(1.6, -0.9));
+      float craters = smoothstep(0.32, 0.78, maria);
+      vec3 moonCol = mix(sunBot * 0.82, sunTop, 0.35 + 0.65 * craters);
+      moonCol *= (0.72 + 0.38 * zSphere) * (1.05 + 0.28 * kick * audioOn);
+      sky = mix(sky, moonCol, edge);
+    } else {
+      // Sliced retro-futuristic sun disc
+      float grad = clamp((sunUv.y + sunR) / (2.0 * sunR), 0.0, 1.0);
+      vec3 discCol = mix(sunBot, sunTop, grad);
+      float sliceMask = 1.0;
+      if (sunUv.y < 0.02) {
+        float stripe = fract((sunUv.y - u_time * 0.045) * 26.0);
+        float cut = mix(0.48, 0.08, clamp((sunUv.y + sunR) / (sunR + 0.02), 0.0, 1.0));
+        sliceMask = smoothstep(cut - 0.06, cut + 0.06, stripe);
+      }
+      sky = mix(sky, discCol * (1.2 + 0.4 * kick * audioOn), edge * sliceMask);
+    }
+  }
+
+  // Live oscilloscope waveform ribbon across the horizon & solar ring
+  if (audioOn > 0.001) {
+    float waveU = clamp(uv.x * 0.52 + 0.5, 0.01, 0.99);
+    float wave = (texture(u_audioTex, vec2(waveU, 0.75)).r - 0.5) * 2.0;
+    float waveY = 0.03 + wave * 0.13 * audioOn;
+    float waveGlow = exp(-95.0 * abs(uv.y - waveY));
+    sky += mix(gridCol, sunTop, 0.45) * waveGlow * (0.65 + 0.65 * mid) * audioOn;
+
+    // Harmonic waveform ring hugging the sun
+    float sunAng = abs(atan(sunUv.y, sunUv.x)) / 3.14159265;
+    float sunSpec = texture(u_audioTex, vec2(clamp(sunAng * 0.65 + 0.02, 0.01, 0.99), 0.25)).r;
+    float ringDist = abs(sunDist - (sunR + 0.035 + 0.06 * sunSpec * audioOn));
+    sky += mix(peakCol, sunTop, 0.5) * exp(-70.0 * ringDist) * (0.25 + 0.65 * sunSpec) * audioOn;
+  }
+
+  vec3 col = sky;
+
+  // --- Raymarch the FFT-sculpted heightfield terrain ---
+  if (rd.y < 0.24) {
+    float t = 0.2;
+    float tMax = 44.0;
+    float prevT = t;
+    bool hit = false;
+
+    for (int i = 0; i < 64; i++) {
+      vec3 p = ro + rd * t;
+      float h = terrainHeight(p.xz, audioOn, bass, mid);
+      float diff = p.y - h;
+      if (diff < 0.02) {
+        hit = true;
+        // Binary refinement for crisp wireframe lines
+        float lo = prevT;
+        float hi = t;
+        for (int j = 0; j < 3; j++) {
+          float midT = 0.5 * (lo + hi);
+          vec3 pm = ro + rd * midT;
+          if (pm.y - terrainHeight(pm.xz, audioOn, bass, mid) > 0.0) {
+            lo = midT;
+          } else {
+            hi = midT;
+          }
+        }
+        t = 0.5 * (lo + hi);
+        break;
+      }
+      prevT = t;
+      t += max(0.08, diff * 0.52);
+      if (t > tMax) break;
+    }
+
+    if (hit) {
+      vec3 p = ro + rd * t;
+      vec3 n = calcTerrainNormal(p.xz, audioOn, bass, mid);
+      vec3 v = -rd;
+
+      // Crisp perspective wireframe grid on valley floor and mountain slopes
+      vec2 gridCell = abs(fract(p.xz * 0.85 - 0.5) - 0.5) / max(0.012, 0.016 + 0.0018 * t);
+      float gridLine = 1.0 - smoothstep(0.0, 1.35, min(gridCell.x, gridCell.y));
+
+      // Height-based peak accent & live spectral contour highlight
+      float elev = clamp(p.y / (2.6 * max(u_peaks, 0.4)), 0.0, 1.0);
+      float freqU = clamp(abs(p.x) * 0.052 + 0.02, 0.01, 0.99);
+      float localSpec = texture(u_audioTex, vec2(freqU, 0.25)).r * audioOn;
+
+      vec3 sunDir = normalize(vec3(-u_steer.x * 0.35, 0.26, 1.0));
+      float diffLight = max(dot(n, sunDir), 0.0);
+      vec3 hVec = normalize(sunDir + v);
+      float specLight = pow(max(dot(n, hVec), 0.0), 36.0);
+      float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+
+      vec3 terrainMat = vec3(0.018, 0.014, 0.042);
+      vec3 lit = terrainMat + terrainMat * skyHorizon * diffLight * 1.4;
+      lit += mix(sunBot, sunTop, 0.5) * specLight * (0.55 + 0.65 * high * audioOn);
+      lit += mix(gridCol, peakCol, elev) * fresnel * (0.28 + 0.45 * kick * audioOn);
+
+      vec3 wireCol = mix(gridCol, peakCol, smoothstep(0.15, 0.85, elev));
+      lit += wireCol * gridLine * (0.75 + 0.95 * kick * audioOn + 0.85 * localSpec);
+
+      // Luminous mountain ridge crest glow
+      lit += peakCol * pow(elev, 2.1) * (0.22 + 0.85 * localSpec + 0.35 * mid * audioOn);
+
+      float fog = 1.0 - exp(-0.0024 * t * t);
+      col = mix(lit, skyHorizon * (0.85 + 0.35 * kick * audioOn), clamp(fog, 0.0, 1.0));
+    }
+  }
+
+  // Filmic tone mapping, gamma, and gentle vignette
+  col = acesToneMap(col * 1.08);
+  col = pow(col, vec3(1.0 / 2.2));
+  col *= 1.0 - 0.22 * dot(uv, uv);
+
+  fragColor = vec4(col, 1.0);
 }
 `;
 
@@ -1686,7 +2036,7 @@ void main() {
 }
 `;
 
-  return { AVATAR_SHADER_IDS, DEFAULT_CUSTOM_CAMERA, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, AVATAR_SHADER_META, VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, CAMERA_PREP_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER };
+  return { AVATAR_SHADER_IDS, DEFAULT_HORIZON_CAMERA, DEFAULT_CUSTOM_CAMERA, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, AVATAR_SHADER_META, VERTEX_SHADER, HORIZON_FRAGMENT_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, CAMERA_PREP_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER };
   })();
   // --- src/shaders/custom-shader-validator.js ---
   const __mod_src_shaders_custom_shader_validator_js = (() => {
@@ -1907,7 +2257,7 @@ const AVATAR_INTERCEPT_MODES = Object.freeze(["replace", "virtual-device"]);
 const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
 
 /**
- * @typedef {"voice" | "singularity" | "custom"} AvatarShaderId
+ * @typedef {"voice" | "singularity" | "horizon" | "custom"} AvatarShaderId
  * @typedef {"720p" | "480p" | "360p"} AvatarResolutionId
  * @typedef {"passthrough" | "studio" | "mute"} AvatarAudioMode
  * @typedef {"replace" | "virtual-device"} AvatarInterceptMode
@@ -1918,6 +2268,8 @@ const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @property {string} prompt
  * @property {string} title
  * @property {number} updatedAt
+ * @property {boolean} audioReactive
+ * @property {boolean} cameraEnabled
  */
 
 /**
@@ -1925,6 +2277,8 @@ const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @property {number} fluid
  * @property {number} glow
  * @property {number} palette
+ * @property {boolean} audioReactive
+ * @property {boolean} cameraEnabled
  */
 
 /**
@@ -1932,6 +2286,17 @@ const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @property {number} spin
  * @property {number} gravity
  * @property {number} palette
+ * @property {boolean} audioReactive
+ * @property {boolean} cameraEnabled
+ */
+
+/**
+ * @typedef {Object} HorizonSettings
+ * @property {number} speed
+ * @property {number} peaks
+ * @property {number} palette
+ * @property {boolean} audioReactive
+ * @property {boolean} cameraEnabled
  */
 
 /**
@@ -1957,6 +2322,8 @@ const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @typedef {Object} AvatarSettings
  * @property {number} version
  * @property {boolean} enabled
+ * @property {boolean} paused
+ * @property {boolean} shortcutsEnabled
  * @property {AvatarInterceptMode} interceptMode
  * @property {AvatarShaderId} shader
  * @property {AvatarResolutionId} resolution
@@ -1964,6 +2331,7 @@ const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @property {boolean} reducedMotion
  * @property {VoiceOrbSettings} voice
  * @property {SingularitySettings} singularity
+ * @property {HorizonSettings} horizon
  * @property {CustomAvatarSettings} custom
  * @property {AvatarCameraSettings} camera
  * @property {AvatarAudioSettings} audio
@@ -1976,6 +2344,8 @@ const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
 const DEFAULT_AVATAR_SETTINGS = Object.freeze({
   version: AVATAR_SETTINGS_VERSION,
   enabled: true,
+  paused: false,
+  shortcutsEnabled: true,
   interceptMode: "replace",
   shader: "voice",
   resolution: "720p",
@@ -1985,16 +2355,29 @@ const DEFAULT_AVATAR_SETTINGS = Object.freeze({
     fluid: 1.0,
     glow: 1.0,
     palette: 0,
+    audioReactive: true,
+    cameraEnabled: true,
   }),
   singularity: Object.freeze({
     spin: 1.0,
     gravity: 1.0,
     palette: 0,
+    audioReactive: true,
+    cameraEnabled: true,
+  }),
+  horizon: Object.freeze({
+    speed: 1.0,
+    peaks: 1.0,
+    palette: 0,
+    audioReactive: true,
+    cameraEnabled: true,
   }),
   custom: Object.freeze({
     prompt: "",
     title: "",
     updatedAt: 0,
+    audioReactive: true,
+    cameraEnabled: true,
   }),
   camera: Object.freeze({
     enabled: false,
@@ -2056,9 +2439,11 @@ function sanitizeAvatarSettings(raw) {
   const d = DEFAULT_AVATAR_SETTINGS;
   const vMeta = AVATAR_SHADER_META.voice.params;
   const sMeta = AVATAR_SHADER_META.singularity.params;
+  const hMeta = AVATAR_SHADER_META.horizon.params;
 
   const rawVoice = src.voice && typeof src.voice === "object" ? src.voice : {};
   const rawSing = src.singularity && typeof src.singularity === "object" ? src.singularity : {};
+  const rawHorizon = src.horizon && typeof src.horizon === "object" ? src.horizon : {};
   const rawCustom = src.custom && typeof src.custom === "object" ? src.custom : {};
   const rawCam = src.camera && typeof src.camera === "object" ? src.camera : {};
   const rawAud = src.audio && typeof src.audio === "object" ? src.audio : {};
@@ -2089,6 +2474,8 @@ function sanitizeAvatarSettings(raw) {
   return {
     version: AVATAR_SETTINGS_VERSION,
     enabled: typeof src.enabled === "boolean" ? src.enabled : d.enabled,
+    paused: typeof src.paused === "boolean" ? src.paused : d.paused,
+    shortcutsEnabled: typeof src.shortcutsEnabled === "boolean" ? src.shortcutsEnabled : d.shortcutsEnabled,
     interceptMode,
     shader,
     resolution,
@@ -2098,11 +2485,22 @@ function sanitizeAvatarSettings(raw) {
       fluid: clampNumber(rawVoice.fluid, vMeta.fluid.min, vMeta.fluid.max, d.voice.fluid),
       glow: clampNumber(rawVoice.glow, vMeta.glow.min, vMeta.glow.max, d.voice.glow),
       palette: clampInt(rawVoice.palette, vMeta.palette.min, vMeta.palette.max, d.voice.palette),
+      audioReactive: typeof rawVoice.audioReactive === "boolean" ? rawVoice.audioReactive : d.voice.audioReactive,
+      cameraEnabled: typeof rawVoice.cameraEnabled === "boolean" ? rawVoice.cameraEnabled : d.voice.cameraEnabled,
     },
     singularity: {
       spin: clampNumber(rawSing.spin, sMeta.spin.min, sMeta.spin.max, d.singularity.spin),
       gravity: clampNumber(rawSing.gravity, sMeta.gravity.min, sMeta.gravity.max, d.singularity.gravity),
       palette: clampInt(rawSing.palette, sMeta.palette.min, sMeta.palette.max, d.singularity.palette),
+      audioReactive: typeof rawSing.audioReactive === "boolean" ? rawSing.audioReactive : d.singularity.audioReactive,
+      cameraEnabled: typeof rawSing.cameraEnabled === "boolean" ? rawSing.cameraEnabled : d.singularity.cameraEnabled,
+    },
+    horizon: {
+      speed: clampNumber(rawHorizon.speed, hMeta.speed.min, hMeta.speed.max, d.horizon.speed),
+      peaks: clampNumber(rawHorizon.peaks, hMeta.peaks.min, hMeta.peaks.max, d.horizon.peaks),
+      palette: clampInt(rawHorizon.palette, hMeta.palette.min, hMeta.palette.max, d.horizon.palette),
+      audioReactive: typeof rawHorizon.audioReactive === "boolean" ? rawHorizon.audioReactive : d.horizon.audioReactive,
+      cameraEnabled: typeof rawHorizon.cameraEnabled === "boolean" ? rawHorizon.cameraEnabled : d.horizon.cameraEnabled,
     },
     custom: {
       prompt: typeof rawCustom.prompt === "string"
@@ -2114,6 +2512,8 @@ function sanitizeAvatarSettings(raw) {
       updatedAt: typeof rawCustom.updatedAt === "number" && Number.isFinite(rawCustom.updatedAt) && rawCustom.updatedAt >= 0
         ? Math.trunc(rawCustom.updatedAt)
         : d.custom.updatedAt,
+      audioReactive: typeof rawCustom.audioReactive === "boolean" ? rawCustom.audioReactive : d.custom.audioReactive,
+      cameraEnabled: typeof rawCustom.cameraEnabled === "boolean" ? rawCustom.cameraEnabled : d.custom.cameraEnabled,
     },
     camera: {
       enabled: typeof rawCam.enabled === "boolean" ? rawCam.enabled : d.camera.enabled,
@@ -2157,6 +2557,10 @@ function mergeAvatarSettings(base, patch) {
     singularity: {
       ...safeBase.singularity,
       ...(p.singularity && typeof p.singularity === "object" ? p.singularity : {}),
+    },
+    horizon: {
+      ...safeBase.horizon,
+      ...(p.horizon && typeof p.horizon === "object" ? p.horizon : {}),
     },
     custom: {
       ...safeBase.custom,
@@ -2887,7 +3291,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
 const { AUDIO_TEX_WIDTH, createAudioAnalyzer, packAudioTextureData } = __mod_src_audio_analysis_js;
 const { initAudioTexture, uploadAudioTexture, computeFrameAudioUniforms } = __mod_src_audio_gpu_js;
 const { initCameraTexture, uploadCameraTexture, clearCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms } = __mod_src_camera_gpu_js;
-const { VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, CAMERA_PREP_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, DEFAULT_CUSTOM_CAMERA } = __mod_src_shaders_avatar_shaders_js;
+const { VERTEX_SHADER, HORIZON_FRAGMENT_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, CAMERA_PREP_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER, DEFAULT_HORIZON_CAMERA, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, DEFAULT_CUSTOM_CAMERA } = __mod_src_shaders_avatar_shaders_js;
 const { validateCustomGlsl } = __mod_src_shaders_custom_shader_validator_js;
 const { DEFAULT_AVATAR_SETTINGS, mergeAvatarSettings, resolveAvatarDimensions, sanitizeAvatarSettings } = __mod_src_avatar_settings_js;
 
@@ -2920,12 +3324,13 @@ const { DEFAULT_AVATAR_SETTINGS, mergeAvatarSettings, resolveAvatarDimensions, s
  * @property {(width: number, height: number) => void} setSize
  * @property {(dx: number, dy: number) => void} orbitBy
  * @property {(factor: number) => void} zoomBy
+ * @property {(active: boolean) => void} setDragging
  * @property {(allShaders?: boolean) => void} resetCamera
  * @property {(now?: number) => void} renderFrame
  * @property {() => void} start
  * @property {() => void} stop
  * @property {(fps?: number) => MediaStream} captureStream
- * @property {() => { running: boolean, fps: number, framesRendered: number, shader: string, width: number, height: number }} getStats
+ * @property {() => { running: boolean, fps: number, framesRendered: number, shader: string, width: number, height: number, beatPulse: number }} getStats
  * @property {() => void} dispose
  */
 
@@ -3017,6 +3422,7 @@ function createAvatarEngine(canvas, options = {}) {
   const programs = {
     voice: createProgram(gl, VERTEX_SHADER, VOICE_ORB_FRAGMENT_SHADER),
     singularity: createProgram(gl, VERTEX_SHADER, SINGULARITY_FRAGMENT_SHADER),
+    horizon: createProgram(gl, VERTEX_SHADER, HORIZON_FRAGMENT_SHADER),
     custom: createProgram(gl, VERTEX_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER),
     cameraPrep: createProgram(gl, VERTEX_SHADER, CAMERA_PREP_FRAGMENT_SHADER),
     composite: createProgram(gl, VERTEX_SHADER, COMPOSITE_FRAGMENT_SHADER),
@@ -3070,6 +3476,21 @@ function createAvatarEngine(canvas, options = {}) {
     audioTex: gl.getUniformLocation(programs.singularity, "u_audioTex"),
   };
 
+  const uHorizon = {
+    resolution: gl.getUniformLocation(programs.horizon, "u_resolution"),
+    time: gl.getUniformLocation(programs.horizon, "u_time"),
+    audio: gl.getUniformLocation(programs.horizon, "u_audio"),
+    beatPulse: gl.getUniformLocation(programs.horizon, "u_beatPulse"),
+    audioActive: gl.getUniformLocation(programs.horizon, "u_audioActive"),
+    audioReact: gl.getUniformLocation(programs.horizon, "u_audioReact"),
+    audioTex: gl.getUniformLocation(programs.horizon, "u_audioTex"),
+    steer: gl.getUniformLocation(programs.horizon, "u_steer"),
+    speed: gl.getUniformLocation(programs.horizon, "u_speed"),
+    peaks: gl.getUniformLocation(programs.horizon, "u_peaks"),
+    altitude: gl.getUniformLocation(programs.horizon, "u_altitude"),
+    palette: gl.getUniformLocation(programs.horizon, "u_palette"),
+  };
+
   const uCameraPrep = {
     resolution: gl.getUniformLocation(programs.cameraPrep, "u_resolution"),
     cameraResolution: gl.getUniformLocation(programs.cameraPrep, "u_cameraResolution"),
@@ -3116,6 +3537,8 @@ function createAvatarEngine(canvas, options = {}) {
   const voiceTarget = { ...DEFAULT_VOICE_CAMERA };
   const singCam = { ...DEFAULT_SINGULARITY_CAMERA };
   const singTarget = { ...DEFAULT_SINGULARITY_CAMERA };
+  const horizonCam = { ...DEFAULT_HORIZON_CAMERA };
+  const horizonTarget = { ...DEFAULT_HORIZON_CAMERA };
   const customCam = { ...DEFAULT_CUSTOM_CAMERA };
   const customTarget = { ...DEFAULT_CUSTOM_CAMERA };
 
@@ -3127,6 +3550,7 @@ function createAvatarEngine(canvas, options = {}) {
   let lastDrawNow = 0;
   let simTime = 0;
   let beatCount = 0;
+  let lastBeatPulse = 0;
   let framesRendered = 0;
   let fpsWindowStart = performance.now();
   let fpsWindowFrames = 0;
@@ -3287,17 +3711,31 @@ function createAvatarEngine(canvas, options = {}) {
   }
 
   /**
-   * Adjusts orbit angles by pixel deltas (for interactive preview drag).
+   * Tracks whether the user is actively dragging the preview canvas so idle
+   * Horizon spring-back does not fight pointer input.
+   *
+   * @param {boolean} active
+   * @returns {void}
+   */
+  function setDragging(active) {
+    userDragging = Boolean(active);
+  }
+
+  /**
+   * Adjusts orbit angles or Horizon steer offset by pixel deltas.
    *
    * @param {number} dx
    * @param {number} dy
    * @returns {void}
    */
   function orbitBy(dx, dy) {
-    userDragging = true;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
     if (settings.shader === "singularity") {
       singTarget.yaw -= dx * 0.007;
       singTarget.pitch = Math.max(-1.35, Math.min(1.35, singTarget.pitch + dy * 0.007));
+    } else if (settings.shader === "horizon") {
+      horizonTarget.x = Math.max(-1.0, Math.min(1.0, horizonTarget.x + dx * 0.005));
+      horizonTarget.y = Math.max(-0.55, Math.min(0.65, horizonTarget.y - dy * 0.005));
     } else if (settings.shader === "custom") {
       customTarget.yaw -= dx * 0.006;
       customTarget.pitch = Math.max(-1.25, Math.min(1.25, customTarget.pitch + dy * 0.006));
@@ -3305,11 +3743,10 @@ function createAvatarEngine(canvas, options = {}) {
       voiceTarget.yaw -= dx * 0.006;
       voiceTarget.pitch = Math.max(-1.2, Math.min(1.2, voiceTarget.pitch + dy * 0.006));
     }
-    userDragging = false;
   }
 
   /**
-   * Scales camera orbit distance (for wheel/zoom interaction).
+   * Scales camera orbit distance or Horizon altitude (for wheel/zoom interaction).
    *
    * @param {number} factor
    * @returns {void}
@@ -3318,6 +3755,8 @@ function createAvatarEngine(canvas, options = {}) {
     if (!Number.isFinite(factor) || factor <= 0) return;
     if (settings.shader === "singularity") {
       singTarget.distance = Math.max(4.2, Math.min(15.0, singTarget.distance * factor));
+    } else if (settings.shader === "horizon") {
+      horizonTarget.altitude = Math.max(0.75, Math.min(3.6, horizonTarget.altitude * factor));
     } else if (settings.shader === "custom") {
       customTarget.distance = Math.max(2.0, Math.min(12.0, customTarget.distance * factor));
     } else {
@@ -3333,12 +3772,15 @@ function createAvatarEngine(canvas, options = {}) {
   function resetCamera(allShaders = false) {
     if (allShaders) {
       Object.assign(singTarget, DEFAULT_SINGULARITY_CAMERA);
+      Object.assign(horizonTarget, DEFAULT_HORIZON_CAMERA);
       Object.assign(voiceTarget, DEFAULT_VOICE_CAMERA);
       Object.assign(customTarget, DEFAULT_CUSTOM_CAMERA);
       return;
     }
     if (settings.shader === "singularity") {
       Object.assign(singTarget, DEFAULT_SINGULARITY_CAMERA);
+    } else if (settings.shader === "horizon") {
+      Object.assign(horizonTarget, DEFAULT_HORIZON_CAMERA);
     } else if (settings.shader === "custom") {
       Object.assign(customTarget, DEFAULT_CUSTOM_CAMERA);
     } else {
@@ -3374,9 +3816,11 @@ function createAvatarEngine(canvas, options = {}) {
    */
   function renderFrame(now = performance.now()) {
     if (disposed) return;
+    const safeNow = Number.isFinite(now) ? now : performance.now();
 
     if (!settings.enabled) {
-      lastFrameNow = now;
+      lastFrameNow = safeNow;
+      lastBeatPulse = 0;
       analyzer.reset();
 
       let camUploaded = false;
@@ -3435,20 +3879,23 @@ function createAvatarEngine(canvas, options = {}) {
         }
       }
 
-      finishFrame(now);
+      finishFrame(safeNow);
       return;
     }
 
-    const rawDt = Math.max(0, Math.min((now - lastFrameNow) * 0.001, 0.1));
-    lastFrameNow = now;
-    const motionScale = settings.reducedMotion ? 0.22 : 1.0;
+    const rawDt = Math.max(0, Math.min((safeNow - lastFrameNow) * 0.001, 0.1));
+    lastFrameNow = safeNow;
+    const motionScale = settings.paused ? 0 : settings.reducedMotion ? 0.22 : 1.0;
     const dt = rawDt * motionScale;
     simTime += dt;
     const smooth = 1.0 - Math.exp(-10.0 * rawDt);
 
+    const activeShaderSettings = settings[settings.shader];
     const gain = settings.audio.gain;
     const audioReact = settings.audio.reactivity;
-    const shaderAudioEnabled = settings.audio.reactive;
+    const shaderAudioEnabled = Boolean(
+      settings.audio.reactive && (activeShaderSettings?.audioReactive ?? true)
+    );
 
     let samples = null;
     if (shaderAudioEnabled && audioReader) {
@@ -3492,12 +3939,16 @@ function createAvatarEngine(canvas, options = {}) {
       dt,
     });
 
+    lastBeatPulse = frameAudio.beatPulse;
     if (audioActive && shaderAudioEnabled) {
       beatCount += frameAudio.beatDelta;
     }
 
     // Optional camera background layer
-    const camEnabled = settings.camera.enabled && Boolean(cameraVideo);
+    const shaderCameraEnabled = Boolean(
+      settings.camera.enabled && (activeShaderSettings?.cameraEnabled ?? true)
+    );
+    const camEnabled = shaderCameraEnabled && Boolean(cameraVideo);
     let camUploaded = false;
     if (camEnabled) {
       try {
@@ -3518,7 +3969,7 @@ function createAvatarEngine(canvas, options = {}) {
     }
     const frameCamera = computeFrameCameraUniforms({
       cameraActive: camEnabled,
-      shaderCameraEnabled: settings.camera.enabled,
+      shaderCameraEnabled,
       hasFrame: camUploaded,
       opacity: settings.camera.opacity,
       blendMode: settings.camera.blendMode,
@@ -3598,6 +4049,35 @@ function createAvatarEngine(canvas, options = {}) {
       gl.uniform1f(uSingularity.audioActive, frameAudio.audioActive);
       gl.uniform1f(uSingularity.audioReact, frameAudio.audioReact);
       gl.uniform1i(uSingularity.audioTex, 0);
+    } else if (settings.shader === "horizon") {
+      if (!userDragging) {
+        const spring = 1.0 - Math.exp(-1.8 * dt);
+        horizonTarget.x += (0 - horizonTarget.x) * spring;
+        horizonTarget.y += (0 - horizonTarget.y) * spring;
+      }
+      horizonCam.x += (horizonTarget.x - horizonCam.x) * smooth;
+      horizonCam.y += (horizonTarget.y - horizonCam.y) * smooth;
+      horizonCam.altitude += (horizonTarget.altitude - horizonCam.altitude) * smooth;
+
+      gl.useProgram(programs.horizon);
+      gl.uniform2f(uHorizon.resolution, canvas.width, canvas.height);
+      gl.uniform1f(uHorizon.time, simTime);
+      gl.uniform4f(
+        uHorizon.audio,
+        frameAudio.audio[0],
+        frameAudio.audio[1],
+        frameAudio.audio[2],
+        frameAudio.audio[3]
+      );
+      gl.uniform1f(uHorizon.beatPulse, frameAudio.beatPulse);
+      gl.uniform1f(uHorizon.audioActive, frameAudio.audioActive);
+      gl.uniform1f(uHorizon.audioReact, frameAudio.audioReact);
+      gl.uniform1i(uHorizon.audioTex, 0);
+      gl.uniform2f(uHorizon.steer, horizonCam.x, horizonCam.y);
+      gl.uniform1f(uHorizon.speed, settings.horizon.speed);
+      gl.uniform1f(uHorizon.peaks, settings.horizon.peaks);
+      gl.uniform1f(uHorizon.altitude, horizonCam.altitude);
+      gl.uniform1i(uHorizon.palette, settings.horizon.palette);
     } else if (settings.shader === "custom") {
       if (!userDragging) {
         const drift = 0.06 + (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.25 * audioReact : 0);
@@ -3705,7 +4185,7 @@ function createAvatarEngine(canvas, options = {}) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    finishFrame(now);
+    finishFrame(safeNow);
   }
 
   function clearLoopTimers() {
@@ -3838,7 +4318,7 @@ function createAvatarEngine(canvas, options = {}) {
     return stream;
   }
 
-  /** @returns {{ running: boolean, fps: number, framesRendered: number, shader: string, width: number, height: number }} */
+  /** @returns {{ running: boolean, fps: number, framesRendered: number, shader: string, width: number, height: number, beatPulse: number }} */
   function getStats() {
     return {
       running,
@@ -3847,6 +4327,7 @@ function createAvatarEngine(canvas, options = {}) {
       shader: settings.shader,
       width: canvas.width,
       height: canvas.height,
+      beatPulse: lastBeatPulse,
     };
   }
 
@@ -3861,6 +4342,7 @@ function createAvatarEngine(canvas, options = {}) {
     }
     gl.deleteProgram(programs.voice);
     gl.deleteProgram(programs.singularity);
+    gl.deleteProgram(programs.horizon);
     if (programs.custom) gl.deleteProgram(programs.custom);
     gl.deleteProgram(programs.cameraPrep);
     gl.deleteProgram(programs.composite);
@@ -3883,6 +4365,7 @@ function createAvatarEngine(canvas, options = {}) {
     setSize,
     orbitBy,
     zoomBy,
+    setDragging,
     resetCamera,
     renderFrame,
     start,
@@ -3912,7 +4395,7 @@ const VIRTUAL_CAMERA_ID = "shader-avatar-cam";
  * Virtual camera label shown in browser video-call device pickers.
  * @type {string}
  */
-const VIRTUAL_CAMERA_LABEL = "Shader Avatar Camera (Voice Orb / Singularity)";
+const VIRTUAL_CAMERA_LABEL = "Shader Avatar Camera";
 
 /**
  * Virtual microphone `deviceId` exposed in `enumerateDevices()`.
@@ -4385,10 +4868,12 @@ function createAvatarMediaBridge(options) {
     const pipelineMuted = hasLivePipeline && typeof primaryAudioPipeline?.isMuted === "function"
       ? primaryAudioPipeline.isMuted()
       : settings.audio.mode === "mute";
+    const activeShaderAudioEnabled = settings[settings.shader]?.audioReactive !== false;
     const audioReactiveRunning = Boolean(
       settings.enabled &&
       hasLivePipeline &&
       settings.audio.reactive &&
+      activeShaderAudioEnabled &&
       !pipelineMuted &&
       audioContextState === "running"
     );

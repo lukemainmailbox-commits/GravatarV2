@@ -291,12 +291,13 @@ export async function updateExtensionBadge(enabled, root = globalThis) {
  */
 export async function openExtensionOptions(fallbackUrl = "options.html", root = globalThis) {
   const api = getWebExtApi(root);
-  const hasHash = typeof fallbackUrl === "string" && fallbackUrl.includes("#");
+  const isCustomTarget = typeof fallbackUrl === "string" &&
+    (fallbackUrl.includes("#") || fallbackUrl.includes("?") || fallbackUrl !== "options.html");
   const resolvedUrl = api?.runtime && typeof api.runtime.getURL === "function"
     ? api.runtime.getURL(fallbackUrl)
     : fallbackUrl;
 
-  if (hasHash) {
+  if (isCustomTarget) {
     if (api?.tabs && typeof api.tabs.create === "function") {
       try {
         await api.tabs.create({ url: resolvedUrl });

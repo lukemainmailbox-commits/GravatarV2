@@ -1,3 +1,5 @@
+import { AUDIO_TEX_WIDTH, packAudioTextureData } from "../audio-analysis.js";
+import { createAudioCaptureController } from "../audio-capture.js";
 import { createAvatarAudioPipeline } from "../avatar-audio-pipeline.js";
 import { createCameraCaptureController } from "../camera-capture.js";
 import { createAvatarEngine } from "../avatar-engine.js";
@@ -44,6 +46,7 @@ import { MAX_CUSTOM_PROMPT_LENGTH } from "../shaders/custom-shader-validator.js"
  * @property {(msg: string) => boolean} [confirmFn]
  * @property {typeof createAvatarEngine} [engineFactory]
  * @property {typeof createAvatarAudioPipeline} [audioPipelineFactory]
+ * @property {typeof createAudioCaptureController} [audioCaptureFactory]
  * @property {typeof createCameraCaptureController} [cameraCaptureFactory]
  * @property {MediaDevices | null} [mediaDevices]
  * @property {(fn: () => void, ms: number) => any} [setTimeoutFn]
@@ -120,6 +123,7 @@ export function createPopupController(deps = {}) {
   const root = deps.root ?? win;
   const engineFactory = deps.engineFactory ?? createAvatarEngine;
   const audioPipelineFactory = deps.audioPipelineFactory ?? createAvatarAudioPipeline;
+  const audioCaptureFactory = deps.audioCaptureFactory ?? createAudioCaptureController;
   const cameraCaptureFactory = deps.cameraCaptureFactory ?? createCameraCaptureController;
   const mediaDevices = deps.mediaDevices !== undefined
     ? deps.mediaDevices
@@ -146,6 +150,8 @@ export function createPopupController(deps = {}) {
 
   const el = {
     statusDot: /** @type {HTMLElement} */ (doc.getElementById("status-dot")),
+    beatDot: /** @type {HTMLElement | null} */ (doc.getElementById("beat-dot")),
+    pauseBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("pause-btn")),
     enabledBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("enabled-btn")),
     errorBox: /** @type {HTMLElement} */ (doc.getElementById("popup-error")),
     errorText: /** @type {HTMLElement | null} */ (doc.getElementById("popup-error-text")),
@@ -153,18 +159,23 @@ export function createPopupController(deps = {}) {
     statusLine: /** @type {HTMLElement} */ (doc.getElementById("popup-status")),
     previewFrame: /** @type {HTMLElement | null} */ (doc.getElementById("preview-frame")),
     previewPausedBadge: /** @type {HTMLElement | null} */ (doc.getElementById("preview-paused-badge")),
+    fsExitBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("fs-exit-btn")),
     canvas: /** @type {HTMLCanvasElement} */ (doc.getElementById("preview-canvas")),
     previewFps: /** @type {HTMLElement} */ (doc.getElementById("preview-fps")),
     resetViewBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("reset-view-btn")),
     testMicBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("test-mic-btn")),
+    testTabAudioBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("test-tab-audio-btn")),
     testCamBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("test-cam-btn")),
     motionBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("motion-btn")),
+    fullscreenBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("fullscreen-btn")),
     interceptMode: /** @type {HTMLSelectElement} */ (doc.getElementById("intercept-mode")),
     tabVoice: /** @type {HTMLButtonElement} */ (doc.getElementById("tab-voice")),
     tabSingularity: /** @type {HTMLButtonElement} */ (doc.getElementById("tab-singularity")),
+    tabHorizon: /** @type {HTMLButtonElement | null} */ (doc.getElementById("tab-horizon")),
     tabCustom: /** @type {HTMLButtonElement | null} */ (doc.getElementById("tab-custom")),
     panelVoice: /** @type {HTMLElement} */ (doc.getElementById("panel-voice")),
     panelSingularity: /** @type {HTMLElement} */ (doc.getElementById("panel-singularity")),
+    panelHorizon: /** @type {HTMLElement | null} */ (doc.getElementById("panel-horizon")),
     panelCustom: /** @type {HTMLElement | null} */ (doc.getElementById("panel-custom")),
     customPrompt: /** @type {HTMLTextAreaElement | null} */ (doc.getElementById("custom-prompt")),
     customPromptCount: /** @type {HTMLElement | null} */ (doc.getElementById("custom-prompt-count")),
@@ -187,6 +198,23 @@ export function createPopupController(deps = {}) {
     singSpinVal: /** @type {HTMLElement} */ (doc.getElementById("singularity-spin-val")),
     singGravity: /** @type {HTMLInputElement} */ (doc.getElementById("singularity-gravity")),
     singGravityVal: /** @type {HTMLElement} */ (doc.getElementById("singularity-gravity-val")),
+    horizonPalette: /** @type {HTMLSelectElement | null} */ (doc.getElementById("horizon-palette")),
+    horizonSpeed: /** @type {HTMLInputElement | null} */ (doc.getElementById("horizon-speed")),
+    horizonSpeedVal: /** @type {HTMLElement | null} */ (doc.getElementById("horizon-speed-val")),
+    horizonPeaks: /** @type {HTMLInputElement | null} */ (doc.getElementById("horizon-peaks")),
+    horizonPeaksVal: /** @type {HTMLElement | null} */ (doc.getElementById("horizon-peaks-val")),
+    audioToggles: {
+      voice: /** @type {HTMLInputElement | null} */ (doc.getElementById("voice-audio-toggle")),
+      singularity: /** @type {HTMLInputElement | null} */ (doc.getElementById("singularity-audio-toggle")),
+      horizon: /** @type {HTMLInputElement | null} */ (doc.getElementById("horizon-audio-toggle")),
+      custom: /** @type {HTMLInputElement | null} */ (doc.getElementById("custom-audio-toggle")),
+    },
+    cameraToggles: {
+      voice: /** @type {HTMLInputElement | null} */ (doc.getElementById("voice-camera-toggle")),
+      singularity: /** @type {HTMLInputElement | null} */ (doc.getElementById("singularity-camera-toggle")),
+      horizon: /** @type {HTMLInputElement | null} */ (doc.getElementById("horizon-camera-toggle")),
+      custom: /** @type {HTMLInputElement | null} */ (doc.getElementById("custom-camera-toggle")),
+    },
     audioReactive: /** @type {HTMLInputElement} */ (doc.getElementById("audio-reactive")),
     audioMode: /** @type {HTMLSelectElement} */ (doc.getElementById("audio-mode")),
     audioDevice: /** @type {HTMLSelectElement | null} */ (doc.getElementById("audio-device")),
@@ -194,6 +222,7 @@ export function createPopupController(deps = {}) {
     audioGainVal: /** @type {HTMLElement} */ (doc.getElementById("audio-gain-val")),
     audioReact: /** @type {HTMLInputElement} */ (doc.getElementById("audio-react")),
     audioReactVal: /** @type {HTMLElement} */ (doc.getElementById("audio-react-val")),
+    audioMeter: /** @type {HTMLCanvasElement | null} */ (doc.getElementById("audio-meter")),
     audioLevelMeter: /** @type {HTMLElement | null} */ (doc.getElementById("audio-level-meter")),
     audioLevelFill: /** @type {HTMLElement | null} */ (doc.getElementById("audio-level-fill")),
     audioHint: /** @type {HTMLElement | null} */ (doc.getElementById("audio-hint")),
@@ -207,6 +236,7 @@ export function createPopupController(deps = {}) {
     camHint: /** @type {HTMLElement | null} */ (doc.getElementById("cam-hint")),
     outResolution: /** @type {HTMLSelectElement} */ (doc.getElementById("out-resolution")),
     outFps: /** @type {HTMLSelectElement} */ (doc.getElementById("out-fps")),
+    shortcutsToggle: /** @type {HTMLInputElement | null} */ (doc.getElementById("shortcuts-toggle")),
     exportBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("export-btn")),
     importBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("import-btn")),
     importFile: /** @type {HTMLInputElement} */ (doc.getElementById("import-file")),
@@ -247,6 +277,149 @@ export function createPopupController(deps = {}) {
   /** @type {any} */
   let resetConfirmTimer = null;
   let cleanedUp = false;
+  const meterCtx = el.audioMeter && typeof el.audioMeter.getContext === "function"
+    ? el.audioMeter.getContext("2d")
+    : null;
+  const audioTexBuf = new Uint8Array(AUDIO_TEX_WIDTH * 2);
+  let tabAudioActive = false;
+
+  const audioCapture = audioCaptureFactory({
+    mediaDevices,
+    onStateChange(state) {
+      tabAudioActive = Boolean(state.active && state.mode === "tab");
+      if (el.testTabAudioBtn) {
+        el.testTabAudioBtn.setAttribute("aria-pressed", String(tabAudioActive));
+        el.testTabAudioBtn.textContent = tabAudioActive ? "Stop Tab Audio" : "Device / Tab";
+      }
+      if (!tabAudioActive && (!testAudioPipeline || testAudioPipeline.isDisposed())) {
+        if (engine) engine.setAudioReader(null);
+        updateAudioLevelMeter(null);
+        drawAudioMeter(null, false);
+        updateBeatDot(0);
+      }
+    },
+  });
+
+  function isLiveAudioPreviewActive() {
+    return Boolean(tabAudioActive || (testAudioPipeline && !testAudioPipeline.isDisposed()));
+  }
+
+  function isActiveShaderAudioReactive() {
+    const activeShaderSettings = settings[settings.shader];
+    return Boolean(settings.audio.reactive && (activeShaderSettings?.audioReactive ?? true));
+  }
+
+  function updateBeatDot(beatPulse) {
+    if (!el.beatDot) return;
+    const show = Boolean(
+      !settings.reducedMotion &&
+      isLiveAudioPreviewActive() &&
+      isActiveShaderAudioReactive()
+    );
+    el.beatDot.classList.toggle("visible", show);
+    if (!show || !el.beatDot.style) return;
+    const pulse = Number.isFinite(beatPulse) ? Math.max(0, Math.min(1, beatPulse)) : 0;
+    el.beatDot.style.opacity = String(0.25 + 0.75 * pulse);
+    el.beatDot.style.transform = `scale(${1 + 0.55 * pulse})`;
+  }
+
+  function drawAudioMeter(samples, active) {
+    if (!meterCtx || !el.audioMeter) return;
+    const w = el.audioMeter.width || 140;
+    const h = el.audioMeter.height || 24;
+    meterCtx.clearRect(0, 0, w, h);
+
+    if (!active || !samples) {
+      meterCtx.fillStyle = "#1e293b";
+      meterCtx.fillRect(4, h - 4, w - 8, 2);
+      return;
+    }
+
+    packAudioTextureData(samples.freqData, samples.timeData, settings.audio.gain, true, audioTexBuf);
+    const bars = 24;
+    const barW = (w - 8) / bars;
+    const usableBins = 220;
+    for (let i = 0; i < bars; i++) {
+      const binStart = Math.floor((i / bars) * usableBins);
+      const binEnd = Math.max(binStart + 1, Math.floor(((i + 1) / bars) * usableBins));
+      let sum = 0;
+      for (let b = binStart; b < binEnd; b++) sum += audioTexBuf[b];
+      const level = sum / ((binEnd - binStart) * 255);
+      const barH = Math.max(2, Math.round(level * (h - 4)));
+      const hue = 195 + (i / bars) * 125;
+      meterCtx.fillStyle = `hsl(${hue}, 92%, ${48 + level * 20}%)`;
+      meterCtx.fillRect(4 + i * barW, h - 2 - barH, Math.max(2, barW - 1.5), barH);
+    }
+  }
+
+  function isFullscreenActive() {
+    return Boolean(doc?.fullscreenElement || /** @type {any} */ (doc)?.webkitFullscreenElement);
+  }
+
+  function syncFullscreenUI() {
+    const active = isFullscreenActive();
+    el.fullscreenBtn?.setAttribute("aria-pressed", String(active));
+    if (el.fsExitBtn) el.fsExitBtn.hidden = !active;
+    if (engine) {
+      if (active) {
+        const w = el.previewFrame?.clientWidth || win?.innerWidth || el.canvas.width;
+        const h = el.previewFrame?.clientHeight || win?.innerHeight || el.canvas.height;
+        engine.setSize(w, h);
+      } else {
+        engine.setSize(el.canvas.width, el.canvas.height);
+      }
+    }
+  }
+
+  async function toggleFullscreen() {
+    if (isActionPopup) {
+      await openExtensionOptions("popup.html?standalone=1", root);
+      return;
+    }
+    try {
+      if (isFullscreenActive()) {
+        if (typeof doc.exitFullscreen === "function") {
+          await doc.exitFullscreen();
+        } else if (typeof /** @type {any} */ (doc).webkitExitFullscreen === "function") {
+          /** @type {any} */ (doc).webkitExitFullscreen();
+        }
+      } else if (el.previewFrame) {
+        const frameAny = /** @type {any} */ (el.previewFrame);
+        if (typeof frameAny.requestFullscreen === "function") {
+          await frameAny.requestFullscreen();
+        } else if (typeof frameAny.webkitRequestFullscreen === "function") {
+          frameAny.webkitRequestFullscreen();
+        }
+      }
+    } catch {
+      // Ignore browser-rejected fullscreen attempts
+    }
+    syncFullscreenUI();
+  }
+
+  async function toggleTabAudio() {
+    if (isActionPopup) {
+      await openExtensionOptions("popup.html?standalone=1#tab-audio", root);
+      return;
+    }
+    showError("");
+    if (tabAudioActive) {
+      await audioCapture.stop();
+      return;
+    }
+    await stopTestAudio();
+    const res = await audioCapture.startTab();
+    if (!res.ok) {
+      tabAudioActive = false;
+      el.testTabAudioBtn?.setAttribute("aria-pressed", "false");
+      if (el.testTabAudioBtn) el.testTabAudioBtn.textContent = "Device / Tab";
+      showError(res.error || "Tab/system audio share was cancelled or blocked.");
+      return;
+    }
+    if (engine) {
+      engine.setAudioReader(() => audioCapture.readSamples());
+    }
+  }
 
   function isLlmConfigured(cfg) {
     if (!cfg || typeof cfg !== "object") return false;
@@ -401,7 +574,7 @@ export function createPopupController(deps = {}) {
   function updateAudioLevelMeter(samples) {
     if (!el.audioLevelMeter && !el.audioLevelFill) return;
     let pct = 0;
-    if (samples && samples.timeData && samples.timeData.length > 0 && settings.audio.reactive) {
+    if (samples && samples.timeData && samples.timeData.length > 0 && isActiveShaderAudioReactive()) {
       let sq = 0;
       const td = samples.timeData;
       for (let i = 0; i < td.length; i++) {
@@ -448,6 +621,9 @@ export function createPopupController(deps = {}) {
     if (!mediaDevices || typeof mediaDevices.getUserMedia !== "function") {
       showError("Audio input not supported in this browser.");
       return;
+    }
+    if (tabAudioActive) {
+      await audioCapture.stop();
     }
     await stopTestAudio();
     const deviceId = settings.audio.deviceId;
@@ -538,9 +714,13 @@ export function createPopupController(deps = {}) {
     el.statusDot.classList.toggle("active", settings.enabled);
     el.enabledBtn.setAttribute("aria-pressed", String(settings.enabled));
     el.enabledBtn.textContent = settings.enabled ? "Avatar On" : "Avatar Off";
+    el.pauseBtn?.setAttribute("aria-pressed", String(settings.paused));
+    if (el.pauseBtn) {
+      el.pauseBtn.textContent = settings.paused ? "Resume" : "Pause";
+    }
     el.previewFrame?.classList?.toggle("is-paused", !settings.enabled);
     if (el.previewPausedBadge) {
-      el.previewPausedBadge.hidden = settings.enabled;
+      el.previewPausedBadge.hidden = settings.enabled && !settings.paused;
     }
 
     el.motionBtn.setAttribute("aria-pressed", String(settings.reducedMotion));
@@ -550,6 +730,7 @@ export function createPopupController(deps = {}) {
 
     const isVoice = settings.shader === "voice";
     const isSing = settings.shader === "singularity";
+    const isHorizon = settings.shader === "horizon";
     const isCustom = settings.shader === "custom";
 
     el.tabVoice.classList.toggle("active", isVoice);
@@ -563,6 +744,14 @@ export function createPopupController(deps = {}) {
     el.tabSingularity.tabIndex = isSing ? 0 : -1;
     el.panelSingularity.classList.toggle("hidden", !isSing);
     el.panelSingularity.hidden = !isSing;
+
+    if (el.tabHorizon && el.panelHorizon) {
+      el.tabHorizon.classList.toggle("active", isHorizon);
+      el.tabHorizon.setAttribute("aria-selected", String(isHorizon));
+      el.tabHorizon.tabIndex = isHorizon ? 0 : -1;
+      el.panelHorizon.classList.toggle("hidden", !isHorizon);
+      el.panelHorizon.hidden = !isHorizon;
+    }
 
     if (el.tabCustom && el.panelCustom) {
       el.tabCustom.classList.toggle("active", isCustom);
@@ -630,12 +819,29 @@ export function createPopupController(deps = {}) {
     syncRangeReadout(el.singSpin, el.singSpinVal, (v) => v.toFixed(2));
     syncRangeReadout(el.singGravity, el.singGravityVal, (v) => v.toFixed(2));
 
+    if (el.horizonPalette) el.horizonPalette.value = String(settings.horizon.palette);
+    if (el.horizonSpeed) {
+      el.horizonSpeed.value = String(settings.horizon.speed);
+      syncRangeReadout(el.horizonSpeed, el.horizonSpeedVal, (v) => v.toFixed(2));
+    }
+    if (el.horizonPeaks) {
+      el.horizonPeaks.value = String(settings.horizon.peaks);
+      syncRangeReadout(el.horizonPeaks, el.horizonPeaksVal, (v) => v.toFixed(2));
+    }
+
+    for (const shaderId of ["voice", "singularity", "horizon", "custom"]) {
+      const aEl = el.audioToggles[shaderId];
+      if (aEl) aEl.checked = settings[shaderId].audioReactive;
+      const cEl = el.cameraToggles[shaderId];
+      if (cEl) cEl.checked = settings[shaderId].cameraEnabled;
+    }
+
     el.audioReactive.checked = settings.audio.reactive;
     el.audioMode.value = settings.audio.mode;
     if (el.audioDevice) el.audioDevice.value = settings.audio.deviceId;
     el.audioGain.value = String(settings.audio.gain);
     el.audioReact.value = String(settings.audio.reactivity);
-    syncRangeReadout(el.audioGain, el.audioGainVal, (v) => `${v.toFixed(1)}x`, (v) => `${v.toFixed(1)} times`);
+    syncRangeReadout(el.audioGain, el.audioGainVal, (v) => `${v.toFixed(2)}x`, (v) => `${v.toFixed(2)} times`);
     syncRangeReadout(el.audioReact, el.audioReactVal, (v) => v.toFixed(2));
 
     const audioControlsDisabled = !settings.audio.reactive;
@@ -670,18 +876,23 @@ export function createPopupController(deps = {}) {
 
     el.outResolution.value = settings.resolution;
     el.outFps.value = String(settings.fps);
+    if (el.shortcutsToggle) el.shortcutsToggle.checked = settings.shortcutsEnabled;
 
-    const shaderLabel = isVoice ? "Voice Orb" : isSing ? "Singularity" : "Custom AI";
+    const shaderLabel = formatShaderLabel(settings.shader);
     el.canvas.setAttribute(
       "aria-label",
-      `${shaderLabel} WebGL2 live preview. Drag or use arrow keys to orbit, scroll or plus/minus to zoom, R to reset.`
+      `${shaderLabel} WebGL2 live preview. Drag or use arrow keys to orbit, scroll or plus/minus to zoom, double-click or R to reset.`
     );
 
+    if (engine) {
+      updateBeatDot(engine.getStats().beatPulse);
+    }
     syncAudioHints();
   }
 
   function formatShaderLabel(shaderId) {
     if (shaderId === "singularity") return "Singularity";
+    if (shaderId === "horizon") return "Sonic Horizon";
     if (shaderId === "custom") return "Custom AI";
     return "Voice Orb";
   }
@@ -926,13 +1137,52 @@ export function createPopupController(deps = {}) {
     }
   }
 
+  function handleWindowKeydown(e) {
+    if (!settings.shortcutsEnabled) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = String(e.target?.tagName ?? "").toUpperCase();
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    const key = String(e.key ?? "");
+    const lower = key.toLowerCase();
+    if (key === "1") {
+      void applyPatch({ shader: "voice" });
+    } else if (key === "2") {
+      void applyPatch({ shader: "singularity" });
+    } else if (key === "3") {
+      void applyPatch({ shader: "horizon" });
+    } else if (key === "4") {
+      void applyPatch({ shader: "custom" });
+    } else if (lower === "p") {
+      e.preventDefault?.();
+      void applyPatch({ paused: !settings.paused });
+    } else if (lower === "f") {
+      e.preventDefault?.();
+      void toggleFullscreen();
+    }
+  }
+
   function bindEvents() {
     el.enabledBtn.addEventListener("click", () => {
       void applyPatch({ enabled: !settings.enabled });
     });
 
+    el.pauseBtn?.addEventListener("click", () => {
+      void applyPatch({ paused: !settings.paused });
+    });
+
     el.motionBtn.addEventListener("click", () => {
       void applyPatch({ reducedMotion: !settings.reducedMotion });
+    });
+
+    el.fullscreenBtn?.addEventListener("click", () => {
+      void toggleFullscreen();
+    });
+    el.fsExitBtn?.addEventListener("click", () => {
+      void toggleFullscreen();
+    });
+
+    el.shortcutsToggle?.addEventListener("change", () => {
+      void applyPatch({ shortcutsEnabled: Boolean(el.shortcutsToggle?.checked) });
     });
 
     el.interceptMode.addEventListener("change", () => {
@@ -945,9 +1195,10 @@ export function createPopupController(deps = {}) {
 
     el.tabVoice.addEventListener("click", () => selectShader("voice"));
     el.tabSingularity.addEventListener("click", () => selectShader("singularity"));
+    el.tabHorizon?.addEventListener("click", () => selectShader("horizon"));
     el.tabCustom?.addEventListener("click", () => selectShader("custom"));
 
-    const tabs = [el.tabVoice, el.tabSingularity, el.tabCustom].filter(Boolean);
+    const tabs = [el.tabVoice, el.tabSingularity, el.tabHorizon, el.tabCustom].filter(Boolean);
     tabs.forEach((tab, idx) => {
       tab.addEventListener("keydown", (e) => {
         let targetIdx = -1;
@@ -958,7 +1209,7 @@ export function createPopupController(deps = {}) {
         if (targetIdx !== -1) {
           e.preventDefault();
           tabs[targetIdx].focus();
-          selectShader(/** @type {"voice" | "singularity" | "custom"} */ (tabs[targetIdx].dataset.shader));
+          selectShader(/** @type {"voice" | "singularity" | "horizon" | "custom"} */ (tabs[targetIdx].dataset.shader));
         }
       });
     });
@@ -1189,6 +1440,31 @@ export function createPopupController(deps = {}) {
       void applyPatch({ singularity: { gravity: Number(el.singGravity.value) } });
     });
 
+    el.horizonPalette?.addEventListener("change", () => {
+      void applyPatch({ horizon: { palette: Number(el.horizonPalette?.value) } });
+    });
+    el.horizonSpeed?.addEventListener("input", () => {
+      void applyPatch({ horizon: { speed: Number(el.horizonSpeed?.value) } }, { debounceMs: 250 });
+    });
+    el.horizonSpeed?.addEventListener("change", () => {
+      void applyPatch({ horizon: { speed: Number(el.horizonSpeed?.value) } });
+    });
+    el.horizonPeaks?.addEventListener("input", () => {
+      void applyPatch({ horizon: { peaks: Number(el.horizonPeaks?.value) } }, { debounceMs: 250 });
+    });
+    el.horizonPeaks?.addEventListener("change", () => {
+      void applyPatch({ horizon: { peaks: Number(el.horizonPeaks?.value) } });
+    });
+
+    for (const shaderId of ["voice", "singularity", "horizon", "custom"]) {
+      el.audioToggles[shaderId]?.addEventListener("change", () => {
+        void applyPatch({ [shaderId]: { audioReactive: Boolean(el.audioToggles[shaderId]?.checked) } });
+      });
+      el.cameraToggles[shaderId]?.addEventListener("change", () => {
+        void applyPatch({ [shaderId]: { cameraEnabled: Boolean(el.cameraToggles[shaderId]?.checked) } });
+      });
+    }
+
     el.audioReactive.addEventListener("change", () => {
       void applyPatch({ audio: { reactive: el.audioReactive.checked } });
     });
@@ -1260,6 +1536,10 @@ export function createPopupController(deps = {}) {
       await startTestAudio();
     });
 
+    el.testTabAudioBtn?.addEventListener("click", () => {
+      void toggleTabAudio();
+    });
+
     el.testCamBtn.addEventListener("click", async () => {
       showError("");
       if (cameraCapture.getState().active) {
@@ -1286,6 +1566,7 @@ export function createPopupController(deps = {}) {
     let lastY = 0;
     const endDrag = (e) => {
       dragging = false;
+      engine?.setDragging?.(false);
       if (
         e &&
         typeof e.pointerId === "number" &&
@@ -1302,6 +1583,7 @@ export function createPopupController(deps = {}) {
     };
     el.canvas.addEventListener("pointerdown", (e) => {
       dragging = true;
+      engine?.setDragging?.(true);
       lastX = e.clientX;
       lastY = e.clientY;
       if (typeof el.canvas.setPointerCapture === "function" && typeof e.pointerId === "number") {
@@ -1322,6 +1604,10 @@ export function createPopupController(deps = {}) {
     el.canvas.addEventListener("pointercancel", endDrag);
     el.canvas.addEventListener("lostpointercapture", () => {
       dragging = false;
+      engine?.setDragging?.(false);
+    });
+    el.canvas.addEventListener("dblclick", () => {
+      if (engine) engine.resetCamera();
     });
     el.canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
@@ -1453,6 +1739,9 @@ export function createPopupController(deps = {}) {
       void openExtensionOptions("options.html", root);
     });
 
+    doc?.addEventListener?.("fullscreenchange", syncFullscreenUI);
+    doc?.addEventListener?.("webkitfullscreenchange", syncFullscreenUI);
+    win?.addEventListener?.("keydown", handleWindowKeydown);
     win?.addEventListener?.("pagehide", cleanup);
   }
 
@@ -1486,8 +1775,12 @@ export function createPopupController(deps = {}) {
       detachCamVideoListeners();
       detachCamVideoListeners = null;
     }
+    doc?.removeEventListener?.("fullscreenchange", syncFullscreenUI);
+    doc?.removeEventListener?.("webkitfullscreenchange", syncFullscreenUI);
+    win?.removeEventListener?.("keydown", handleWindowKeydown);
     win?.removeEventListener?.("pagehide", cleanup);
     void stopTestAudio();
+    void audioCapture.destroy();
     void cameraCapture.destroy();
     if (engine) {
       engine.dispose();
@@ -1582,10 +1875,17 @@ export function createPopupController(deps = {}) {
           const frame = cameraCapture.getFrame();
           engine.setCameraVideo(frame ? frame.video : null);
         }
-        if (testAudioPipeline && !testAudioPipeline.isDisposed()) {
-          updateAudioLevelMeter(testAudioPipeline.readSamples());
+        const liveSamples = tabAudioActive
+          ? audioCapture.readSamples()
+          : (testAudioPipeline && !testAudioPipeline.isDisposed() ? testAudioPipeline.readSamples() : null);
+        if (liveSamples) {
+          updateAudioLevelMeter(liveSamples);
+          drawAudioMeter(liveSamples, isActiveShaderAudioReactive());
+        } else {
+          drawAudioMeter(null, false);
         }
         const stats = engine.getStats();
+        updateBeatDot(stats.beatPulse);
         el.previewFps.textContent = stats.fps > 0 ? `${stats.fps} FPS` : "-- FPS";
       }, 250);
     } catch (err) {
@@ -1595,6 +1895,11 @@ export function createPopupController(deps = {}) {
 
     await refreshAudioDevices();
     await refreshTabStatus();
+
+    if (!isActionPopup && win?.location?.hash === "#tab-audio" && el.testTabAudioBtn) {
+      el.testTabAudioBtn.focus?.();
+      el.statusLine.textContent = "Click Device / Tab to capture browser tab or system audio for preview.";
+    }
   }
 
   return {

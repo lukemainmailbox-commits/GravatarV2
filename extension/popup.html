@@ -3,18 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Shader Avatar — Voice Orb, Singularity &amp; Custom</title>
+  <title>Shader Avatar — Voice Orb, Singularity, Horizon &amp; Custom</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
   <header class="popup-header">
     <div class="brand">
       <span id="status-dot" class="status-dot" aria-hidden="true"></span>
+      <span id="beat-dot" class="beat-dot" aria-hidden="true"></span>
       <h1>Shader Avatar</h1>
     </div>
-    <button id="enabled-btn" class="toggle-pill" type="button" aria-pressed="true">
-      Avatar On
-    </button>
+    <div class="header-actions">
+      <button id="pause-btn" class="toggle-pill" type="button" aria-pressed="false" title="Pause or resume animation (P)">
+        Pause
+      </button>
+      <button id="enabled-btn" class="toggle-pill" type="button" aria-pressed="true">
+        Avatar On
+      </button>
+    </div>
   </header>
 
   <main id="popup-main" class="popup-main">
@@ -40,6 +46,7 @@
             aria-label="Voice Orb WebGL2 live preview. Drag or use arrow keys to orbit, scroll or plus/minus to zoom, R to reset."
           ></canvas>
           <span id="preview-paused-badge" class="preview-paused-badge" aria-hidden="true" hidden>PAUSED</span>
+          <button id="fs-exit-btn" type="button" class="hud-btn fs-exit-btn" hidden>Exit Fullscreen</button>
           <div class="preview-hud">
             <span id="preview-fps" aria-hidden="true">-- FPS</span>
             <span class="preview-note" aria-hidden="true">Preview view only</span>
@@ -51,11 +58,17 @@
           <button id="test-mic-btn" type="button" class="action-btn" aria-pressed="false">
             Test Mic
           </button>
+          <button id="test-tab-audio-btn" type="button" class="action-btn" aria-pressed="false">
+            Device / Tab
+          </button>
           <button id="test-cam-btn" type="button" class="action-btn" aria-pressed="false">
             Test Camera
           </button>
           <button id="motion-btn" type="button" class="action-btn" aria-pressed="false">
             Reduce Motion
+          </button>
+          <button id="fullscreen-btn" type="button" class="action-btn" aria-pressed="false" title="Toggle fullscreen (F)">
+            Fullscreen
           </button>
         </div>
       </section>
@@ -93,6 +106,18 @@
         data-shader="singularity"
       >
         Singularity
+      </button>
+      <button
+        id="tab-horizon"
+        class="tab-btn"
+        type="button"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-horizon"
+        tabindex="-1"
+        data-shader="horizon"
+      >
+        Sonic Horizon
       </button>
       <button
         id="tab-custom"
@@ -135,6 +160,16 @@
         <input id="voice-glow" type="range" min="0.3" max="2.0" step="0.05" value="1.0" />
         <span id="voice-glow-val" class="val" aria-hidden="true">1.00</span>
       </div>
+      <div class="check-grid">
+        <div class="check-row">
+          <input id="voice-audio-toggle" type="checkbox" data-audio-toggle="voice" checked />
+          <label for="voice-audio-toggle">Sound</label>
+        </div>
+        <div class="check-row">
+          <input id="voice-camera-toggle" type="checkbox" data-camera-toggle="voice" checked />
+          <label for="voice-camera-toggle">Camera</label>
+        </div>
+      </div>
     </section>
 
     <!-- Singularity Controls -->
@@ -164,6 +199,57 @@
         <label for="singularity-gravity">Gravity</label>
         <input id="singularity-gravity" type="range" min="0.5" max="1.8" step="0.05" value="1.0" />
         <span id="singularity-gravity-val" class="val" aria-hidden="true">1.00</span>
+      </div>
+      <div class="check-grid">
+        <div class="check-row">
+          <input id="singularity-audio-toggle" type="checkbox" data-audio-toggle="singularity" checked />
+          <label for="singularity-audio-toggle">Sound</label>
+        </div>
+        <div class="check-row">
+          <input id="singularity-camera-toggle" type="checkbox" data-camera-toggle="singularity" checked />
+          <label for="singularity-camera-toggle">Camera</label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sonic Horizon Controls -->
+    <section
+      id="panel-horizon"
+      class="panel hidden"
+      role="tabpanel"
+      aria-labelledby="tab-horizon"
+      tabindex="0"
+      hidden
+    >
+      <div class="control-row">
+        <label for="horizon-palette">Palette</label>
+        <select id="horizon-palette">
+          <option value="0">Synthwave Sunset</option>
+          <option value="1">Cyber Teal</option>
+          <option value="2">Solar Flare</option>
+          <option value="3">Aurora Borealis</option>
+          <option value="4">Midnight Moon (Night)</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="horizon-speed">Speed</label>
+        <input id="horizon-speed" type="range" min="0.2" max="2.5" step="0.05" value="1.0" />
+        <span id="horizon-speed-val" class="val" aria-hidden="true">1.00</span>
+      </div>
+      <div class="control-row">
+        <label for="horizon-peaks">Peaks</label>
+        <input id="horizon-peaks" type="range" min="0.4" max="2.2" step="0.05" value="1.0" />
+        <span id="horizon-peaks-val" class="val" aria-hidden="true">1.00</span>
+      </div>
+      <div class="check-grid">
+        <div class="check-row">
+          <input id="horizon-audio-toggle" type="checkbox" data-audio-toggle="horizon" checked />
+          <label for="horizon-audio-toggle">Sound</label>
+        </div>
+        <div class="check-row">
+          <input id="horizon-camera-toggle" type="checkbox" data-camera-toggle="horizon" checked />
+          <label for="horizon-camera-toggle">Camera</label>
+        </div>
       </div>
     </section>
 
@@ -246,6 +332,16 @@
           <button id="custom-reset-glsl-btn" type="button" class="action-btn">Reset Starter</button>
         </div>
       </details>
+      <div class="check-grid">
+        <div class="check-row">
+          <input id="custom-audio-toggle" type="checkbox" data-audio-toggle="custom" checked />
+          <label for="custom-audio-toggle">Sound</label>
+        </div>
+        <div class="check-row">
+          <input id="custom-camera-toggle" type="checkbox" data-camera-toggle="custom" checked />
+          <label for="custom-camera-toggle">Camera</label>
+        </div>
+      </div>
     </section>
 
     <!-- Outgoing Audio -->
@@ -271,24 +367,27 @@
       </div>
       <div class="control-row">
         <label for="audio-gain">Shader Gain</label>
-        <input id="audio-gain" type="range" min="0.2" max="3.0" step="0.1" value="1.2" />
-        <span id="audio-gain-val" class="val" aria-hidden="true">1.2x</span>
+        <input id="audio-gain" type="range" min="0.2" max="3.0" step="0.05" value="1.2" />
+        <span id="audio-gain-val" class="val" aria-hidden="true">1.20x</span>
       </div>
       <div class="control-row">
         <label for="audio-react">Reactivity</label>
         <input id="audio-react" type="range" min="0.0" max="2.0" step="0.05" value="1.0" />
         <span id="audio-react-val" class="val" aria-hidden="true">1.00</span>
       </div>
-      <div
-        id="audio-level-meter"
-        class="level-meter"
-        role="progressbar"
-        aria-label="Test microphone input level"
-        aria-valuemin="0"
-        aria-valuemax="100"
-        aria-valuenow="0"
-      >
-        <div id="audio-level-fill" class="level-fill"></div>
+      <div class="audio-meters">
+        <canvas id="audio-meter" class="audio-meter" width="140" height="24" aria-hidden="true"></canvas>
+        <div
+          id="audio-level-meter"
+          class="level-meter"
+          role="progressbar"
+          aria-label="Test microphone input level"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <div id="audio-level-fill" class="level-fill"></div>
+        </div>
       </div>
       <div id="audio-hint" class="hint-line" hidden></div>
     </fieldset>
@@ -358,6 +457,10 @@
     </fieldset>
 
     <!-- Portable Profile -->
+    <div class="check-row shortcuts-row">
+      <input id="shortcuts-toggle" type="checkbox" checked />
+      <label for="shortcuts-toggle">Single-key shortcuts (1–4, F, P)</label>
+    </div>
     <div class="profile-actions">
       <button id="export-btn" type="button" class="action-btn">Export JSON</button>
       <button id="import-btn" type="button" class="action-btn">Import JSON</button>

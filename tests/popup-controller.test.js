@@ -106,6 +106,8 @@ function makeElement(id, tag = "div") {
 function createPopupEnv(options = {}) {
   const ids = [
     "status-dot",
+    "beat-dot",
+    "pause-btn",
     "enabled-btn",
     "popup-error",
     "popup-error-text",
@@ -116,15 +118,20 @@ function createPopupEnv(options = {}) {
     "preview-canvas",
     "preview-fps",
     "reset-view-btn",
+    "fs-exit-btn",
     "test-mic-btn",
+    "test-tab-audio-btn",
     "test-cam-btn",
     "motion-btn",
+    "fullscreen-btn",
     "intercept-mode",
     "tab-voice",
     "tab-singularity",
+    "tab-horizon",
     "tab-custom",
     "panel-voice",
     "panel-singularity",
+    "panel-horizon",
     "panel-custom",
     "custom-prompt",
     "custom-prompt-count",
@@ -137,16 +144,29 @@ function createPopupEnv(options = {}) {
     "custom-glsl-editor",
     "custom-apply-glsl-btn",
     "custom-reset-glsl-btn",
+    "custom-audio-toggle",
+    "custom-camera-toggle",
     "voice-palette",
     "voice-fluid",
     "voice-fluid-val",
     "voice-glow",
     "voice-glow-val",
+    "voice-audio-toggle",
+    "voice-camera-toggle",
     "singularity-palette",
     "singularity-spin",
     "singularity-spin-val",
     "singularity-gravity",
     "singularity-gravity-val",
+    "singularity-audio-toggle",
+    "singularity-camera-toggle",
+    "horizon-palette",
+    "horizon-speed",
+    "horizon-speed-val",
+    "horizon-peaks",
+    "horizon-peaks-val",
+    "horizon-audio-toggle",
+    "horizon-camera-toggle",
     "audio-reactive",
     "audio-mode",
     "audio-device",
@@ -154,6 +174,7 @@ function createPopupEnv(options = {}) {
     "audio-gain-val",
     "audio-react",
     "audio-react-val",
+    "audio-meter",
     "audio-level-meter",
     "audio-level-fill",
     "audio-hint",
@@ -167,6 +188,7 @@ function createPopupEnv(options = {}) {
     "cam-hint",
     "out-resolution",
     "out-fps",
+    "shortcuts-toggle",
     "export-btn",
     "import-btn",
     "import-file",
@@ -178,7 +200,7 @@ function createPopupEnv(options = {}) {
   for (const id of ids) {
     const tag = id.includes("btn") || id.startsWith("tab-")
       ? "button"
-      : id === "preview-canvas"
+      : id === "preview-canvas" || id === "audio-meter"
       ? "canvas"
       : id.includes("palette") || id.includes("mode") || id.includes("blend") || id.includes("resolution") || id.includes("fps") || id.includes("device")
       ? "select"
@@ -187,13 +209,36 @@ function createPopupEnv(options = {}) {
   }
   elements.get("tab-voice").dataset.shader = "voice";
   elements.get("tab-singularity").dataset.shader = "singularity";
+  elements.get("tab-horizon").dataset.shader = "horizon";
   elements.get("tab-custom").dataset.shader = "custom";
+
+  const meterDrawCalls = { clearRect: 0, fillRect: 0 };
+  const meterCanvas = elements.get("audio-meter");
+  meterCanvas.width = 140;
+  meterCanvas.height = 24;
+  meterCanvas.getContext = (kind) => (kind === "2d" ? {
+    fillStyle: "",
+    clearRect() {
+      meterDrawCalls.clearRect++;
+    },
+    fillRect() {
+      meterDrawCalls.fillRect++;
+    },
+  } : null);
+
+  const previewFrame = elements.get("preview-frame");
+  previewFrame.clientWidth = 1280;
+  previewFrame.clientHeight = 720;
+  const fullscreenState = { requests: 0, exits: 0 };
+  const docListeners = new Map();
 
   const body = makeElement("body", "body");
   const createdAnchors = [];
   const doc = {
     body,
     documentElement: body,
+    fullscreenElement: null,
+    activeElement: null,
     getElementById(id) {
       return elements.get(id) ?? null;
     },
@@ -202,10 +247,37 @@ function createPopupEnv(options = {}) {
       if (tag === "a") createdAnchors.push(el);
       return el;
     },
+    addEventListener(type, fn) {
+      const set = docListeners.get(type) ?? new Set();
+      set.add(fn);
+      docListeners.set(type, set);
+    },
+    removeEventListener(type, fn) {
+      docListeners.get(type)?.delete(fn);
+    },
+    dispatchEvent(type, ev = {}) {
+      for (const fn of [...(docListeners.get(type) ?? [])]) fn({ type, ...ev });
+    },
+    exitFullscreen: options.omitFullscreenApi ? undefined : async () => {
+      fullscreenState.exits++;
+      doc.fullscreenElement = null;
+      doc.dispatchEvent("fullscreenchange");
+    },
   };
+  if (!options.omitFullscreenApi) {
+    previewFrame.requestFullscreen = async () => {
+      if (options.rejectFullscreen) {
+        throw new Error("Fullscreen blocked");
+      }
+      fullscreenState.requests++;
+      doc.fullscreenElement = previewFrame;
+      doc.dispatchEvent("fullscreenchange");
+    };
+  }
 
   const winListeners = new Map();
   const win = {
+    location: { search: options.locationSearch ?? "", hash: options.locationHash ?? "" },
     matchMedia() {
       return { matches: Boolean(options.prefersReducedMotion) };
     },
@@ -215,13 +287,19 @@ function createPopupEnv(options = {}) {
       winListeners.set(type, set);
     },
     removeEventListener(type, fn) {
-      listenersCleanup: {
-        winListeners.get(type)?.delete(fn);
-        break listenersCleanup;
-      }
+      winListeners.get(type)?.delete(fn);
     },
-    dispatchEvent(type) {
-      for (const fn of [...(winListeners.get(type) ?? [])]) fn({ type });
+    dispatchEvent(type, ev = {}) {
+      const eventObj = {
+        type,
+        defaultPrevented: false,
+        preventDefault() {
+          this.defaultPrevented = true;
+        },
+        ...ev,
+      };
+      for (const fn of [...(winListeners.get(type) ?? [])]) fn(eventObj);
+      return eventObj;
     },
   };
   if (options.winConfirm) {
@@ -275,6 +353,9 @@ function createPopupEnv(options = {}) {
         getURL: (p) => `chrome-extension://test/${p}`,
       },
       tabs: {
+        async create(opts) {
+          openedUrls.push(opts.url);
+        },
         async query() {
           return [{ id: 1, url: "https://meet.google.com/test" }];
         },
@@ -306,13 +387,16 @@ function createPopupEnv(options = {}) {
   const engineCalls = {
     setSettings: [],
     setCustomShader: [],
+    setSize: [],
     orbitBy: [],
     zoomBy: [],
+    setDragging: [],
     resetCamera: [],
     setCameraVideo: [],
     setAudioReader: [],
     disposed: false,
   };
+  let mockBeatPulse = options.beatPulse ?? 0;
 
   const engineFactory = (_canvas, opts) => {
     let curSettings = opts.initialSettings;
@@ -335,7 +419,9 @@ function createPopupEnv(options = {}) {
         return { ok: true, error: null };
       },
       getCustomShader: () => curCustomGlsl,
-      setSize() {},
+      setSize(w, h) {
+        engineCalls.setSize.push([w, h]);
+      },
       start() {},
       stop() {},
       orbitBy(dx, dy) {
@@ -343,6 +429,9 @@ function createPopupEnv(options = {}) {
       },
       zoomBy(f) {
         engineCalls.zoomBy.push(f);
+      },
+      setDragging(active) {
+        engineCalls.setDragging.push(Boolean(active));
       },
       resetCamera(allShaders = false) {
         engineCalls.resetCamera.push(allShaders);
@@ -353,11 +442,41 @@ function createPopupEnv(options = {}) {
       setAudioReader(fn) {
         engineCalls.setAudioReader.push(fn);
       },
-      getStats: () => ({ running: true, fps: 30, framesRendered: 1, shader: curSettings.shader, width: 348, height: 196 }),
+      getStats: () => ({ running: true, fps: 30, framesRendered: 1, shader: curSettings.shader, width: 348, height: 196, beatPulse: mockBeatPulse }),
       dispose() {
         engineCalls.disposed = true;
       },
     });
+  };
+
+  const audioCaptureCalls = { startTab: 0, stop: 0, destroy: 0 };
+  const defaultAudioCaptureFactory = (opts = {}) => {
+    let tabActive = false;
+    return {
+      async startMic() {
+        return { ok: false, error: "unused" };
+      },
+      async startTab() {
+        audioCaptureCalls.startTab++;
+        tabActive = true;
+        opts.onStateChange?.({ mode: "tab", active: true, deviceId: "", label: "Tab Audio", status: "Tab: Tab Audio", sampleRate: 48000, fftSize: 1024 });
+        return { ok: true, state: { mode: "tab", active: true } };
+      },
+      async stop() {
+        audioCaptureCalls.stop++;
+        tabActive = false;
+        opts.onStateChange?.({ mode: "off", active: false, deviceId: "", label: "", status: "Audio Off", sampleRate: 48000, fftSize: 1024 });
+      },
+      async refreshDevices() {
+        return [];
+      },
+      readSamples: () => (tabActive ? { freqData: new Uint8Array(512).fill(180), timeData: new Uint8Array(1024).fill(190), sampleRate: 48000, fftSize: 1024 } : null),
+      getState: () => ({ mode: tabActive ? "tab" : "off", active: tabActive, deviceId: "", label: "", status: "", sampleRate: 48000, fftSize: 1024 }),
+      async destroy() {
+        audioCaptureCalls.destroy++;
+        tabActive = false;
+      },
+    };
   };
 
   // Manual deterministic timer controls to avoid real timer leaks
@@ -374,6 +493,7 @@ function createPopupEnv(options = {}) {
     confirmFn: options.confirmFn,
     engineFactory,
     audioPipelineFactory: options.audioPipelineFactory,
+    audioCaptureFactory: options.audioCaptureFactory ?? defaultAudioCaptureFactory,
     cameraCaptureFactory: options.cameraCaptureFactory,
     mediaDevices: options.mediaDevices,
     setTimeoutFn(fn, ms) {
@@ -407,12 +527,25 @@ function createPopupEnv(options = {}) {
     localMem,
     storageSetCalls,
     engineCalls,
+    audioCaptureCalls,
+    meterDrawCalls,
+    fullscreenState,
     openedUrls,
     revokedUrls,
     createdAnchors,
     timers,
     intervals,
+    docListeners,
+    winListeners,
+    setBeatPulse(v) {
+      mockBeatPulse = v;
+    },
     getOpenedOptionsCount: () => openedOptionsCount,
+    runIntervals() {
+      for (const [, entry] of [...intervals]) {
+        entry.fn();
+      }
+    },
     flushTimers() {
       for (const [id, t] of [...timers]) {
         timers.delete(id);
@@ -740,24 +873,39 @@ Deno.test("syncUI formats step=0.05 sliders to .toFixed(2), subscribes to storag
   env.win.dispatchEvent("pagehide");
 });
 
-Deno.test("3-tab keyboard navigation cycles voice -> singularity -> custom -> voice", async () => {
+Deno.test("4-tab keyboard navigation cycles voice -> singularity -> horizon -> custom -> voice", async () => {
   const env = createPopupEnv();
   await env.ctrl.init();
 
   const tabVoice = env.elements.get("tab-voice");
+  const tabSing = env.elements.get("tab-singularity");
+  const tabHorizon = env.elements.get("tab-horizon");
   const tabCustom = env.elements.get("tab-custom");
   tabVoice.dispatchEvent("keydown", { key: "ArrowRight" });
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(env.ctrl.getSettings().shader, "singularity");
 
-  env.elements.get("tab-singularity").dispatchEvent("keydown", { key: "ArrowRight" });
+  tabSing.dispatchEvent("keydown", { key: "ArrowDown" });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().shader, "horizon");
+  assert.equal(tabHorizon.getAttribute("aria-selected"), "true");
+
+  tabHorizon.dispatchEvent("keydown", { key: "ArrowRight" });
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(env.ctrl.getSettings().shader, "custom");
   assert.equal(tabCustom.getAttribute("aria-selected"), "true");
 
-  tabCustom.dispatchEvent("keydown", { key: "Home" });
+  tabCustom.dispatchEvent("keydown", { key: "ArrowUp" });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().shader, "horizon");
+
+  tabHorizon.dispatchEvent("keydown", { key: "Home" });
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(env.ctrl.getSettings().shader, "voice");
+
+  tabVoice.dispatchEvent("keydown", { key: "End" });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().shader, "custom");
 
   env.win.dispatchEvent("pagehide");
 });
@@ -1090,6 +1238,233 @@ Deno.test("populateDeviceSelect populates devices via replaceChildren() or textC
     ]
   );
   assert.equal(camSelect.value, "cam-1");
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("Horizon palette saves immediately, speed/peaks debounce input and flush on change, and per-shader Sound/Camera toggles stay independent", async () => {
+  const env = createPopupEnv({
+    initialStored: { ...DEFAULT_AVATAR_SETTINGS, shader: "horizon" },
+    activeVideoSessions: 1,
+    tabStatus: { installed: true, enabled: true, shader: "horizon", activeVideoSessions: 1 },
+  });
+  await env.ctrl.init();
+  assert.match(env.elements.get("popup-status").textContent, /Sonic Horizon/);
+
+  const callsBefore = env.storageSetCalls.length;
+  const pal = env.elements.get("horizon-palette");
+  pal.value = "4";
+  pal.dispatchEvent("change");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().horizon.palette, 4);
+  assert.equal(env.storageSetCalls.length, callsBefore + 1);
+
+  const speed = env.elements.get("horizon-speed");
+  speed.value = "1.85";
+  speed.dispatchEvent("input");
+  assert.equal(env.elements.get("horizon-speed-val").textContent, "1.85");
+  assert.equal(env.storageSetCalls.length, callsBefore + 1, "speed input should debounce storage writes");
+  env.flushTimers();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().horizon.speed, 1.85);
+  assert.equal(env.storageSetCalls.length, callsBefore + 2);
+
+  const peaks = env.elements.get("horizon-peaks");
+  peaks.value = "1.45";
+  peaks.dispatchEvent("change");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().horizon.peaks, 1.45);
+  assert.equal(env.elements.get("horizon-peaks-val").textContent, "1.45");
+
+  for (const shader of ["voice", "singularity", "horizon", "custom"]) {
+    const aToggle = env.elements.get(`${shader}-audio-toggle`);
+    const cToggle = env.elements.get(`${shader}-camera-toggle`);
+    aToggle.checked = false;
+    aToggle.dispatchEvent("change");
+    cToggle.checked = false;
+    cToggle.dispatchEvent("change");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(env.ctrl.getSettings()[shader].audioReactive, false);
+    assert.equal(env.ctrl.getSettings()[shader].cameraEnabled, false);
+  }
+  assert.equal(env.ctrl.getSettings().audio.reactive, true, "per-shader Sound toggle must not mutate global audio.reactive");
+  assert.equal(env.ctrl.getSettings().camera.enabled, false, "per-shader Camera toggle must not mutate global camera.enabled");
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("Pause button toggles settings.paused independently from #enabled-btn, and beat dot + 24-bar audio meter update during live audio", async () => {
+  const env = createPopupEnv({
+    isActionPopup: false,
+    beatPulse: 0.72,
+    initialStored: { ...DEFAULT_AVATAR_SETTINGS, enabled: true, paused: false, reducedMotion: false },
+  });
+  await env.ctrl.init();
+
+  const pauseBtn = env.elements.get("pause-btn");
+  const beatDot = env.elements.get("beat-dot");
+  pauseBtn.dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().paused, true);
+  assert.equal(env.ctrl.getSettings().enabled, true);
+  assert.equal(pauseBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(pauseBtn.textContent, "Resume");
+  assert.equal(env.elements.get("preview-paused-badge").hidden, false);
+
+  // Beat dot hidden when no live audio
+  env.runIntervals();
+  assert.equal(beatDot.classList.contains("visible"), false);
+
+  // Start tab audio in standalone mode -> draws 24-bar meter & shows beat dot
+  await env.elements.get("test-tab-audio-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  env.runIntervals();
+  assert.equal(beatDot.classList.contains("visible"), true);
+  assert.ok(env.meterDrawCalls.clearRect >= 1);
+  assert.ok(env.meterDrawCalls.fillRect >= 24);
+
+  // Reduce Motion hides beat dot even during live audio
+  env.elements.get("motion-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  env.runIntervals();
+  assert.equal(beatDot.classList.contains("visible"), false);
+
+  // Re-enable motion, disable per-shader audioReactive -> beat dot hidden
+  env.elements.get("motion-btn").dispatchEvent("click");
+  env.elements.get("voice-audio-toggle").checked = false;
+  env.elements.get("voice-audio-toggle").dispatchEvent("change");
+  await new Promise((r) => setTimeout(r, 0));
+  env.runIntervals();
+  assert.equal(beatDot.classList.contains("visible"), false);
+
+  env.win.dispatchEvent("pagehide");
+  assert.equal(env.audioCaptureCalls.destroy, 1);
+});
+
+Deno.test("Device/Tab audio and Fullscreen route to standalone popup in action popup and run directly in standalone mode with error handling", async () => {
+  // 1. Action popup routes to popup.html?standalone=1
+  {
+    const env = createPopupEnv({ isActionPopup: true });
+    await env.ctrl.init();
+
+    await env.elements.get("test-tab-audio-btn").dispatchEvent("click");
+    env.elements.get("fullscreen-btn").dispatchEvent("click");
+    assert.ok(env.openedUrls.some((u) => u.includes("popup.html?standalone=1#tab-audio")));
+    assert.ok(env.openedUrls.some((u) => u.endsWith("popup.html?standalone=1")));
+    assert.equal(env.audioCaptureCalls.startTab, 0);
+    assert.equal(env.fullscreenState.requests, 0);
+
+    env.win.dispatchEvent("pagehide");
+  }
+
+  // 2. Standalone mode runs startTab() and Fullscreen API, plus cleanup removes listeners
+  {
+    const env = createPopupEnv({ isActionPopup: false, locationSearch: "?standalone=1" });
+    await env.ctrl.init();
+
+    await env.elements.get("test-tab-audio-btn").dispatchEvent("click");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(env.audioCaptureCalls.startTab, 1);
+    assert.equal(env.elements.get("test-tab-audio-btn").getAttribute("aria-pressed"), "true");
+
+    await env.elements.get("fullscreen-btn").dispatchEvent("click");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(env.fullscreenState.requests, 1);
+    assert.equal(env.elements.get("fullscreen-btn").getAttribute("aria-pressed"), "true");
+    assert.equal(env.elements.get("fs-exit-btn").hidden, false);
+
+    await env.elements.get("fs-exit-btn").dispatchEvent("click");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(env.fullscreenState.exits, 1);
+    assert.equal(env.elements.get("fullscreen-btn").getAttribute("aria-pressed"), "false");
+
+    env.win.dispatchEvent("pagehide");
+    assert.equal(env.docListeners.get("fullscreenchange")?.size ?? 0, 0);
+    assert.equal(env.winListeners.get("keydown")?.size ?? 0, 0);
+  }
+
+  // 3. Sad path: cancelled startTab & rejected/missing Fullscreen API
+  {
+    const env = createPopupEnv({
+      isActionPopup: false,
+      rejectFullscreen: true,
+      audioCaptureFactory: (opts) => ({
+        async startMic() { return { ok: false, error: "unused" }; },
+        async startTab() {
+          opts?.onStateChange?.({ mode: "off", active: false, deviceId: "", label: "", status: "Cancelled", sampleRate: 48000, fftSize: 1024 });
+          return { ok: false, error: "Tab/system audio share was cancelled or blocked." };
+        },
+        async stop() {},
+        async refreshDevices() { return []; },
+        readSamples: () => null,
+        getState: () => ({ mode: "off", active: false, deviceId: "", label: "", status: "", sampleRate: 48000, fftSize: 1024 }),
+        async destroy() {},
+      }),
+    });
+    await env.ctrl.init();
+
+    await env.elements.get("test-tab-audio-btn").dispatchEvent("click");
+    assert.equal(env.elements.get("test-tab-audio-btn").getAttribute("aria-pressed"), "false");
+    assert.equal(env.elements.get("popup-error").hidden, false);
+    assert.match(env.elements.get("popup-error-text").textContent, /cancelled/i);
+
+    await env.elements.get("fullscreen-btn").dispatchEvent("click");
+    assert.equal(env.elements.get("fullscreen-btn").getAttribute("aria-pressed"), "false");
+
+    env.win.dispatchEvent("pagehide");
+  }
+});
+
+Deno.test("canvas dblclick resets camera, pointer drag calls setDragging(true/false), and single-key shortcuts respect opt-out, modifiers, and form targets", async () => {
+  const env = createPopupEnv({ isActionPopup: false });
+  await env.ctrl.init();
+
+  const canvas = env.elements.get("preview-canvas");
+  canvas.dispatchEvent("dblclick");
+  assert.equal(env.engineCalls.resetCamera.length, 1);
+
+  canvas.dispatchEvent("pointerdown", { pointerId: 1, clientX: 10, clientY: 10 });
+  assert.equal(env.engineCalls.setDragging[env.engineCalls.setDragging.length - 1], true);
+  canvas.dispatchEvent("pointerup", { pointerId: 1 });
+  assert.equal(env.engineCalls.setDragging[env.engineCalls.setDragging.length - 1], false);
+
+  // Keys 1-4 select shaders
+  env.win.dispatchEvent("keydown", { key: "3", target: { tagName: "BODY" } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().shader, "horizon");
+
+  env.win.dispatchEvent("keydown", { key: "4", target: { tagName: "BODY" } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().shader, "custom");
+
+  // Key P toggles pause
+  env.win.dispatchEvent("keydown", { key: "p", target: { tagName: "BODY" } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().paused, true);
+
+  // Key F toggles fullscreen in standalone mode
+  env.win.dispatchEvent("keydown", { key: "f", target: { tagName: "BODY" } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.fullscreenState.requests, 1);
+
+  // Ignored in INPUT / SELECT / TEXTAREA and when modifier held
+  for (const tagName of ["INPUT", "SELECT", "TEXTAREA"]) {
+    env.win.dispatchEvent("keydown", { key: "2", target: { tagName } });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(env.ctrl.getSettings().shader, "custom");
+  }
+  env.win.dispatchEvent("keydown", { key: "2", metaKey: true, target: { tagName: "BODY" } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().shader, "custom");
+
+  // Disabling #shortcuts-toggle blocks single-key shortcuts
+  env.elements.get("shortcuts-toggle").checked = false;
+  env.elements.get("shortcuts-toggle").dispatchEvent("change");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().shortcutsEnabled, false);
+  env.win.dispatchEvent("keydown", { key: "1", target: { tagName: "BODY" } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().shader, "custom");
 
   env.win.dispatchEvent("pagehide");
 });
