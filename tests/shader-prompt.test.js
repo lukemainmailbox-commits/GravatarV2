@@ -60,3 +60,27 @@ Deno.test("buildRepairMessages includes original description, broken GLSL, compi
   assert.match(repair.user, /<compiler_error>[\s\S]*undeclared identifier[\s\S]*<\/compiler_error>/);
   assert.match(repair.user, /<broken_glsl>[\s\S]*void main\(\) \{\}[\s\S]*<\/broken_glsl>/);
 });
+
+Deno.test("prompts instruct LLM to composite u_cameraTex with u_cameraOpacity without covering the user", () => {
+  assert.match(SHADER_SYSTEM_PROMPT, /never completely cover/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /disables the host Camera Layer compositor/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /clamp\(u_cameraOpacity,\s*0\.0,\s*1\.0\)/);
+  assert.match(SHADER_SYSTEM_PROMPT, /0\.0\s+MUST\s+reveal the unobstructed camera feed/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /mix\(cam,/);
+  assert.match(SHADER_SYSTEM_PROMPT, /already sRGB/i);
+
+  const gen = buildGenerationMessages("Neon fox mask");
+  assert.match(gen.user, /u_cameraActive\s*>\s*0\.5/);
+  assert.match(gen.user, /u_cameraTex/);
+  assert.match(gen.user, /u_cameraOpacity/);
+  assert.match(gen.user, /never completely cover/i);
+
+  const repair = buildRepairMessages({
+    description: "Neon fox mask",
+    brokenGlsl: "#version 300 es\nvoid main() {}",
+    compilerError: "syntax error",
+  });
+  assert.match(repair.user, /u_cameraTex/);
+  assert.match(repair.user, /u_cameraOpacity/);
+  assert.match(repair.user, /remain(?:s)? visible|remains visible/i);
+});
