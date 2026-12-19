@@ -1,6 +1,6 @@
 # WebGL2 Audio-Reactive GLSL Shaders
 
-A zero-build, browser-native suite of **5 interactive WebGL2 (GLSL ES 3.00) fragment shaders** (`index.html`) paired with a **Manifest V3 Chrome & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
+A zero-build, browser-native suite of **5 interactive WebGL2 (GLSL ES 3.00) fragment shaders** (`index.html`) paired with a **Manifest V3 Chrome, Firefox & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
 
 ---
 
@@ -125,8 +125,9 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 ```text
 .
 ├── index.html                           # Standalone 5-shader WebGL2 showcase UI, CSS, and app wiring
-├── INSTALL.md                           # Step-by-step setup for local app, unpacked Chrome, and Safari
+├── INSTALL.md                           # Step-by-step setup for local app, Chrome, Firefox, and Safari
 ├── AVATAR_EXTENSION.md                  # Manifest V3 virtual camera & mic bridge architecture guide
+├── FIREFOX_EXTENSION.md                 # Firefox 140+ MV3 compatibility, .xpi build, & AMO guide
 ├── SAFARI_EXTENSION.md                  # Safari 16.4+ Web Extension & Xcode container guide
 ├── src/
 │   ├── audio-analysis.js                # Hz-accurate band energy, RMS, smoothing, onset detection, texture packing
@@ -159,12 +160,13 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 │   └── icons/                           # Generated PNG icons (16, 32, 48, 128)
 ├── scripts/
 │   ├── build-extension.js               # Bundles page-bridge.js, syncs extension/lib/, generates icons
+│   ├── build-firefox.js                 # Builds dist/firefox/web-extension/, AMO audit, & .xpi archive
 │   ├── package-cws.js                   # Runs CWS MV3 security audit, generates store assets, builds release ZIP
 │   └── build-safari.js                  # Builds dist/safari/web-extension/ & Safari Xcode project
 ├── store/                               # Chrome Web Store listing, privacy policy (MD/HTML), & generated PNG assets
-├── dist/                                # Packaged release outputs (cws/, safari/)
+├── dist/                                # Packaged release outputs (cws/, firefox/, safari/)
 ├── safari/                              # Generated macOS & iOS Safari Web Extension Xcode project
-└── tests/                               # 20 Deno unit, contract, accessibility, & packaging test suites
+└── tests/                               # 21 Deno unit, contract, accessibility, & packaging test suites
     ├── accessibility.test.js
     ├── audio-analysis.test.js
     ├── audio-capture.test.js
@@ -179,6 +181,7 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
     ├── custom-shader-validator.test.js
     ├── cws-package.test.js
     ├── extension-package.test.js
+    ├── firefox-extension.test.js
     ├── popup-controller.test.js
     ├── safari-extension.test.js
     ├── shader-contract.test.js
@@ -191,7 +194,7 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 
 ## Browser Extension (Personal Video Call Avatar)
 
-The **Voice Orb**, **Singularity**, and **Custom AI** shaders are packaged as a Chrome Web Store–ready **Manifest V3 browser extension** in [`extension/`](./extension/) (plus a macOS/iOS **Safari Web Extension** in `safari/`) so you can stream them into any browser video call (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi) as your personal outgoing video and audio avatar.
+The **Voice Orb**, **Singularity**, and **Custom AI** shaders are packaged as a Chrome Web Store–ready **Manifest V3 browser extension** in [`extension/`](./extension/) (plus a **Firefox `140+` MV3 `.xpi`** in `dist/firefox/` and a macOS/iOS **Safari Web Extension** in `safari/`) so you can stream them into any browser video call (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi) as your personal outgoing video and audio avatar.
 
 ### Avatar Modes & Call Controls
 - **Three Avatar Modes**:
@@ -214,12 +217,18 @@ The **Voice Orb**, **Singularity**, and **Custom AI** shaders are packaged as a 
 ### Build, Packaging & Docs
 - **Installation & Usage Guide**: See [INSTALL.md](./INSTALL.md).
 - **Architecture & Setup Guide**: See [AVATAR_EXTENSION.md](./AVATAR_EXTENSION.md).
+- **Firefox Web Extension & `.xpi` Package**: See [FIREFOX_EXTENSION.md](./FIREFOX_EXTENSION.md).
 - **Safari Web Extension & Xcode App**: See [SAFARI_EXTENSION.md](./SAFARI_EXTENSION.md).
 - **Store Listing & Privacy Policy**: See [store/STORE_LISTING.md](./store/STORE_LISTING.md) and [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md).
 - **Rebuild Extension Bundle**:
   ```bash
   deno run --allow-read --allow-write scripts/build-extension.js
   ```
+- **Build & Audit Firefox `.xpi` Package**:
+  ```bash
+  deno run --allow-read --allow-write scripts/build-firefox.js
+  ```
+  Runs `auditExtensionForFirefox` and outputs `dist/firefox/web-extension/` and `dist/firefox/shader-avatar-firefox-v1.0.0.xpi`.
 - **Package for Chrome Web Store**:
   ```bash
   deno run --allow-read --allow-write scripts/package-cws.js

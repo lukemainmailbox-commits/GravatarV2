@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   AVATAR_STORAGE_KEY,
+  CALL_SITE_ORIGINS,
   CUSTOM_GEN_STATE_KEY,
   CUSTOM_SHADER_STORAGE_KEY,
   LLM_CONFIG_STORAGE_KEY,
@@ -14,6 +15,7 @@ import {
   normalizeLlmOriginPattern,
   openExtensionOptions,
   queryActiveTabStatus,
+  requestCallSiteHostPermissions,
   requestLlmHostPermission,
   saveCustomGenState,
   saveCustomShaderRecord,
@@ -404,4 +406,96 @@ Deno.test("normalizeLlmOriginPattern, hasLlmHostPermission, and requestLlmHostPe
   assert.equal(req.granted, true);
   const after = await hasLlmHostPermission("https://api.openai.com/v1", root);
   assert.equal(after.granted, true);
+});
+
+Deno.test("requestLlmHostPermission and requestCallSiteHostPermissions invoke permissions.request synchronously and handle denied/rejected outcomes", async () => {
+  // Synchronous invocation before first microtask yields
+  let llmReqCalls = 0;
+  const llmRoot = {
+    browser: {
+      permissions: {
+        request({ origins }) {
+          llmReqCalls++;
+          assert.deepEqual(origins, ["https://api.openai.com/*"]);
+          return Promise.resolve(true);
+        },
+      },
+    },
+  };
+  const llmPromise = requestLlmHostPermission("https://api.openai.com/v1", llmRoot);
+  assert.equal(llmReqCalls, 1, "permissions.request must be called synchronously before awaiting");
+  const llmRes = await llmPromise;
+  assert.equal(llmRes.ok, true);
+  assert.equal(llmRes.granted, true);
+
+  // requestCallSiteHostPermissions happy path & synchronous invocation
+  let siteReqCalls = 0;
+  let requestedOrigins = null;
+  const siteRoot = {
+    browser: {
+      permissions: {
+        request({ origins }) {
+          siteReqCalls++;
+          requestedOrigins = origins;
+          return Promise.resolve(true);
+        },
+      },
+    },
+  };
+  const sitePromise = requestCallSiteHostPermissions(siteRoot);
+  assert.equal(siteReqCalls, 1, "requestCallSiteHostPermissions must invoke permissions.request synchronously");
+  assert.deepEqual(requestedOrigins, ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]);
+  assert.deepEqual(await sitePromise, {
+    ok: true,
+    granted: true,
+    origins: [...CALL_SITE_ORIGINS],
+    standalone: false,
+  });
+
+  // Standalone fallback when permissions API is absent
+  assert.deepEqual(await requestCallSiteHostPermissions({}), {
+    ok: true,
+    granted: true,
+    origins: [...CALL_SITE_ORIGINS],
+    standalone: true,
+  });
+
+  // Sad paths: denied (false) and rejected promise
+  const deniedRoot = {
+    browser: {
+      permissions: {
+        async request() {
+          return false;
+        },
+      },
+    },
+  };
+  const deniedLlm = await requestLlmHostPermission("https://api.openai.com/v1", deniedRoot);
+  assert.equal(deniedLlm.ok, false);
+  assert.equal(deniedLlm.granted, false);
+  assert.match(deniedLlm.error ?? "", /denied/i);
+
+  const deniedSite = await requestCallSiteHostPermissions(deniedRoot);
+  assert.equal(deniedSite.ok, false);
+  assert.equal(deniedSite.granted, false);
+  assert.match(deniedSite.error ?? "", /not granted/i);
+
+  const rejectingRoot = {
+    browser: {
+      permissions: {
+        async request() {
+          throw new Error("permissions.request may only be called from a user input handler");
+        },
+      },
+    },
+  };
+  const rejectedLlm = await requestLlmHostPermission("https://api.openai.com/v1", rejectingRoot);
+  assert.equal(rejectedLlm.ok, false);
+  assert.equal(rejectedLlm.granted, false);
+  assert.match(rejectedLlm.error ?? "", /user input handler/i);
+
+  const rejectedSite = await requestCallSiteHostPermissions(rejectingRoot);
+  assert.equal(rejectedSite.ok, false);
+  assert.equal(rejectedSite.granted, false);
+  assert.match(rejectedSite.error ?? "", /user input handler/i);
 });

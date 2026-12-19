@@ -15,6 +15,12 @@ export const CUSTOM_SHADER_STORAGE_KEY = "shaderAvatarCustomShader";
 export const LLM_CONFIG_STORAGE_KEY = "shaderAvatarLlmConfig";
 export const CUSTOM_GEN_STATE_KEY = "shaderAvatarCustomGenState";
 
+export const CALL_SITE_ORIGINS = Object.freeze([
+  "https://*/*",
+  "http://localhost/*",
+  "http://127.0.0.1/*",
+]);
+
 export const DEFAULT_CUSTOM_SHADER_RECORD = Object.freeze({
   glsl: "",
   previousGlsl: "",
@@ -737,5 +743,39 @@ export async function requestLlmHostPermission(endpointUrl, root = globalThis) {
   } catch (err) {
     const msg = err && typeof err === "object" && "message" in err ? String(err.message) : "Host permission request failed.";
     return { ok: false, granted: false, origin: norm.originPattern, error: msg };
+  }
+}
+
+/**
+ * Requests optional call-site host permissions synchronously in the caller's
+ * user gesture turn so Firefox MV3 accepts `permissions.request()`.
+ * @param {any} [root=globalThis]
+ */
+export function requestCallSiteHostPermissions(root = globalThis) {
+  const origins = [...CALL_SITE_ORIGINS];
+  const api = getWebExtApi(root);
+  if (!api?.permissions || typeof api.permissions.request !== "function") {
+    return Promise.resolve({ ok: true, granted: true, origins, standalone: true });
+  }
+  try {
+    return Promise.resolve(api.permissions.request({ origins }))
+      .then((granted) => ({
+        ok: Boolean(granted),
+        granted: Boolean(granted),
+        origins,
+        standalone: false,
+        ...(granted ? {} : { error: "Call site host permissions were not granted." }),
+      }))
+      .catch((err) => {
+        const msg = err && typeof err === "object" && "message" in err
+          ? String(err.message)
+          : "Call site host permission request failed.";
+        return { ok: false, granted: false, origins, standalone: false, error: msg };
+      });
+  } catch (err) {
+    const msg = err && typeof err === "object" && "message" in err
+      ? String(err.message)
+      : "Call site host permission request failed.";
+    return Promise.resolve({ ok: false, granted: false, origins, standalone: false, error: msg });
   }
 }

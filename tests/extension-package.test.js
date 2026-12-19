@@ -226,6 +226,8 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
   assert.match(popupHtml, /id="custom-glsl-editor"/);
   assert.match(optionsHtml, /id="grant-mic-btn"/);
   assert.match(optionsHtml, /id="grant-cam-btn"/);
+  assert.match(optionsHtml, /id="grant-site-access-btn"/);
+  assert.equal(/chrome\.storage/.test(optionsHtml), false, "options.html should use browser-neutral storage wording");
   assert.match(optionsHtml, /id="llm-setup"/);
   assert.match(optionsHtml, /id="llm-provider"/);
   assert.match(optionsHtml, /id="llm-endpoint"/);

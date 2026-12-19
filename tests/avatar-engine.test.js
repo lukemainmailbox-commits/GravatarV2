@@ -160,6 +160,7 @@ function createFakeWebGL2Canvas(options = {}) {
   };
 
   const capturedTracks = [];
+  const captureStreamCalls = [];
   const canvas = {
     width: 320,
     height: 180,
@@ -178,11 +179,23 @@ function createFakeWebGL2Canvas(options = {}) {
       return kind === "webgl2" ? gl : null;
     },
     captureStream(fps) {
+      captureStreamCalls.push(fps);
+      const emptyTracks = typeof options.emptyVideoTracks === "function"
+        ? options.emptyVideoTracks(fps)
+        : Boolean(options.emptyVideoTracks);
+      if (emptyTracks) {
+        return {
+          getTracks: () => [],
+          getVideoTracks: () => [],
+          getAudioTracks: () => [],
+        };
+      }
       const constraintUpdates = [];
       let requestFrameCalls = 0;
       const track = {
         kind: "video",
         initialFps: fps,
+        stopped: false,
         constraintUpdates,
         get requestFrameCalls() {
           return requestFrameCalls;
@@ -195,9 +208,14 @@ function createFakeWebGL2Canvas(options = {}) {
         },
         addEventListener() {},
         removeEventListener() {},
-        stop() {},
+        stop() {
+          this.stopped = true;
+        },
       };
-      if (options.omitRequestFrame) {
+      const shouldOmitRequestFrame = typeof options.omitRequestFrame === "function"
+        ? options.omitRequestFrame(fps)
+        : Boolean(options.omitRequestFrame);
+      if (shouldOmitRequestFrame) {
         delete track.requestFrame;
       }
       capturedTracks.push(track);
@@ -214,6 +232,7 @@ function createFakeWebGL2Canvas(options = {}) {
     gl,
     uniformValues,
     capturedTracks,
+    captureStreamCalls,
     setThrowOnCameraTexImage(v) {
       throwOnCameraTexImage = v;
     },
@@ -705,5 +724,70 @@ Deno.test("enabled: false without ready camera clears default framebuffer, purge
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
     globalThis.cancelAnimationFrame = prevCancelRaf;
+  }
+});
+
+Deno.test("captureStream uses captureStream(0) when tracks expose requestFrame(), and falls back to captureStream(fps) when requestFrame is missing or tracks are empty", () => {
+  const prevTrackCtor = Object.getOwnPropertyDescriptor(globalThis, "CanvasCaptureMediaStreamTrack");
+  Object.defineProperty(globalThis, "CanvasCaptureMediaStreamTrack", {
+    value: { prototype: { requestFrame() {} } },
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    // Happy path: manual requestFrame() supported on returned track
+    {
+      const env = createFakeWebGL2Canvas();
+      const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+        initialSettings: { fps: 30 },
+        doc: null,
+      });
+      const stream = engine.captureStream(30);
+      assert.deepEqual(env.captureStreamCalls, [0]);
+      assert.equal(stream.getVideoTracks().length, 1);
+      engine.renderFrame(1000);
+      assert.equal(env.capturedTracks[0].requestFrameCalls, 1);
+      engine.dispose();
+    }
+
+    // Sad path: global prototype exists, but captureStream(0) track lacks requestFrame()
+    {
+      const env = createFakeWebGL2Canvas({
+        omitRequestFrame: (fps) => fps === 0,
+      });
+      const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+        initialSettings: { fps: 30 },
+        doc: null,
+      });
+      const stream = engine.captureStream(30);
+      assert.deepEqual(env.captureStreamCalls, [0, 30]);
+      assert.equal(env.capturedTracks[0].stopped, true, "Zero-fps track without requestFrame must be stopped");
+      assert.equal(env.capturedTracks[1].stopped, false);
+      assert.strictEqual(stream.getVideoTracks()[0], env.capturedTracks[1]);
+      engine.dispose();
+    }
+
+    // Edge path: captureStream(0) returns empty video tracks
+    {
+      const env = createFakeWebGL2Canvas({
+        emptyVideoTracks: (fps) => fps === 0,
+      });
+      const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+        initialSettings: { fps: 30 },
+        doc: null,
+      });
+      const stream = engine.captureStream(30);
+      assert.deepEqual(env.captureStreamCalls, [0, 30]);
+      assert.equal(stream.getVideoTracks().length, 1);
+      assert.equal(stream.getVideoTracks()[0].initialFps, 30);
+      engine.dispose();
+    }
+  } finally {
+    if (prevTrackCtor) {
+      Object.defineProperty(globalThis, "CanvasCaptureMediaStreamTrack", prevTrackCtor);
+    } else {
+      delete /** @type {any} */ (globalThis).CanvasCaptureMediaStreamTrack;
+    }
   }
 });
