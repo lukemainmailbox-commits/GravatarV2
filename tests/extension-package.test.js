@@ -270,3 +270,21 @@ Deno.test("extension UI files contain zero inline scripts or innerHTML assignmen
     assert.equal(/\.innerHTML\s*=/.test(js), false, `${name} must not assign innerHTML`);
   }
 });
+
+Deno.test("extension error banners default to hidden in HTML and hide when [hidden] is set in popup.css", async () => {
+  const popupHtml = await readText("extension/popup.html");
+  const optionsHtml = await readText("extension/options.html");
+  const popupCss = await readText("extension/popup.css");
+
+  assert.match(popupHtml, /id="popup-error"[^>]*class="error-banner"[^>]*role="alert"[^>]*\bhidden\b/);
+  assert.match(optionsHtml, /id="options-error"[^>]*class="error-banner"[^>]*role="alert"[^>]*\bhidden\b/);
+
+  const baseRuleMatch = popupCss.match(/\.error-banner\s*\{[\s\S]*?display:\s*flex;/);
+  const hiddenRuleMatch = popupCss.match(/\.error-banner\[hidden\]\s*\{[\s\S]*?display:\s*none;/);
+  assert.ok(baseRuleMatch, "Expected .error-banner rule with display: flex in popup.css");
+  assert.ok(hiddenRuleMatch, "Expected .error-banner[hidden] rule with display: none in popup.css");
+  assert.ok(
+    hiddenRuleMatch.index > baseRuleMatch.index,
+    ".error-banner[hidden] { display: none; } must follow .error-banner { display: flex; }"
+  );
+});

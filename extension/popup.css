@@ -183,6 +183,10 @@ body.options-page {
   gap: 6px;
 }
 
+.error-banner[hidden] {
+  display: none;
+}
+
 .permission-btn {
   align-self: flex-start;
   border-color: var(--danger);

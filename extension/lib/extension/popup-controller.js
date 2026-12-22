@@ -444,7 +444,8 @@ export function createPopupController(deps = {}) {
    */
   function showError(msg, opts = {}) {
     if (!el.errorBox) return;
-    if (!msg) {
+    const text = typeof msg === "string" ? msg.trim() : "";
+    if (!text) {
       el.errorBox.hidden = true;
       if (el.errorText) el.errorText.textContent = "";
       else el.errorBox.textContent = "";
@@ -452,8 +453,8 @@ export function createPopupController(deps = {}) {
       return;
     }
     el.errorBox.hidden = false;
-    if (el.errorText) el.errorText.textContent = msg;
-    else el.errorBox.textContent = msg;
+    if (el.errorText) el.errorText.textContent = text;
+    else el.errorBox.textContent = text;
     if (el.permissionSetupBtn) {
       el.permissionSetupBtn.hidden = !opts.offerPermissionSetup;
     }
@@ -1803,6 +1804,7 @@ export function createPopupController(deps = {}) {
     if (!loaded.found && win?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
       settings = mergeAvatarSettings(settings, { reducedMotion: true });
     }
+    showError("");
     syncUI();
     bindEvents();
 
