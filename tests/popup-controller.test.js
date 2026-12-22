@@ -491,7 +491,7 @@ function createPopupEnv(options = {}) {
     root,
     isActionPopup: options.isActionPopup ?? true,
     confirmFn: options.confirmFn,
-    engineFactory,
+    engineFactory: options.engineFactory ?? engineFactory,
     audioPipelineFactory: options.audioPipelineFactory,
     audioCaptureFactory: options.audioCaptureFactory ?? defaultAudioCaptureFactory,
     cameraCaptureFactory: options.cameraCaptureFactory,
@@ -1469,4 +1469,51 @@ Deno.test("canvas dblclick resets camera, pointer drag calls setDragging(true/fa
   assert.equal(env.ctrl.getSettings().shader, "custom");
 
   env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("popup error banner starts hidden, surfaces real errors, clears on recovery, and suppresses whitespace-only messages", async () => {
+  const env = createPopupEnv({
+    cameraCaptureFactory: () => ({
+      async startCamera() {
+        return { ok: false, error: "   " };
+      },
+      async stop() {},
+      getState: () => ({ active: false }),
+      getFrame: () => null,
+      async destroy() {},
+    }),
+  });
+  await env.ctrl.init();
+
+  assert.equal(env.elements.get("popup-error").hidden, true);
+  assert.equal(env.elements.get("popup-error-text").textContent, "");
+  assert.equal(env.elements.get("permission-setup-btn").hidden, true);
+
+  await env.elements.get("test-cam-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.elements.get("popup-error").hidden, true);
+  assert.equal(env.elements.get("popup-error-text").textContent, "");
+
+  await env.elements.get("custom-generate-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.elements.get("popup-error").hidden, false);
+  assert.match(env.elements.get("popup-error-text").textContent, /describe your avatar/i);
+
+  await env.elements.get("custom-reset-glsl-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.elements.get("popup-error").hidden, true);
+  assert.equal(env.elements.get("popup-error-text").textContent, "");
+  assert.equal(env.elements.get("permission-setup-btn").hidden, true);
+
+  env.win.dispatchEvent("pagehide");
+
+  const failEnv = createPopupEnv({
+    engineFactory() {
+      throw new Error("No WebGL2");
+    },
+  });
+  await failEnv.ctrl.init();
+  assert.equal(failEnv.elements.get("popup-error").hidden, false);
+  assert.match(failEnv.elements.get("popup-error-text").textContent, /WebGL2 preview unavailable: No WebGL2/);
+  failEnv.win.dispatchEvent("pagehide");
 });

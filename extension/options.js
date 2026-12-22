@@ -51,13 +51,14 @@ let settings = sanitizeAvatarSettings(DEFAULT_AVATAR_SETTINGS);
 let prevProviderId = "gemini";
 
 function showError(msg) {
-  if (!msg) {
+  const text = typeof msg === "string" ? msg.trim() : "";
+  if (!text) {
     errorEl.hidden = true;
     errorEl.textContent = "";
     return;
   }
   errorEl.hidden = false;
-  errorEl.textContent = msg;
+  errorEl.textContent = text;
 }
 
 function syncOptionsUI() {
@@ -311,6 +312,7 @@ llmClearKeyBtn?.addEventListener("click", async () => {
 });
 
 async function initOptions() {
+  showError("");
   const [loadedSettings, loadedLlm] = await Promise.all([
     loadStoredAvatarSettings(),
     loadLlmConfig(),

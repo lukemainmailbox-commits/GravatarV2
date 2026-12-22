@@ -731,3 +731,43 @@ Deno.test("dist/firefox/ release-manifest, .xpi archive, and JS files pass integ
     }
   }
 });
+
+Deno.test("options.js error banner starts hidden, displays real errors, clears on recovery, and suppresses whitespace-only messages", async () => {
+  {
+    const h = await loadOptionsHarness({ endpointUrl: "http://example.com/v1" });
+    try {
+      assert.equal(h.elements.get("options-error").hidden, true);
+      assert.equal(h.elements.get("options-error").textContent, "");
+
+      const saveClick = h.elements.get("llm-save-btn").dispatchEvent("click");
+      await Promise.all(saveClick);
+      await flushMicrotasks();
+      assert.equal(h.elements.get("options-error").hidden, false);
+      assert.match(h.elements.get("options-error").textContent, /https:\/\//i);
+
+      const clearClick = h.elements.get("llm-clear-key-btn").dispatchEvent("click");
+      await Promise.all(clearClick);
+      await flushMicrotasks();
+      assert.equal(h.elements.get("options-error").hidden, true);
+      assert.equal(h.elements.get("options-error").textContent, "");
+    } finally {
+      h.restore();
+    }
+  }
+
+  {
+    const h = await loadOptionsHarness({
+      permissionResult: true,
+      runtimeSendMessage: async () => ({ ok: false, error: "   " }),
+    });
+    try {
+      const testClick = h.elements.get("llm-test-btn").dispatchEvent("click");
+      await Promise.all(testClick);
+      await flushMicrotasks();
+      assert.equal(h.elements.get("options-error").hidden, true);
+      assert.equal(h.elements.get("options-error").textContent, "");
+    } finally {
+      h.restore();
+    }
+  }
+});
