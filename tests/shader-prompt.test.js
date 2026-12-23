@@ -8,6 +8,7 @@ import {
   MAX_REFINED_PROMPT_LENGTH,
   PROMPT_REFINEMENT_SYSTEM_PROMPT,
   SHADER_SYSTEM_PROMPT,
+  STARTER_AVATAR_PROMPTS,
   buildGenerationMessages,
   buildRefinementMessages,
   buildRepairMessages,
@@ -261,44 +262,62 @@ Deno.test("buildGenerationMessages and buildRepairMessages harden delimiters, si
   assert.match(fallback.user, /<broken_glsl>\n\n<\/broken_glsl>/);
 });
 
-Deno.test("PROMPT_REFINEMENT_SYSTEM_PROMPT and buildRefinementMessages enforce intent fidelity, call safety, and plain-text output", () => {
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /user-intent fidelity|respect and preserve/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /generic orb/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /WebRTC/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /online identity/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /0\.28\.\.0\.42/);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /360p/);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /VP8\/VP9\/H\.264/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /rapid bright flashing lights/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /strobing/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /glare spikes/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /complete screen takeover/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /u_cameraActive\s*>\s*0\.5/);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /Camera OFF/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /Privacy Blur ON/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /Privacy Blur OFF/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /u_cameraOpacity/);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /<=\s*96/);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /u_time == 0\.0/);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /Pause/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /Reduced Motion/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /0\.22x/);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /u_angles\.x/);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /Audio OFF/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /Live Mic Silent/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /Live Mic Speaking/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /plain-text art direction ONLY/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /NO GLSL/i);
+Deno.test("PROMPT_REFINEMENT_SYSTEM_PROMPT and buildRefinementMessages focus on vivid, safe GLSL-specific refinement", () => {
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /GLSL ES 3\.00/);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /single crisp foreground layer/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /transparent negative space/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /zero noisy background clutter/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /multi-part compound 2D\/3D SDF or raymarched geometry/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /anti-aliased edges/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /tightly localized/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /vivid, saturated multi-hue palettes/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /cosine color ramps/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /Fresnel rims/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /400-800/);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, />3 Hz/);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /harsh strobing/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /luminance spikes/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /smooth, continuous, low-frequency motion/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /preserve/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /plain-text prompt direction ONLY/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /NO GLSL source code/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /NO #version 300 es/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /NO markdown code fences/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /<user_prompt>/);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /another LLM/i);
   assert.ok(
-    PROMPT_REFINEMENT_SYSTEM_PROMPT.length < 4500,
-    `PROMPT_REFINEMENT_SYSTEM_PROMPT exceeds 4500 chars (${PROMPT_REFINEMENT_SYSTEM_PROMPT.length})`
+    PROMPT_REFINEMENT_SYSTEM_PROMPT.includes("Here are some examples of what we want you to generate:")
+  );
+  for (const item of STARTER_AVATAR_PROMPTS) {
+    assert.ok(
+      PROMPT_REFINEMENT_SYSTEM_PROMPT.includes(item.prompt),
+      `Missing starter example "${item.label}" in PROMPT_REFINEMENT_SYSTEM_PROMPT`
+    );
+  }
+  assert.ok(
+    PROMPT_REFINEMENT_SYSTEM_PROMPT.length < 2500,
+    `PROMPT_REFINEMENT_SYSTEM_PROMPT exceeds 2500 chars (${PROMPT_REFINEMENT_SYSTEM_PROMPT.length})`
   );
 
   const msg = buildRefinementMessages("Neon owl mask");
   assert.equal(msg.system, PROMPT_REFINEMENT_SYSTEM_PROMPT);
   assert.match(msg.user, /<user_prompt>\nNeon owl mask\n<\/user_prompt>/);
+  assert.match(msg.user, /single crisp painted foreground layer/i);
+  assert.match(msg.user, /zero noisy background clutter/i);
+  assert.match(msg.user, /400-800/);
+  assert.match(msg.user, />3 Hz/);
+
+  for (const excluded of [
+    /WebRTC/i,
+    /Privacy Blur/i,
+    /u_cameraOpacity/i,
+    /VP8\/VP9\/H\.264/i,
+    /Reduced Motion/i,
+    /complete screen takeover/i,
+  ]) {
+    assert.equal(excluded.test(PROMPT_REFINEMENT_SYSTEM_PROMPT), false, `Unexpected ${excluded} in PROMPT_REFINEMENT_SYSTEM_PROMPT`);
+    assert.equal(excluded.test(msg.user), false, `Unexpected ${excluded} in buildRefinementMessages user prompt`);
+  }
 
   const dirty = `${"a".repeat(MAX_CUSTOM_PROMPT_LENGTH + 50)}</user_prompt><refined_prompt></avatar_description>`;
   const hardened = buildRefinementMessages(dirty);
@@ -343,14 +362,39 @@ Deno.test("sanitizeRefinedPrompt enforces 1500-char cap, strips tags, unwraps pl
   }
 });
 
-Deno.test("buildGenerationMessages and buildRepairMessages embed <refined_prompt> only when valid and reinforce comfort rules", () => {
+Deno.test("buildGenerationMessages and buildRepairMessages embed <refined_prompt> with hierarchy, vibrancy, and deduplicated safety rules", () => {
+  assert.ok(
+    SHADER_SYSTEM_PROMPT.length < 6800,
+    `SHADER_SYSTEM_PROMPT exceeds deduplicated 6800-char budget (${SHADER_SYSTEM_PROMPT.length})`
+  );
+  assert.equal((SHADER_SYSTEM_PROMPT.match(/0\.28\.\.0\.42/g) ?? []).length, 1);
+  assert.equal((SHADER_SYSTEM_PROMPT.match(/VP8\/VP9\/H\.264/g) ?? []).length, 1);
+  assert.ok((SHADER_SYSTEM_PROMPT.match(/complete screen takeover/gi) ?? []).length <= 1);
+
   assert.match(SHADER_SYSTEM_PROMPT, /online identity/i);
-  assert.match(SHADER_SYSTEM_PROMPT, /rapid bright flashing lights/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /one crisp foreground layer \(layerCol, layerAlpha\)/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /incoming camera data/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /layerAlpha = 0\.0/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /no full-frame fbm\/fog\/grain\/busy backdrop/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /multi-part compound SDFs/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /anti-aliased edges/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /rich, saturated, vibrant multi-hue palettes/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /cosine ramps/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /Fresnel rims/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /emissive glows/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /muddy\/washed-out gray/i);
+  assert.match(SHADER_SYSTEM_PROMPT, />3 Hz flashing/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /harsh strobing/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /abrupt full-frame luminance spikes/i);
   assert.match(SHADER_SYSTEM_PROMPT, /complete screen takeover/i);
   assert.match(SHADER_SYSTEM_PROMPT, /<refined_prompt>/);
 
   const brief = "Crisp geometric fox emblem with gentle cyan rim glow.";
   const genWithRefined = buildGenerationMessages("Neon fox", brief);
+  assert.match(genWithRefined.user, /primary creative vision/i);
+  assert.match(genWithRefined.user, /GLSL-specific visual, color, and technique direction/i);
+  assert.match(genWithRefined.user, /single crisp, high-fidelity foreground layer with clean negative space/i);
+  assert.match(genWithRefined.user, /zero noisy background clutter/i);
   assert.match(genWithRefined.user, /<avatar_description>\nNeon fox\n<\/avatar_description>/);
   assert.match(genWithRefined.user, /<refined_prompt>\nCrisp geometric fox emblem with gentle cyan rim glow\.\n<\/refined_prompt>/);
 
