@@ -63,12 +63,12 @@ Implement [pwa-extension-landing-and-docs.plan.md](./pwa-extension-landing-and-d
   - `STORE_LISTINGS` defines all 4 marketplaces (`chrome`, `firefox`, `safari`, `edge`) with required metadata (`id`, `name`, `browsers`, `status`, `price`, `url`).
   - `detectBrowserTarget()` maps representative User-Agent strings accurately: Edge (`Edg/`) → `"edge"`, Firefox (`Firefox/`) → `"firefox"`, Safari (`Safari/` without `Chrome`/`Chromium`/`Edg`) → `"safari"`, Chrome / Brave / Arc / Opera / Vivaldi → `"chrome"`.
   - `resolveStoreAction()` returns `{ href: listing.url, external: true, badge: null, label: ... }` when `status === "live"` and `url` uses `https://`.
-  - `resolveStoreAction()` returns `{ href: "./docs.html#install-local", external: false, badge: "Coming Soon", label: ... }` when `status === "coming-soon"`.
+  - `resolveStoreAction()` returns `{ href: "./docs.html#browsers", external: false, badge: "Coming Soon", label: ... }` when `status === "coming-soon"`.
   - `SITE_VERSION`, `SUPPORT_URL`, `SUPPORTED_PLATFORMS`, and `AVATAR_MODES` include all 4 avatar modes (Voice Orb, Singularity, Sonic Horizon, Custom AI).
 - **Sad / edge paths**:
   - `detectBrowserTarget(null)`, `detectBrowserTarget({})`, and unrecognized UA strings return `"unknown"` without throwing.
   - `detectBrowserTarget()` does not misclassify Edge (`Edg/` + `Chrome/` + `Safari/`) or Chrome (`Chrome/` + `Safari/`) as `"safari"`.
-  - `resolveStoreAction()` rejects non-HTTPS URLs (`http://`, `javascript:`, empty string, malformed URL) even when `status === "live"`, falling back safely to `./docs.html#install-local` with `"Coming Soon"`.
+  - `resolveStoreAction()` rejects non-HTTPS URLs (`http://`, `javascript:`, empty string, malformed URL) even when `status === "live"`, falling back safely to `./docs.html#browsers` with `"Coming Soon"`.
 
 #### Green — Implementation Changes
 - Create `src/site-config.js` exporting `SITE_VERSION`, `SUPPORT_URL`, `STORE_LISTINGS`, `SUPPORTED_PLATFORMS`, `AVATAR_MODES`, `detectBrowserTarget(navigatorObj)`, and `resolveStoreAction(listing)`.
@@ -164,7 +164,7 @@ Implement [pwa-extension-landing-and-docs.plan.md](./pwa-extension-landing-and-d
 - **`tests/accessibility.test.js`**:
   - Read `styles/site.css` (instead of expecting an inline `<style>` block in `index.html`) for fluid `max-width` reflow (no fixed `width: 800px;`), `:focus-visible`, `@media (forced-colors: active)`, and `@media (prefers-reduced-motion: reduce)`.
   - Assert landmarks (`<html lang="en">`, skip link, `<nav aria-label="Primary">`, `<main id="main-content">`, `<h1>`, `<footer>`), PWA header controls (`#offline-badge`, `#install-btn`, `#update-btn`), and labeled form controls across **all three** HTML pages (`index.html`, `docs.html`, `privacy.html`).
-  - Assert `docs.html` includes `#docs-search`, `#docs-search-status` (`role="status"`, `aria-live="polite"`), and all 10 required documentation section IDs (`#getting-started`, `#browsers`, `#install-local`, `#avatars`, `#custom-ai`, `#call-modes`, `#camera-privacy`, `#profiles`, `#permissions`, `#shortcuts`, `#troubleshooting`, `#faq`).
+  - Assert `docs.html` includes `#docs-search`, `#docs-search-status` (`role="status"`, `aria-live="polite"`), and all 11 end-user documentation section IDs (`#getting-started`, `#browsers`, `#avatars`, `#custom-ai`, `#call-modes`, `#camera-privacy`, `#profiles`, `#permissions`, `#shortcuts`, `#troubleshooting`, `#faq`), with no local/developer install instructions (`install-local`, `Load unpacked`, `about:debugging`, `build-extension.sh`).
   - Assert `index.html` single-key shortcut listener ignores events originating inside `<input>`, `<textarea>`, and `<select>`.
 - **`tests/shader-contract.test.js`**:
   - Load `styles/site.css` to check `.canvas-frame:fullscreen` (after extracting inline CSS from `index.html`); confirm all other existing WebGL2 sandbox contracts remain green unchanged.

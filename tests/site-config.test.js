@@ -30,6 +30,11 @@ Deno.test("site config exposes version, support URL, all 4 marketplaces, platfor
     assert.equal(typeof entry.url, "string");
     assert.equal(typeof entry.minVersion, "string");
     assert.equal(typeof entry.installHint, "string");
+    assert.equal(
+      /unpacked|about:debugging|xcode|install-local/i.test(entry.installHint),
+      false,
+      `STORE_LISTINGS.${entry.id}.installHint must not reference local sideloading`
+    );
   }
 
   for (const platform of [
@@ -138,10 +143,10 @@ Deno.test("resolveStoreAction returns live HTTPS action or safe local-install fa
     url: "https://addons.mozilla.org/en-US/firefox/addon/shader-avatar/",
   });
   assert.deepEqual(comingSoon, {
-    href: "./docs.html#install-local",
+    href: "./docs.html#browsers",
     external: false,
     badge: "Coming Soon",
-    label: "Local install guide",
+    label: "Browser setup guide",
   });
 
   for (const unsafeUrl of ["http://example.com/ext", "javascript:alert(1)", "", "not-a-url"]) {
@@ -151,11 +156,11 @@ Deno.test("resolveStoreAction returns live HTTPS action or safe local-install fa
       status: "live",
       url: unsafeUrl,
     });
-    assert.equal(fallback.href, "./docs.html#install-local");
+    assert.equal(fallback.href, "./docs.html#browsers");
     assert.equal(fallback.external, false);
     assert.equal(fallback.badge, "Coming Soon");
   }
 
-  assert.equal(resolveStoreAction(null).href, "./docs.html#install-local");
+  assert.equal(resolveStoreAction(null).href, "./docs.html#browsers");
   assert.equal(resolveStoreAction(undefined).badge, "Coming Soon");
 });

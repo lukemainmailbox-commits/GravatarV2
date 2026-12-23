@@ -12,7 +12,7 @@ export const STORE_LISTINGS = Object.freeze([
     price: "Free",
     url: "",
     minVersion: "Chrome 111+",
-    installHint: "Load unpacked from extension/ while the store listing is in review.",
+    installHint: "Install free from the Chrome Web Store for Chrome, Brave, Arc, Opera, and Vivaldi.",
   }),
   Object.freeze({
     id: "firefox",
@@ -22,7 +22,7 @@ export const STORE_LISTINGS = Object.freeze([
     price: "Free",
     url: "",
     minVersion: "Firefox 140+",
-    installHint: "Load dist/firefox/web-extension/manifest.json in about:debugging.",
+    installHint: "Install free from Firefox Add-ons (AMO) for Firefox 140+.",
   }),
   Object.freeze({
     id: "safari",
@@ -32,7 +32,7 @@ export const STORE_LISTINGS = Object.freeze([
     price: "Free",
     url: "",
     minVersion: "Safari 16.4+",
-    installHint: "Generate and run safari/Shader Avatar/Shader Avatar.xcodeproj in Xcode.",
+    installHint: "Install free from the Apple App Store for Safari on macOS, iOS, and iPadOS.",
   }),
   Object.freeze({
     id: "edge",
@@ -42,7 +42,7 @@ export const STORE_LISTINGS = Object.freeze([
     price: "Free",
     url: "",
     minVersion: "Edge 111+",
-    installHint: "Load unpacked from extension/ in edge://extensions while in review.",
+    installHint: "Install free from Microsoft Edge Add-ons (or directly from the Chrome Web Store).",
   }),
 ]);
 
@@ -111,9 +111,9 @@ export function resolveStoreAction(listing) {
     }
   }
   return {
-    href: "./docs.html#install-local",
+    href: "./docs.html#browsers",
     external: false,
     badge: "Coming Soon",
-    label: "Local install guide",
+    label: "Browser setup guide",
   };
 }

@@ -199,7 +199,7 @@ Deno.test("renderInstallCards renders all 4 marketplaces, highlights detected br
       price: "Free",
       url: "",
       minVersion: "Chrome 111+",
-      installHint: "Load unpacked from extension/.",
+      installHint: "Install free from the Chrome Web Store.",
     },
     {
       id: "firefox",
@@ -219,7 +219,7 @@ Deno.test("renderInstallCards renders all 4 marketplaces, highlights detected br
       price: "Free",
       url: "",
       minVersion: "Safari 16.4+",
-      installHint: "Build with Xcode.",
+      installHint: "Install free from the Apple App Store.",
     },
     {
       id: "edge",
@@ -229,7 +229,7 @@ Deno.test("renderInstallCards renders all 4 marketplaces, highlights detected br
       price: "Free",
       url: "",
       minVersion: "Edge 111+",
-      installHint: "Load unpacked or CWS.",
+      installHint: "Install free from Microsoft Edge Add-ons.",
     },
   ];
 
@@ -270,7 +270,7 @@ Deno.test("renderInstallCards renders all 4 marketplaces, highlights detected br
   );
   assert.match(collectText(comingSoonCard), /Coming Soon/i);
   const chromeLink = findAll(comingSoonCard, (n) => n.tagName === "A")[0];
-  assert.equal(chromeLink.href, "./docs.html#install-local");
+  assert.equal(chromeLink.href, "./docs.html#browsers");
   assert.equal(chromeLink.target, "");
 });
 

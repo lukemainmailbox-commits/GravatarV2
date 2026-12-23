@@ -53,7 +53,6 @@
           <ul class="docs-toc">
             <li><a href="#getting-started">Getting Started</a></li>
             <li><a href="#browsers">Browser Setup</a></li>
-            <li><a href="#install-local">Local / Developer Install</a></li>
             <li><a href="#avatars">Avatar Modes</a></li>
             <li><a href="#custom-ai">Custom AI (GLSL &amp; Ollama)</a></li>
             <li><a href="#call-modes">Call &amp; Mic Modes</a></li>
@@ -84,7 +83,7 @@
         <section id="getting-started" class="doc-section" data-doc-section data-keywords="quickstart install pin toolbar icon first call 60s webrtc gum test page">
           <h2>Getting Started (First Call in 60 Seconds)</h2>
           <ol>
-            <li>Install <strong>Shader Avatar</strong> for your browser (see <a href="#browsers">Browser Setup</a> or <a href="#install-local">Local Install</a>).</li>
+            <li>Install <strong>Shader Avatar</strong> for your browser (see <a href="#browsers">Browser Setup</a>).</li>
             <li>Pin the <strong>Shader Avatar</strong> icon to your browser toolbar for quick access during calls.</li>
             <li>Reload any already-open HTTPS video call tab so the virtual media bridge attaches at <code>document_start</code>.</li>
             <li>Open the toolbar popup and choose <strong>Voice Orb</strong>, <strong>Singularity</strong>, <strong>Sonic Horizon</strong>, or <strong>Custom AI</strong>.</li>
@@ -105,20 +104,6 @@
           <p>After installing, grant call site access in <code>about:addons</code> &rarr; <strong>Shader Avatar</strong> &rarr; <strong>Permissions</strong>, or click <strong>Setup &amp; Privacy &rarr; Grant Call Site Access</strong> in the extension options tab. Firefox uses inline two-step confirmation for <strong>Reset Defaults</strong> so the popup does not close unexpectedly.</p>
           <h3>Safari (16.4+ macOS &amp; iOS/iPadOS)</h3>
           <p>Enable <strong>Shader Avatar</strong> in <strong>Safari &rarr; Settings &rarr; Extensions</strong> and allow access on your video call sites. On macOS Safari 16.4&ndash;17.x, the extension automatically uses its fallback <code>page-bridge.js</code> injector when native <code>world: "MAIN"</code> is unavailable.</p>
-        </section>
-
-        <section id="install-local" class="doc-section" data-doc-section data-keywords="sideload unpacked developer mode build-extension deno xpi xcode local install">
-          <h2>Local / Developer Install</h2>
-          <p>While marketplace listings are in review (or when building from source with Deno), you can sideload every browser target locally with zero admin privileges:</p>
-          <pre><code>./build-extension.sh chrome    # Unpacked extension/
-./build-extension.sh firefox   # dist/firefox/web-extension/ + .xpi
-./build-extension.sh safari    # dist/safari/web-extension/ + Xcode project</code></pre>
-          <ul>
-            <li><strong>Chrome / Edge / Brave / Arc:</strong> Open <code>chrome://extensions</code> (or <code>edge://extensions</code>), enable <strong>Developer mode</strong>, click <strong>Load unpacked</strong>, and select <code>extension/</code>.</li>
-            <li><strong>Firefox:</strong> Open <code>about:debugging#/runtime/this-firefox</code>, click <strong>Load Temporary Add-on&hellip;</strong>, and select <code>dist/firefox/web-extension/manifest.json</code>.</li>
-            <li><strong>Safari (macOS):</strong> Open <code>safari/Shader Avatar/Shader Avatar.xcodeproj</code> in Xcode, run the <strong>Shader Avatar (macOS)</strong> scheme, check <strong>Develop &rarr; Allow Unsigned Extensions</strong>, and enable it in <strong>Safari &rarr; Settings &rarr; Extensions</strong>.</li>
-          </ul>
-          <p>After rebuilding, click <strong>Reload</strong> on the extension card and refresh any open video call tab.</p>
         </section>
 
         <section id="avatars" class="doc-section" data-doc-section data-keywords="voice orb silence dimming singularity sonic horizon midnight moon resolution fps pause standalone preview">
@@ -286,7 +271,7 @@
             <li><strong>Avatar not appearing in a call:</strong> Reload the call tab after installing or updating the extension. In Virtual Device Only mode, select <em>Shader Avatar Camera</em> inside the meeting app&rsquo;s video settings.</li>
             <li><strong>Firefox call site access blocked:</strong> Open <code>about:addons</code> &rarr; <strong>Shader Avatar</strong> &rarr; <strong>Permissions</strong> (or <strong>Setup &amp; Privacy &rarr; Grant Call Site Access</strong>) and allow HTTPS call sites.</li>
             <li><strong>Audio not reacting / Voice Orb stays dim:</strong> Check that your browser did not suspend the <code>AudioContext</code> (click once on the page), confirm the mic is not muted inside the call app, and verify the per-shader <strong>Sound</strong> toggle is checked.</li>
-            <li><strong>Mic or camera blocked on localhost:</strong> Serve the web app over <code>http://localhost:8123/</code>, <code>http://127.0.0.1:8123/</code>, or <code>https://</code> rather than <code>file://</code> or a raw LAN IP.</li>
+            <li><strong>Mic or camera permission blocked:</strong> Confirm the call page uses HTTPS and that camera/microphone access is allowed in your browser&rsquo;s site settings.</li>
             <li><strong>Custom AI shader fails to compile:</strong> Let the 2-retry auto-repair run first; if it still fails, inspect the message in <strong>View / Edit GLSL</strong> or click <strong>Revert</strong>. Verify Ollama allows your extension origin if running locally.</li>
             <li><strong>WebGL2 initialization error:</strong> Enable hardware acceleration in your browser settings and make sure another process has not exhausted GPU contexts.</li>
           </ul>

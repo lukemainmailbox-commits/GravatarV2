@@ -190,7 +190,6 @@ Deno.test("docs.html exposes accessible search, polite live status, empty state,
   for (const sectionId of [
     "getting-started",
     "browsers",
-    "install-local",
     "avatars",
     "custom-ai",
     "call-modes",
@@ -206,5 +205,18 @@ Deno.test("docs.html exposes accessible search, polite live status, empty state,
       new RegExp(`id="${sectionId}"`),
       `docs.html missing section #${sectionId}`
     );
+  }
+
+  for (const page of [
+    { name: "index.html", source: html },
+    { name: "docs.html", source: docsHtml },
+  ]) {
+    for (const forbidden of ["install-local", "Load unpacked", "about:debugging", "build-extension.sh"]) {
+      assert.equal(
+        page.source.includes(forbidden),
+        false,
+        `${page.name} must not include local install reference "${forbidden}"`
+      );
+    }
   }
 });
