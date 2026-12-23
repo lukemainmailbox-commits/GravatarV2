@@ -25,10 +25,10 @@ Deno.test("deploy-pages.yml triggers, permissions, and concurrency follow least-
     /push:\s*\n\s*branches:\s*\[\s*["']?main["']?\s*\]/,
     "Must trigger on push to main",
   );
-  assert.match(
-    yaml,
-    /pull_request:\s*\n\s*branches:\s*\[\s*["']?main["']?\s*\]/,
-    "Must trigger on pull_request to main",
+  assert.equal(
+    /^\s*pull_request:/m.test(yaml),
+    false,
+    "Must not trigger on pull_request (handled by pr-checks.yml)",
   );
   assert.match(yaml, /workflow_dispatch:/, "Must allow manual workflow_dispatch");
 
