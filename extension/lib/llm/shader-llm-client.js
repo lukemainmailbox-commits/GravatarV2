@@ -466,7 +466,7 @@ export async function refineShaderPrompt({
     fetchFn,
     timeoutMs,
     maxTokens: 1024,
-    temperature: 0.4,
+    temperature: 0.65,
   });
 
   if (!response.ok) {

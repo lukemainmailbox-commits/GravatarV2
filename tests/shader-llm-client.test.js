@@ -204,7 +204,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
       check(payload) {
         assert.equal(payload.systemInstruction.parts[0].text, PROMPT_REFINEMENT_SYSTEM_PROMPT);
         assert.equal(payload.generationConfig.maxOutputTokens, 1024);
-        assert.equal(payload.generationConfig.temperature, 0.4);
+        assert.equal(payload.generationConfig.temperature, 0.65);
       },
     },
     {
@@ -213,7 +213,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
       check(payload) {
         assert.equal(payload.messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
         assert.equal(payload.max_tokens, 1024);
-        assert.equal(payload.temperature, 0.4);
+        assert.equal(payload.temperature, 0.65);
       },
     },
     {
@@ -222,7 +222,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
       check(payload) {
         assert.equal(payload.system, PROMPT_REFINEMENT_SYSTEM_PROMPT);
         assert.equal(payload.max_tokens, 1024);
-        assert.equal(payload.temperature, 0.4);
+        assert.equal(payload.temperature, 0.65);
       },
     },
     {
@@ -231,7 +231,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
       check(payload) {
         assert.equal(payload.messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
         assert.equal(payload.max_tokens, 1024);
-        assert.equal(payload.temperature, 0.4);
+        assert.equal(payload.temperature, 0.65);
       },
     },
   ];
@@ -367,7 +367,9 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     assert.deepEqual(stages, ["refining", "generating"]);
     assert.equal(bodies.length, 2);
     assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+    assert.equal(bodies[0].temperature, 0.65);
     assert.equal(bodies[1].messages[0].content, SHADER_SYSTEM_PROMPT);
+    assert.equal(bodies[1].temperature, 0.35);
     assert.match(bodies[1].messages[1].content, /<avatar_description>\nNeon fox\n<\/avatar_description>/);
     assert.match(bodies[1].messages[1].content, /<refined_prompt>\nBold cybernetic fox mask/);
     if (res.ok) assert.equal(res.refinedPrompt, brief);
@@ -492,6 +494,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     });
     assert.equal(res.ok, true);
     assert.equal(bodies.length, 1);
+    assert.equal(bodies[0].temperature, 0.35);
     assert.deepEqual(stages, []);
     assert.match(bodies[0].messages[1].content, /<refined_prompt>\nBold cybernetic fox mask/);
   }
@@ -512,6 +515,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     });
     assert.equal(res.ok, true);
     assert.equal(bodies.length, 1);
+    assert.equal(bodies[0].temperature, 0.35);
     assert.deepEqual(stages, ["generating"]);
     assert.equal(bodies[0].messages[0].content, SHADER_SYSTEM_PROMPT);
   }
