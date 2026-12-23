@@ -35,6 +35,7 @@ const LIB_FILES = [
   ["src/avatar-audio-pipeline.js", "extension/lib/avatar-audio-pipeline.js"],
   ["src/avatar-engine.js", "extension/lib/avatar-engine.js"],
   ["src/extension/webext-api.js", "extension/lib/extension/webext-api.js"],
+  ["src/custom-shader-panel.js", "extension/lib/custom-shader-panel.js"],
   ["src/extension/popup-controller.js", "extension/lib/extension/popup-controller.js"],
 ];
 

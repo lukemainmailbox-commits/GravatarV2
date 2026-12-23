@@ -47,6 +47,7 @@ Deno.test("auditPwa passes on the workspace and verifies multi-page HTML, CSS, a
   assert.ok(shortcutUrls.some((u) => u.endsWith("#horizon")));
   assert.ok(shortcutUrls.some((u) => u.endsWith("#singularity")));
   assert.ok(shortcutUrls.some((u) => u.endsWith("#voice")));
+  assert.ok(shortcutUrls.some((u) => u.endsWith("#custom")));
   assert.ok(shortcutUrls.includes("./docs.html"));
 
   const swSource = await Deno.readTextFile(new URL("sw.js", ROOT_URL));
@@ -71,6 +72,12 @@ Deno.test("auditPwa passes on the workspace and verifies multi-page HTML, CSS, a
   assert.ok(result.moduleGraph.includes("./src/site-config.js"));
   assert.ok(result.moduleGraph.includes("./src/site-ui.js"));
   assert.ok(result.moduleGraph.includes("./src/docs-search.js"));
+  assert.ok(result.moduleGraph.includes("./src/avatar-engine.js"));
+  assert.ok(result.moduleGraph.includes("./src/avatar-settings.js"));
+  assert.ok(result.moduleGraph.includes("./src/custom-shader-panel.js"));
+  assert.ok(result.moduleGraph.includes("./src/shaders/custom-shader-validator.js"));
+  assert.ok(result.moduleGraph.includes("./src/llm/shader-prompt.js"));
+  assert.ok(result.moduleGraph.includes("./src/llm/shader-llm-client.js"));
 });
 
 Deno.test("generated PWA icons exist with valid PNG dimensions and opaque maskable/apple formats", async () => {
@@ -272,6 +279,27 @@ Deno.test("auditPwa rejects missing docs shortcut, missing secondary metadata, a
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "manifest.webmanifest": JSON.stringify(noDocsShortcut) })),
     /\.\/docs\.html/
+  );
+
+  const noCustomShortcut = {
+    ...goodManifest,
+    shortcuts: goodManifest.shortcuts.filter((s) => !s.url.endsWith("#custom")),
+  };
+  await assert.rejects(
+    () => auditPwa(createVirtualFs({ ...baseFiles, "manifest.webmanifest": JSON.stringify(noCustomShortcut) })),
+    /#custom/
+  );
+
+  const swNoPanel = swText.replace(/\s*"\.\/src\/custom-shader-panel\.js",/, "");
+  await assert.rejects(
+    () => auditPwa(createVirtualFs({ ...baseFiles, "sw.js": swNoPanel })),
+    /custom-shader-panel\.js.*missing from sw\.js PRECACHE_ASSETS/
+  );
+
+  const swNoEngine = swText.replace(/\s*"\.\/src\/avatar-engine\.js",/, "");
+  await assert.rejects(
+    () => auditPwa(createVirtualFs({ ...baseFiles, "sw.js": swNoEngine })),
+    /avatar-engine\.js.*missing from sw\.js PRECACHE_ASSETS/
   );
 
   const swNoDocsSearch = swText.replace(/\s*"\.\/src\/docs-search\.js",/, "");

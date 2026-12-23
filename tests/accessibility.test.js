@@ -56,6 +56,12 @@ Deno.test("WCAG landmarks, skip link, primary nav, heading hierarchy, and live r
     /id="camera-status"[^>]*role="status"[^>]*aria-live="polite"/,
     "#camera-status must be a polite status live region"
   );
+  assert.match(html, /id="custom-error"[^>]*role="alert"/, "#custom-error must have role=\"alert\"");
+  assert.match(
+    html,
+    /id="custom-gen-status"[^>]*role="status"[^>]*aria-live="polite"/,
+    "#custom-gen-status must be a polite status live region"
+  );
 });
 
 Deno.test("WAI-ARIA Tabs pattern links tabs to tabpanels with arrow-key roving focus", () => {
@@ -63,7 +69,7 @@ Deno.test("WAI-ARIA Tabs pattern links tabs to tabpanels with arrow-key roving f
   assert.equal(html.includes('id="controls-mandelbulb"'), false, "Mandelbulb controls must be removed");
   assert.equal(html.includes('id="tab-techno"'), false, "Techno Tunnel tab must be removed");
   assert.equal(html.includes('id="controls-techno"'), false, "Techno Tunnel controls must be removed");
-  const shaders = ["horizon", "singularity", "voice"];
+  const shaders = ["horizon", "singularity", "voice", "custom"];
   for (const s of shaders) {
     assert.match(
       html,
@@ -129,15 +135,18 @@ Deno.test("shared stylesheet supports 400% reflow (no fixed 800px lock), focus-v
     "Layout must not hardcode fixed width: 800px (breaks WCAG 1.4.10 Reflow)"
   );
   assert.match(css, /max-width:\s*800px/, "Layout containers should use max-width: 800px with fluid width: 100%");
+  assert.match(css, /textarea:focus-visible/, "Missing textarea:focus-visible rule");
+  assert.match(css, /summary:focus-visible/, "Missing summary:focus-visible rule");
+  assert.match(html, /Single-key shortcuts \(1–4, F, P\)/, "Shortcuts label must mention 1–4");
   assert.match(css, /:focus-visible\s*\{[\s\S]*?outline:/, "Missing high-contrast :focus-visible outline rule");
   assert.match(css, /@media\s*\(\s*forced-colors:\s*active\s*\)/, "Missing @media (forced-colors: active) for Windows High Contrast");
   assert.match(css, /@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/, "Missing @media (prefers-reduced-motion: reduce)");
 });
 
-Deno.test("every form input and select across all pages has an accessible label", () => {
+Deno.test("every form input, select, and textarea across all pages has an accessible label", () => {
   let totalControls = 0;
   for (const page of PAGES) {
-    const controlMatches = [...page.source.matchAll(/<(input|select)\b([^>]*)>/g)];
+    const controlMatches = [...page.source.matchAll(/<(input|select|textarea)\b([^>]*)>/g)];
     totalControls += controlMatches.length;
 
     for (const [, tag, attrs] of controlMatches) {

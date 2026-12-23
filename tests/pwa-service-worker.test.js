@@ -374,12 +374,39 @@ Deno.test("sw install precaches multi-page HTML, shared CSS, and site modules", 
     "docs.html",
     "privacy.html",
     "styles/site.css",
+    "src/avatar-engine.js",
+    "src/avatar-settings.js",
+    "src/custom-shader-panel.js",
+    "src/shaders/custom-shader-validator.js",
+    "src/llm/shader-prompt.js",
+    "src/llm/shader-llm-client.js",
     "src/site-config.js",
     "src/site-ui.js",
     "src/docs-search.js",
   ]) {
     assert.equal(urls.has(`${scope}${rel}`), true, `Expected ${rel} to be precached`);
   }
+});
+
+Deno.test("sw fetch ignores cross-origin POST LLM calls and localhost Ollama POST requests", async () => {
+  const scope = "https://example.github.io/Shader-Avatar-Manager/";
+  const h = createSwHarness({ scope, hasActiveWorker: false });
+
+  const geminiRes = await h.dispatch("fetch", {
+    request: new h.MockRequest(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      { method: "POST", mode: "cors" }
+    ),
+  });
+  assert.equal(geminiRes.handled, false);
+
+  const ollamaRes = await h.dispatch("fetch", {
+    request: new h.MockRequest("http://localhost:11434/v1/chat/completions", {
+      method: "POST",
+      mode: "cors",
+    }),
+  });
+  assert.equal(ollamaRes.handled, false);
 });
 
 Deno.test("sw fetch serves cached docs.html and privacy.html offline without overwriting index.html", async () => {

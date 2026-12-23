@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "shaders-pwa-";
-const CACHE_VERSION = "94b73ced90e5";
+const CACHE_VERSION = "fbeb09f35613";
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const PRECACHE_ASSETS = [
@@ -14,7 +14,13 @@ const PRECACHE_ASSETS = [
   "./src/audio-gpu.js",
   "./src/camera-capture.js",
   "./src/camera-gpu.js",
+  "./src/avatar-engine.js",
+  "./src/avatar-settings.js",
+  "./src/custom-shader-panel.js",
   "./src/shaders/avatar-shaders.js",
+  "./src/shaders/custom-shader-validator.js",
+  "./src/llm/shader-prompt.js",
+  "./src/llm/shader-llm-client.js",
   "./src/pwa-register.js",
   "./src/site-config.js",
   "./src/site-ui.js",

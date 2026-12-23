@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Shader Avatar — Extension & Docs",
   "short_name": "Shader Avatar",
-  "description": "Official landing page, live WebGL2 audio-reactive shader demo, documentation hub, and privacy policy for Shader Avatar.",
+  "description": "Official landing page, live 4-mode WebGL2 shader demo (including Custom AI), documentation hub, and privacy policy for Shader Avatar.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -64,6 +64,18 @@
       "name": "Voice Orb",
       "short_name": "Voice Orb",
       "url": "./index.html#voice",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Custom",
+      "short_name": "Custom",
+      "url": "./index.html#custom",
       "icons": [
         {
           "src": "./icons/icon-192.png",

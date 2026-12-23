@@ -143,7 +143,7 @@ export const AVATAR_MODES = Object.freeze([
   Object.freeze({
     id: "custom",
     name: "Custom AI",
-    summary: "Extension mode: describe any avatar in plain English via BYOK or local Ollama GLSL generation.",
+    summary: "Web demo & extension mode: describe any avatar via BYOK or local Ollama, or edit GLSL directly and export JSON profiles.",
   }),
 ]);
 

@@ -335,7 +335,7 @@ export async function auditPwa(options = {}) {
   if (!Array.isArray(manifest.shortcuts)) {
     throw new Error("PWA Audit: manifest.webmanifest must declare shader shortcuts.");
   }
-  const requiredHashes = new Set(["#horizon", "#singularity", "#voice"]);
+  const requiredHashes = new Set(["#horizon", "#singularity", "#voice", "#custom"]);
   let hasDocsShortcut = false;
   for (const shortcut of manifest.shortcuts) {
     if (!isRelativeSubpathSafe(shortcut.url)) {

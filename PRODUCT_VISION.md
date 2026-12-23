@@ -22,13 +22,14 @@ Turn the project's real-time **WebGL2 (GLSL ES 3.00)** fragment shaders into a *
 ## 2. Product Surface (Current State)
 
 ### Standalone Web App (`index.html`)
-A zero-build, browser-native suite of **3 interactive WebGL2 (GLSL ES 3.00) shaders** served over `http://localhost` (or HTTPS) with shared live audio and optional camera layers:
+A zero-build, browser-native suite of **4 interactive WebGL2 (GLSL ES 3.00) shader modes** powered by the shared `createAvatarEngine()` and `src/custom-shader-panel.js` modules over `http://localhost` (or HTTPS), with shared live audio, optional camera layers, and portable **Export / Import JSON** (`shader-avatar-profile.json`):
 
 | Key | Hash | Shader | Description & Audio Reactivity |
 | --- | --- | --- | --- |
 | `1` | `#horizon` | **Sonic Horizon** | Raymarched retro-futuristic wireframe canyon & sliced sunset (plus **Midnight Moon** variant). Live FFT sculpts mountain ridges; waveform ripples the horizon and solar/lunar ring. |
 | `2` | `#singularity` | **Singularity** | Relativistic black hole with gravitational lensing, warped starfield, and Doppler-beamed accretion disk. FFT maps radially across plasma filaments; waveform ripples the photon/Einstein ring. |
 | `3` | `#voice` | **Voice Orb** | Calm, studio-lit 3D liquid glass sphere tuned for human speech (`mid` + `rms` + waveform rings) that smoothly dims into a low-lit standby glow during silence while live audio is recording. |
+| `4` | `#custom` | **Custom** | Ported extension Custom AI tab: starter prompt chips, session-only BYOK/Ollama generation (with 2-retry GPU auto-repair), collapsible **View / Edit GLSL**, **Revert**, and **Export / Import JSON** (`shader-avatar-profile.json`). |
 
 - **Audio Input Bar**: Captures **Mic / Input** (raw music-friendly constraints with AEC/NS/AGC disabled) or **Device / Tab** (`getDisplayMedia`), with Gain (`0.2x–3.0x`), Reactivity (`0.0–2.0`), device picker, 24-bar spectrum meter, and per-shader **Sound** toggles.
 - **Camera Layer Bar**: Optional video-only webcam capture (`audio: false`), **Mirror**, **Blur Camera** (mipmap + wide-radius 2-ring Gaussian wash), 5 blend modes (**Screen**, **Additive**, **Luma Key**, **Normal**, **Overlay**), `0%–100%` shader opacity, and per-shader **Camera** toggles.
@@ -87,7 +88,7 @@ flowchart LR
 
 ### Tier 1 — Installable Offline PWA, Landing Page, Docs & Privacy Hub *(Shipped / Expanding)*
 - **Best for**: Zero-admin install on macOS, Windows, Linux, and mobile; interactive try-before-you-install WebGL2 demo; searchable extension documentation (`./docs.html`); hosted store-ready privacy policy (`./privacy.html`); offline launch; screen-share or OBS Virtual Camera capture.
-- **Scope**: Three-page static multi-page PWA (`index.html`, `docs.html`, `privacy.html`, `styles/site.css`), W3C `manifest.webmanifest` (with `./docs.html` and shader shortcuts), offline cache-first Service Worker (`sw.js` with per-page navigation cache isolation, `updateViaCache: "none"`, `!response.redirected`, and trailing-slash scope isolation), centralized store registry & browser detection (`src/site-config.js`, `src/site-ui.js`), accessible docs search (`src/docs-search.js`), committed `any` + `maskable` + Apple Touch PNG icons, subpath-safe relative URLs, `dist/pwa/` staging with `.nojekyll` and `auditPagesBundle()`, and local `--subpath` preview (`./build-pwa.sh --serve --subpath <repo>`). Planned expansion adds `16:9` Call HD resolution and `?clean=1` borderless clean-feed pop-out window.
+- **Scope**: Three-page static multi-page PWA (`index.html`, `docs.html`, `privacy.html`, `styles/site.css`), W3C `manifest.webmanifest` (with `./docs.html` and `#horizon` / `#singularity` / `#voice` / `#custom` shortcuts), `createAvatarEngine()` + shared `src/custom-shader-panel.js` **Custom** tab with session-only BYOK/Ollama and **Export / Import JSON** (`shader-avatar-profile.json`), offline cache-first Service Worker (`sw.js` with per-page navigation cache isolation, `updateViaCache: "none"`, `!response.redirected`, and trailing-slash scope isolation), centralized store registry & browser detection (`src/site-config.js`, `src/site-ui.js`), accessible docs search (`src/docs-search.js`), committed `any` + `maskable` + Apple Touch PNG icons, subpath-safe relative URLs, `dist/pwa/` staging with `.nojekyll` and `auditPagesBundle()`, and local `--subpath` preview (`./build-pwa.sh --serve --subpath <repo>`). Planned expansion adds `16:9` Call HD resolution and `?clean=1` borderless clean-feed pop-out window.
 - **Active Plans**: See [`.agents/plans/offline-pwa.plan.md`](./.agents/plans/offline-pwa.plan.md) and [`.agents/plans/pwa-github-pages-deployment.plan.md`](./.agents/plans/pwa-github-pages-deployment.plan.md).
 
 ### Tier 2 — Cross-Browser Manifest V3 Virtual Avatar Extensions *(Shipped)*

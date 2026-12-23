@@ -20,7 +20,8 @@ import {
   saveStoredAvatarSettings,
   subscribeAvatarSettingsChanges,
 } from "./lib/extension/webext-api.js";
-import { LLM_PROVIDERS, testLlmConnection } from "./lib/llm/shader-llm-client.js";
+import { bindLlmConfigForm } from "./lib/custom-shader-panel.js";
+import { testLlmConnection } from "./lib/llm/shader-llm-client.js";
 
 const errorEl = /** @type {HTMLElement} */ (document.getElementById("options-error"));
 const statusEl = /** @type {HTMLElement} */ (document.getElementById("options-status"));
@@ -48,7 +49,12 @@ const llmClearKeyBtn = /** @type {HTMLButtonElement | null} */ (document.getElem
 const llmStatusEl = /** @type {HTMLElement | null} */ (document.getElementById("llm-status"));
 
 let settings = sanitizeAvatarSettings(DEFAULT_AVATAR_SETTINGS);
-let prevProviderId = "gemini";
+const llmForm = bindLlmConfigForm({
+  providerEl: llmProviderEl,
+  endpointEl: llmEndpointEl,
+  modelEl: llmModelEl,
+  apiKeyEl: llmApiKeyEl,
+});
 
 function showError(msg) {
   const text = typeof msg === "string" ? msg.trim() : "";
@@ -68,38 +74,6 @@ function syncOptionsUI() {
   if (optShader) optShader.value = settings.shader;
   if (optIntercept) optIntercept.value = settings.interceptMode;
   if (optAudioMode) optAudioMode.value = settings.audio.mode;
-}
-
-function syncLlmPlaceholders(providerId) {
-  const meta = LLM_PROVIDERS[providerId] ?? LLM_PROVIDERS.gemini;
-  if (llmEndpointEl) llmEndpointEl.placeholder = meta.defaultEndpoint;
-  if (llmModelEl) llmModelEl.placeholder = meta.defaultModel;
-  if (llmApiKeyEl) {
-    llmApiKeyEl.placeholder = meta.requiresApiKey
-      ? `Enter ${meta.label} API key`
-      : "Optional for local Ollama";
-  }
-}
-
-function readLlmFormConfig() {
-  const provider = llmProviderEl?.value ?? "gemini";
-  const meta = LLM_PROVIDERS[provider] ?? LLM_PROVIDERS.gemini;
-  return {
-    provider,
-    endpointUrl: (llmEndpointEl?.value ?? "").trim() || meta.defaultEndpoint,
-    model: (llmModelEl?.value ?? "").trim() || meta.defaultModel,
-    apiKey: (llmApiKeyEl?.value ?? "").trim(),
-  };
-}
-
-function syncLlmForm(cfg) {
-  const meta = LLM_PROVIDERS[cfg.provider] ?? LLM_PROVIDERS.gemini;
-  prevProviderId = meta.id;
-  if (llmProviderEl) llmProviderEl.value = meta.id;
-  if (llmEndpointEl) llmEndpointEl.value = cfg.endpointUrl || meta.defaultEndpoint;
-  if (llmModelEl) llmModelEl.value = cfg.model || meta.defaultModel;
-  if (llmApiKeyEl) llmApiKeyEl.value = cfg.apiKey || "";
-  syncLlmPlaceholders(meta.id);
 }
 
 async function patchOptions(patch) {
@@ -238,23 +212,9 @@ resetBtn.addEventListener("click", async () => {
   statusEl.textContent = "Reset avatar settings to defaults.";
 });
 
-llmProviderEl?.addEventListener("change", () => {
-  const nextId = llmProviderEl.value;
-  const prevMeta = LLM_PROVIDERS[prevProviderId] ?? LLM_PROVIDERS.gemini;
-  const nextMeta = LLM_PROVIDERS[nextId] ?? LLM_PROVIDERS.gemini;
-  if (llmEndpointEl && (!llmEndpointEl.value.trim() || llmEndpointEl.value.trim() === prevMeta.defaultEndpoint)) {
-    llmEndpointEl.value = nextMeta.defaultEndpoint;
-  }
-  if (llmModelEl && (!llmModelEl.value.trim() || llmModelEl.value.trim() === prevMeta.defaultModel)) {
-    llmModelEl.value = nextMeta.defaultModel;
-  }
-  prevProviderId = nextMeta.id;
-  syncLlmPlaceholders(nextMeta.id);
-});
-
 llmSaveBtn?.addEventListener("click", async () => {
   showError("");
-  const rawConfig = readLlmFormConfig();
+  const rawConfig = llmForm.readConfig();
   const norm = normalizeLlmOriginPattern(rawConfig.endpointUrl);
   if (!norm.ok) {
     showError(norm.error);
@@ -276,7 +236,7 @@ llmSaveBtn?.addEventListener("click", async () => {
 
 llmTestBtn?.addEventListener("click", async () => {
   showError("");
-  const rawConfig = readLlmFormConfig();
+  const rawConfig = llmForm.readConfig();
   const perm = await requestLlmHostPermission(rawConfig.endpointUrl);
   if (!perm.ok) {
     showError(perm.error || "Host permission is required to test this endpoint.");
@@ -307,7 +267,7 @@ llmTestBtn?.addEventListener("click", async () => {
 llmClearKeyBtn?.addEventListener("click", async () => {
   showError("");
   await clearLlmApiKey();
-  if (llmApiKeyEl) llmApiKeyEl.value = "";
+  llmForm.clearApiKey();
   if (llmStatusEl) llmStatusEl.textContent = "Cleared stored API key from local storage.";
 });
 
@@ -319,7 +279,7 @@ async function initOptions() {
   ]);
   settings = loadedSettings;
   syncOptionsUI();
-  syncLlmForm(loadedLlm);
+  llmForm.syncForm(loadedLlm);
   subscribeAvatarSettingsChanges((next) => {
     settings = next;
     syncOptionsUI();

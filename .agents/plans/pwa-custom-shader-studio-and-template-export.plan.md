@@ -1,115 +1,108 @@
-# PWA Custom Shader Studio & Template Export Plan
+# Port Extension Custom Shader UI & JSON Export/Import to PWA Plan
 
 ## Goal
 
-Add a client-side **Custom Shader Studio** as a 4th tab (**Custom**) inside the interactive WebGL2 sandbox (`#demo`) on the PWA landing page (`index.html`), enabling visitors to author, AI-generate (via zero-key prompt copy or optional session-only BYOK / local Ollama), live-preview with audio and privacy-blurred camera compositing, import, and export custom GLSL ES 3.00 avatar shaders as extension-compatible `.json` templates (and raw `.frag` GLSL)—while preserving zero external runtime dependencies, subpath-safe GitHub Pages portability, offline PWA caching, WCAG 2.2 AA accessibility, and zero regressions to the browser extension packages.
+Port the existing **Custom** shader tab (`extension/popup.html`), LLM setup form (`extension/options.html`), and portable profile **Export JSON / Import JSON** (`shader-avatar-profile.json`) from the browser extension UI into the PWA live demo (`index.html`) using the cleanest shared-module refactor—adding zero new features—while preserving offline PWA caching, subpath-safe GitHub Pages portability, WCAG 2.2 AA accessibility, and zero regressions to existing extension builds and tests.
 
 ## Scope
 
 ### In Scope
 
-- **4th Interactive Sandbox Tab (`#tab-custom`, `#controls-custom`) on `index.html`**:
-  - Adds **Custom** to the WAI-ARIA `tablist` alongside **Sonic Horizon** (`1`), **Singularity** (`2`), and **Voice Orb** (`3`), supporting URL hash `#custom`, single-key shortcut `4` (updating `#shortcuts-toggle` label to `Single-key shortcuts (1–4, F, P)`), orbit/zoom/reset view (`DEFAULT_CUSTOM_CAMERA`: `yaw: 0.0, pitch: 0.12, distance: 3.6`), Pause, Reduce Motion, Fullscreen, shared `#audio-bar`, and shared `#camera-bar`.
-  - Full WebGL2 rendering parity with `src/avatar-engine.js`: compiles `programs.custom` (starting with `DEFAULT_CUSTOM_FRAGMENT_SHADER`) and `programs.cameraPrep`, allocates `cameraInputTarget` on `TEXTURE3`, runs hardware-enforced Privacy Blur (`CAMERA_PREP_FRAGMENT_SHADER` → `TEXTURE3`) whenever a custom shader declares `u_cameraTex` (skipping redundant post-compositing), clears `TEXTURE1` via `clearCameraTexture()` when camera stops so stale pixels never linger, and adds `webglcontextlost` recovery falling back to **Voice Orb** with an accessible alert.
-  - Per-shader **Sound** (`data-audio-toggle="custom"`) and **Camera** (`data-camera-toggle="custom"`) checkboxes inside `#controls-custom`, matching the 3 built-in tabs.
-  - Replaces the static `.demo-callout` ("4th Extension Mode: Custom AI...") with a concise export-to-extension callout linking to `./docs.html#profiles` and `./docs.html#custom-ai`.
-- **Three Complementary Custom Shader Creation Workflows (100% Client-Side)**:
-  1. **Live GLSL ES 3.00 Editor (Works 100% Offline, Zero API Key)**:
-     - Template metadata inputs: **Template Name** (`#custom-title`, max `MAX_CUSTOM_TITLE_LENGTH = 80`) and **Avatar Description** (`#custom-prompt`, max `MAX_CUSTOM_PROMPT_LENGTH = 500` with live `0/500` counter) plus clickable starter prompt chips from `STARTER_AVATAR_PROMPTS` (`Neon Fox`, `Aurora Jelly`, `Hologram Owl`, `Solar Crystal`).
-     - Live code editor (`#custom-glsl-editor`) preloaded with `DEFAULT_CUSTOM_FRAGMENT_SHADER`, **Apply GLSL** (`#custom-apply-glsl-btn`, validating via `validateCustomGlsl()` — auto-stripping markdown fences — and atomically compiling/swapping `programs.custom` while retaining the previous working program on failure), **Revert** (`#custom-revert-btn`), **Reset Starter** (`#custom-reset-glsl-btn`), and a collapsible `<details>` uniform contract quick-reference listing `CUSTOM_SHADER_UNIFORMS`.
-  2. **Zero-Key External AI Prompt Helper**:
-     - **Copy AI Prompt** (`#custom-copy-prompt-btn`): Copies the full GLSL ES 3.00 contract prompt built via `buildGenerationMessages(prompt)` so visitors can generate a shader in any external AI chat (Gemini, ChatGPT, Claude) without entering an API key, then paste the response directly into `#custom-glsl-editor` and click **Apply GLSL**.
-     - **Copy Repair Prompt** (`#custom-copy-repair-btn`, surfaced automatically after a static validation or WebGL2 compile error): Copies `buildRepairMessages({ description, brokenGlsl, compilerError })` so zero-key users can repair broken GLSL in one round-trip.
-  3. **Optional Direct BYOK / Local Ollama Generation (Session-Only Memory Key)**:
-     - Collapsible `<details id="custom-llm-details">` (*Optional: Direct AI Generation (BYOK / Local Ollama)*) reusing `LLM_PROVIDERS`, `sanitizeLlmConfig`, `generateShader`, and `testLlmConnection` from `src/llm/shader-llm-client.js`.
-     - Provider selector (`gemini`, `openai`, `anthropic`, `custom`), endpoint URL, model, password API key input (`autocomplete="off"`) with **Clear Key**, **Test Connection**, **Generate Shader**, and **Cancel** (`AbortController`).
-     - Automatic **2-retry GPU compile-error repair loop** sending `gl.getShaderInfoLog()` back to the LLM before failing, preserving the previous working shader on error.
-     - **Strict Web Privacy Boundary**: API keys stay strictly in page memory for the current tab session (never written to `localStorage`, `sessionStorage`, cookies, URLs, or exported templates; wiped on **Clear Key** and `pagehide`), with clear inline guidance on browser CORS / `OLLAMA_ORIGINS` and HTTPS→`http://localhost` browser constraints.
-- **Template Export & Import (`src/shader-template.js`)**:
-  - **Export Template (`.json`)** (`#custom-export-template-btn`): Validates and verifies WebGL2 compilation of the current shader before export, then builds an extension-compatible profile JSON via `serializeAvatarSettings()` with `shader: "custom"`, `custom: { title, prompt, updatedAt, audioReactive, cameraEnabled }`, current audio/camera tuning, `camera.enabled: false` (privacy-by-default so importing a shared template never auto-opens the recipient's webcam), `camera.deviceId: ""`, `audio.deviceId: ""`, zero LLM credentials, and validated `customGlsl`. Downloads as a sanitized slug filename (`shader-avatar-template-<slug>.json`, falling back to `shader-avatar-template.json`) with WebKit-safe deferred `URL.revokeObjectURL()`. Directly importable into the browser extension via **Import JSON** (`popup.html` / `options.html#import`).
-  - **Download GLSL (`.frag`)** (`#custom-export-glsl-btn`): Secondary export downloading raw validated GLSL ES 3.00 source (`<slug>.frag`).
-  - **Import Template (`.json`)** (`#custom-import-template-btn` + `#custom-import-file`): Loads an exported `.json` template via `parseAvatarSettings()`, validates and compiles its `customGlsl`, populates title/prompt/editor/toggles, and activates the **Custom** tab.
-- **Dependency-Injected Studio Modules**:
-  - `src/shader-template.js`: Pure template builder/parser, filename slugifier, external AI prompt formatter, and WebKit-safe text download helper.
-  - `src/custom-shader-studio.js`: Dependency-injected UI/state controller for the **Custom** tab (editor, starter chips, atomic compile/revert, clipboard prompt copy, optional BYOK generation + 2-retry auto-repair + cancellation, export/import, and `pagehide` memory cleanup).
-- **Stylesheet, Multi-Page PWA Manifest, Service Worker, Audit & Workflow Sync**:
-  - `styles/site.css`: Accessible dark-theme styling for `#controls-custom`, monospace `.code-editor`, `<textarea>` / `<summary>` `:focus-visible` outlines, preset chips, collapsible `<details>` panels, template action bar, 400% reflow, and `@media (forced-colors: active)`.
-  - `manifest.webmanifest`: Add **Custom Studio** shortcut (`./index.html#custom`) and update description.
-  - `sw.js`: Precache `./src/shader-template.js`, `./src/custom-shader-studio.js`, `./src/avatar-settings.js`, `./src/shaders/custom-shader-validator.js`, `./src/llm/shader-prompt.js`, and `./src/llm/shader-llm-client.js` (keeping cross-origin / `POST` LLM fetches bypassed).
-  - `scripts/build-pwa.js`: Update `auditPwa()` to require `#custom` in `manifest.webmanifest` shortcuts and verify all new transitive modules are precached and subpath-safe.
-  - `.github/workflows/deploy-pages.yml.disabled`: Add new test suites (`tests/shader-template.test.js`, `tests/custom-shader-studio.test.js`, `tests/avatar-settings.test.js`, `tests/custom-shader-validator.test.js`, `tests/shader-prompt.test.js`, `tests/shader-llm-client.test.js`) and `deno check` entries (preserving `.disabled`).
-- **Site Copy & Documentation Sync**:
-  - Update `src/site-config.js` (`AVATAR_MODES` entry for `custom`), `docs.html` (`#getting-started`, `#avatars`, `#custom-ai`, `#profiles`, `#shortcuts`), `privacy.html` (Section 3 web studio session-only API key disclosure), `README.md`, and `PRODUCT_VISION.md`.
-- **Automated Deno Tests**:
-  - New `tests/shader-template.test.js` and `tests/custom-shader-studio.test.js`; updates to `tests/shader-contract.test.js`, `tests/accessibility.test.js` (including `<textarea>` label verification and `#tab-custom` / `#controls-custom`), `tests/pwa-package.test.js`, `tests/pwa-service-worker.test.js`, and `tests/github-pages.test.js`.
+- **Reuse `createAvatarEngine()` (`src/avatar-engine.js`) in `index.html`**:
+  - Replace `index.html`'s duplicated inline WebGL2 setup and render loop (~350 lines) with `createAvatarEngine()` from `./src/avatar-engine.js` (`autoSizeCanvas: false`, `fps: 60`, `onContextLost` fallback to **Voice Orb**).
+  - Delivers 1:1 parity for all 4 shaders (`horizon`, `singularity`, `voice`, `custom`), atomic `setCustomShader()` / `getCustomShader()`, `CAMERA_PREP_FRAGMENT_SHADER` (`TEXTURE3`) hardware-enforced Privacy Blur, `clearCameraTexture()`, `DEFAULT_CUSTOM_CAMERA` orbit/zoom/reset, and `webglcontextlost` recovery without duplicating WebGL2 code.
+  - Retain `./src/audio-analysis.js` (`AUDIO_TEX_WIDTH`, `packAudioTextureData`) in `index.html` to draw `#audio-meter` (matching `src/extension/popup-controller.js` and preserving `tests/pwa-package.test.js`).
+- **Extract shared Custom Shader panel & LLM form controller (`src/custom-shader-panel.js`)**:
+  - Extract the existing Custom tab UI, compile, 2-retry GPU compile-error repair, cancel, revert, apply, and reset logic currently in `src/extension/popup-controller.js` (plus the 1-retry `INVALID_GLSL` static-validation repair from `extension/background.js`) and the existing LLM setup form helper (`Provider`, `Endpoint URL`, `Model`, `API Key`, provider default switching, `Test Connection`, `Clear API Key`) from `extension/options.js` into one shared dependency-injected module `src/custom-shader-panel.js` exporting `createCustomShaderPanel()`, `bindLlmConfigForm()`, `deriveTitleFromPrompt()`, and `isLlmConfigured()`.
+  - **Extension (`src/extension/popup-controller.js` & `extension/options.js`)**: Delegate `#panel-custom` to `createCustomShaderPanel()` (keeping its existing `sendRuntimeMessage` + `webext-api.js` storage adapter and `Configure LLM in Setup` button) and delegate `#llm-setup` provider/placeholder/form handling in `extension/options.js` to `bindLlmConfigForm()`. Sync `src/custom-shader-panel.js` → `extension/lib/custom-shader-panel.js` in `scripts/build-extension.js` (`LIB_FILES`) without adding it to `PAGE_BRIDGE_GRAPH`.
+  - **PWA (`index.html`)**: Mount the exact same `createCustomShaderPanel()` and `bindLlmConfigForm()` with a lightweight in-page adapter calling `generateShader()` and `testLlmConnection()` directly from `src/llm/shader-llm-client.js` using `AbortController`. Keep LLM API keys strictly in page memory for the current session (never written to `localStorage`, `sessionStorage`, cookies, URLs, or exported JSON; wiped on **Clear API Key** and `pagehide`), noting browser CORS / `OLLAMA_ORIGINS` where applicable.
+- **4th Tab (`#tab-custom`, `#controls-custom`) & Portable Profile JSON on `index.html` (1:1 Extension UI Parity)**:
+  - Add **Custom** to `#shader-tablist` (`#custom` URL hash, key `4`, updating `#shortcuts-toggle` label to `Single-key shortcuts (1–4, F, P)`).
+  - Port the exact controls from `extension/popup.html` `#panel-custom`:
+    - **Avatar Description** `<textarea id="custom-prompt" maxlength="500" rows="3">` + `#custom-prompt-count` (`0/500`).
+    - The exact 4 starter preset chips (`#custom-presets`: `Neon Fox`, `Aurora Jelly`, `Hologram Owl`, `Solar Crystal`).
+    - **Generate Avatar** (`#custom-generate-btn`), **Cancel** (`#custom-cancel-btn`), **Revert** (`#custom-revert-btn`), and `#custom-gen-status` (`role="status" aria-live="polite"`).
+    - Collapsible `<details id="custom-llm-details">` ("LLM Setup") porting the exact fields from `extension/options.html` `#llm-setup`: `Provider`, `Endpoint URL`, `Model`, `API Key`, `Test Connection`, `Clear API Key`, `#llm-status` (omitting extension-only `Save & Grant Host Access` since the web page uses session-only memory keys).
+    - Collapsible `<details id="custom-glsl-details">` ("View / Edit GLSL") with `#custom-glsl-editor`, **Apply GLSL**, and **Reset Starter**.
+    - Per-shader **Sound** (`data-audio-toggle="custom"`), **Camera** (`data-camera-toggle="custom"`), and **Reset View** (`#custom-reset-btn`).
+  - Port **Export JSON** / **Import JSON** (`#export-btn`, `#import-btn`, `#import-file`) directly reusing `serializeAvatarSettings(settings, { customGlsl })` and `parseAvatarSettings(text)` from `src/avatar-settings.js` (downloading `shader-avatar-profile.json` with privacy-safe defaults: `camera.enabled: false`, empty `deviceId`s, zero LLM credentials, directly importable into the extension via **Import JSON**).
+  - Replace the static `.demo-callout` ("4th Extension Mode: Custom AI...") with a short note linking to `./docs.html#profiles` and `./docs.html#custom-ai` explaining that exported `shader-avatar-profile.json` files import directly into the extension.
+- **Stylesheet, Manifest, Service Worker, Build Scripts, Docs & Tests**:
+  - `styles/site.css`: Port the existing Custom tab styles from `extension/popup.css` (`.field-group`, `.field-header`, `.preset-chips`, `.chip-btn`, `.glsl-details`, `.code-editor`, `.profile-actions`, `textarea`/`summary` `:focus-visible`, forced-colors, and 400% zoom reflow).
+  - `manifest.webmanifest`: Add **Custom** shortcut (`./index.html#custom`) and update description.
+  - `sw.js`: Precache the newly imported shared modules (`./src/avatar-engine.js`, `./src/avatar-settings.js`, `./src/shaders/custom-shader-validator.js`, `./src/llm/shader-prompt.js`, `./src/llm/shader-llm-client.js`, `./src/custom-shader-panel.js`).
+  - `scripts/build-pwa.js`: Require `#custom` in `auditPwa()` shortcuts.
+  - `scripts/build-extension.js`: Add `["src/custom-shader-panel.js", "extension/lib/custom-shader-panel.js"]` to `LIB_FILES` (and re-run `./build-extension.sh` during implementation so `extension/lib/` stays synced).
+  - `src/site-config.js`, `docs.html`, `privacy.html`, `README.md`, `PRODUCT_VISION.md`, `.github/workflows/deploy-pages.yml.disabled`: Update copy and docs for the ported Custom tab and JSON export/import on the web demo, disclose session-only web API key handling in `privacy.html`, and add `tests/custom-shader-panel.test.js`, `tests/avatar-engine.test.js`, `tests/avatar-settings.test.js`, `tests/custom-shader-validator.test.js`, `tests/shader-prompt.test.js`, `tests/shader-llm-client.test.js` and `deno check` entries to `deploy-pages.yml.disabled` (keeping `.disabled`).
+  - Tests: Add `tests/custom-shader-panel.test.js`; update `tests/shader-contract.test.js`, `tests/accessibility.test.js`, `tests/pwa-package.test.js`, `tests/pwa-service-worker.test.js`, `tests/github-pages.test.js`, `tests/extension-package.test.js`, and `tests/src-jsdoc-contract.test.js` (keeping all existing `tests/popup-controller.test.js` tests green).
 
 ### Out of Scope
 
-- Modifying browser extension runtime or packaging files (`extension/`, `src/extension/`, `scripts/build-extension.js`, `scripts/build-firefox.js`, `scripts/package-cws.js`, `scripts/build-safari.js`, `dist/cws/`, `dist/firefox/`, `safari/`).
-- Server-side proxy/hosting of LLM keys, user accounts, cloud template galleries, or external CDN code editors (CodeMirror/Monaco).
-- Persisting BYOK API keys to `localStorage`/`sessionStorage` or adding `?clean=1` Clean Feed mode (remains separate).
-- Activating `.github/workflows/deploy-pages.yml` automatically.
+- **No new non-extension features**:
+  - No template wrapper module, custom template title input, or filename slugification.
+  - No raw `.frag` GLSL download.
+  - No external AI prompt-copy / repair-prompt-copy buttons or clipboard helpers.
+  - No uniform contract reference table.
+- No changes to browser extension manifests, `extension/background.js` behavior, `PAGE_BRIDGE_GRAPH` (so `extension/page-bridge.js` never bundles LLM or UI code), or browser store packagers (`scripts/build-firefox.js`, `scripts/package-cws.js`, `scripts/build-safari.js`).
+- No server-side LLM proxy, user accounts, cloud galleries, external CDN code editors, `localStorage`/`sessionStorage` persistence of API keys, or auto-enabling `.github/workflows/deploy-pages.yml`.
 
 ---
 
 ## Architecture & Key Technical Decisions
 
-### 1. Extension-Compatible `.json` Template Format (`src/shader-template.js`)
+### 1. Single WebGL2 Engine (`src/avatar-engine.js`)
 
-Reuse `serializeAvatarSettings()` and `parseAvatarSettings()` from `src/avatar-settings.js` so templates exported from the website import into the browser extension (**Import JSON**) with zero schema translation:
-- Always stamp `shader: "custom"`, `custom: { title, prompt, updatedAt, audioReactive, cameraEnabled }`, current audio/camera tuning, and validated `customGlsl`.
-- Force privacy-safe defaults on export: `camera.enabled: false`, `camera.deviceId: ""`, `audio.deviceId: ""`, and zero LLM credentials (so importing a shared template never auto-opens the recipient's webcam or leaks sender device IDs/keys).
-- Validate and verify WebGL2 compilation of the current shader source before allowing export so users never export broken templates.
-- Generate safe, deterministic filenames via slugification (`shader-avatar-template-<slug>.json`, falling back to `shader-avatar-template.json`, and `<slug>.frag` for raw GLSL) with WebKit-safe deferred `URL.revokeObjectURL()`.
+Rather than duplicating `programs.custom`, `programs.cameraPrep`, `TEXTURE3`, `clearCameraTexture()`, and `webglcontextlost` recovery inline inside `index.html`, the landing page deletes its duplicated ~350-line WebGL2 block and delegates directly to `createAvatarEngine(canvas, { autoSizeCanvas: false, fps: 60, onContextLost })`.
+- Guarantees exact shader rendering parity across the PWA demo and every browser extension target.
+- Hardware-enforces Privacy Blur via `CAMERA_PREP_FRAGMENT_SHADER` into `TEXTURE3` whenever a custom shader declares `u_cameraTex`, skipping redundant post-compositing.
+- Calls `clearCameraTexture()` automatically when camera input stops so stale pixels never linger on `TEXTURE1`.
+- Falls back cleanly to **Voice Orb** on `webglcontextlost` with an accessible `role="alert"` message.
 
-### 2. Modular Controller Architecture (`src/custom-shader-studio.js`)
+### 2. Single Custom Shader Panel & LLM Form Module (`src/custom-shader-panel.js`)
 
-Keep `index.html`'s single `<script type="module">` lean and preserve existing `programs.horizon`, `programs.singularity`, `programs.voice`, and `programs.composite` contracts checked by `tests/shader-contract.test.js`, while isolating editor state, starter chips, atomic compile/revert, clipboard prompt copy, optional BYOK/Ollama generation with 2-retry GPU compile-error repair, cancellation, and template export/import in a dependency-injected, Deno-testable controller module.
+Both the extension and the PWA mount the exact same dependency-injected UI logic instead of maintaining two parallel implementations:
+- **`createCustomShaderPanel(deps)`**: Manages prompt draft + `0/500` counter, the 4 starter chips, **Generate Avatar** / **Cancel** / **Revert**, atomic compile/swap via `engine.setCustomShader()`, 1-retry static `INVALID_GLSL` repair + 2-retry GPU compile-error repair loop, **View / Edit GLSL** (**Apply GLSL**, **Reset Starter**), and status/error reporting.
+  - Extension adapter: delegates `generate`/`repair`/`cancel` to `sendRuntimeMessage` (`extension/background.js`) and persists records via `webext-api.js`.
+  - PWA adapter: calls `generateShader()` directly from `src/llm/shader-llm-client.js` with an in-page `AbortController` and in-memory state only.
+- **`bindLlmConfigForm(deps)`**: Shared helper for `Provider`, `Endpoint URL`, `Model`, `API Key`, provider default switching/placeholders, `Test Connection`, and `Clear API Key`—reused by both `extension/options.js` and `index.html`.
+- **`deriveTitleFromPrompt()` & `isLlmConfigured()`**: Small shared helpers moved out of `src/extension/popup-controller.js`.
+- Added to `LIB_FILES` in `scripts/build-extension.js` (never to `PAGE_BRIDGE_GRAPH`).
 
-### 3. 1:1 WebGL2 Custom Shader & Hardware Privacy Blur Parity
+### 3. Direct Reuse of Portable Profile JSON (`src/avatar-settings.js`)
 
-Add `programs.custom`, `programs.cameraPrep`, `TEXTURE3` (`cameraInputTarget`), `clearCameraTexture()`, and `webglcontextlost` fallback to **Voice Orb** in `index.html`, matching `src/avatar-engine.js`:
-- Whenever a custom shader declares `u_cameraTex`, run `CAMERA_PREP_FRAGMENT_SHADER` into `TEXTURE3` first so **Privacy Blur** is hardware-enforced before custom shader code samples camera pixels, and skip redundant post-compositing.
-- Call `clearCameraTexture()` when camera capture stops so stale webcam frames never persist on `TEXTURE1`.
-- On `webglcontextlost`, prevent default, switch safely to **Voice Orb**, and surface an accessible `role="alert"` message.
+**Export JSON** and **Import JSON** in `index.html` reuse the exact functions already powering `extension/popup.html` and `extension/options.html`:
+- `serializeAvatarSettings(settings, { customGlsl })` outputs `shader-avatar-profile.json`—forcing privacy-safe values on export (`camera.enabled: false`, `camera.deviceId: ""`, `audio.deviceId: ""`, zero LLM credentials) so exported files never leak device IDs or API keys and never auto-open the recipient's webcam on import.
+- `parseAvatarSettings(text)` validates JSON structure and `customGlsl` before compiling via `engine.setCustomShader()` and applying the imported settings.
+- Exported files import directly into the extension via **Import JSON** (`popup.html` / `options.html#import`) with zero format translation.
 
-### 4. Dual Zero-Key + Optional BYOK AI Creation
+### 4. Session-Only Web API Key Privacy Boundary
 
-Support both privacy-first zero-key workflows and direct in-browser generation:
-- **Zero-Key Workflow**: **Copy AI Prompt** (`buildGenerationMessages(prompt)`) and **Copy Repair Prompt** (`buildRepairMessages(...)`) work completely offline or alongside any external AI chat (Gemini, ChatGPT, Claude). Pasted markdown code fences are stripped automatically by `validateCustomGlsl()`.
-- **Optional BYOK / Local Ollama Workflow**: Reuses `src/llm/shader-llm-client.js` (including Anthropic's `anthropic-dangerous-direct-browser-access` header) with `AbortController` cancellation and a 2-retry GPU compile-error repair loop. API keys live strictly in JS closure memory for the current tab session—never written to `localStorage`, `sessionStorage`, cookies, URLs, or exported templates—and are wiped on **Clear Key** and `pagehide`.
+On `index.html`, LLM API keys live strictly in JS memory for the current tab session:
+- Never written to `localStorage`, `sessionStorage`, cookies, URLs, or exported `shader-avatar-profile.json`.
+- Cleared immediately on **Clear API Key** and on `pagehide`.
+- `sw.js` already ignores `POST` and cross-origin requests, so LLM requests bypass the Service Worker cache automatically.
+- Inline status text notes browser CORS / `OLLAMA_ORIGINS` requirements when calling local Ollama or cross-origin endpoints directly from a web page.
 
-### 5. PWA Offline & Subpath Portability
+### 5. PWA Offline, Subpath Portability & WCAG 2.2 AA Accessibility
 
-Precache all newly imported shared modules (`src/shader-template.js`, `src/custom-shader-studio.js`, `src/avatar-settings.js`, `src/shaders/custom-shader-validator.js`, `src/llm/shader-prompt.js`, `src/llm/shader-llm-client.js`) in `sw.js`:
-- `sw.js` already ignores `POST` and cross-origin requests, so optional BYOK/Ollama API calls pass straight through to the network without caching.
-- Add the `./index.html#custom` (**Custom Studio**) shortcut to `manifest.webmanifest` and extend `auditPwa()` in `scripts/build-pwa.js` to require `#custom` and enforce full transitive precaching and `./`-relative subpath safety.
-
-### 6. WCAG 2.2 AA Accessibility
-
-- Every new `<input>`, `<select>`, and `<textarea>` has an explicit `<label for="...">`.
-- Single-key shortcuts (`1`–`4`, `F`, `P`, `R`) ignore focused `INPUT`, `TEXTAREA`, `SELECT`, and `contentEditable` elements so GLSL editing and prompt typing never trigger tab switches or fullscreen toggles.
-- Live status updates use `role="status"` (`aria-live="polite"`); static validation, WebGL2 compile, and template import errors use `role="alert"`.
-- High-contrast `#fde047` `:focus-visible` outlines extend to `textarea` and `summary`; layout stays fluid (`max-width: 800px`) for 400% zoom reflow and respects `@media (forced-colors: active)` and `@media (prefers-reduced-motion: reduce)`.
-
-### 7. Privacy & Security Hygiene
-
-- Zero file header comments on new JS files; minimal, intent-only inline comments.
-- No `innerHTML` injection anywhere in `src/custom-shader-studio.js` or `src/shader-template.js`.
-- API keys never persisted or exported; forbidden local-sideload strings (`install-local`, `Load unpacked`, `about:debugging`, `build-extension.sh`) excluded from `index.html` and `docs.html`.
+- Precache all 6 newly imported shared modules in `sw.js`: `./src/avatar-engine.js`, `./src/avatar-settings.js`, `./src/shaders/custom-shader-validator.js`, `./src/llm/shader-prompt.js`, `./src/llm/shader-llm-client.js`, and `./src/custom-shader-panel.js`.
+- Require `./index.html#custom` in `manifest.webmanifest` shortcuts and verify all transitive imports stay `./`-relative in `scripts/build-pwa.js` (`auditPwa()`).
+- Every `<input>`, `<select>`, and `<textarea>` has an explicit `<label for="...">`.
+- Single-key shortcuts (`1`–`4`, `F`, `P`, `R`) ignore focused `INPUT`, `SELECT`, `TEXTAREA`, and `isContentEditable` elements.
+- Preserve `#fde047` `:focus-visible` outlines (extending to `textarea` and `summary`), `max-width: 800px` fluid reflow at 400% zoom, `@media (forced-colors: active)`, `@media (prefers-reduced-motion: reduce)`, `role="status"` / `role="alert"` live regions, and zero `innerHTML` assignments or file header comments.
 
 ---
 
 ## Ordered Implementation Steps
 
-1. **Create `src/shader-template.js`**: Implement filename slugifier, privacy-safe template builder/parser wrapping `serializeAvatarSettings()` / `parseAvatarSettings()`, external AI prompt/repair formatters wrapping `buildGenerationMessages()` / `buildRepairMessages()`, and a WebKit-safe text download helper.
-2. **Create `src/custom-shader-studio.js`**: Implement the dependency-injected Custom Studio controller covering starter chips, character counter, editor validation/atomic compile/revert/reset, clipboard prompt & repair-prompt copy, optional BYOK/Ollama generation with 2-retry GPU compile-error repair & `AbortController` cancel, template `.json` export/import & `.frag` download, and in-memory key clearing on **Clear Key** / `destroy()`.
-3. **Update `styles/site.css`**: Add accessible dark-theme styles for `#controls-custom`, monospace `.code-editor`, starter preset chips, collapsible `<details>` panels, template action rows, `textarea`/`summary` `:focus-visible` outlines, forced-colors support, and 400% zoom reflow.
-4. **Update `index.html`**: Add `#tab-custom` / `#controls-custom`, `#custom` URL hash and key `4` shortcut (updating `#shortcuts-toggle` label to `1–4, F, P`), `programs.custom` + `programs.cameraPrep` + `TEXTURE3` camera prep + `clearCameraTexture()` + `webglcontextlost` recovery, replace `.demo-callout` with export-to-extension guidance, and wire `createCustomShaderStudio()`.
-5. **Update `manifest.webmanifest`, `sw.js`, and `scripts/build-pwa.js`**: Add the `./index.html#custom` shortcut and updated description in `manifest.webmanifest`; precache all newly imported transitive modules in `sw.js`; extend `auditPwa()` to require `#custom` and verify transitive coverage and subpath safety.
-6. **Update `src/site-config.js`, `docs.html`, `privacy.html`, `README.md`, `PRODUCT_VISION.md`, and `.github/workflows/deploy-pages.yml.disabled`**: Reflect the web Custom Shader Studio, session-only key boundary, template export/import workflow, updated shortcuts (`1–4`), and add new test suites & `deno check` targets to `deploy-pages.yml.disabled` (keeping `.disabled`).
-7. **Rebuild `dist/pwa/` via `./build-pwa.sh`**: Regenerate deterministic `CACHE_VERSION`, stage all new modules, and confirm `auditPagesBundle()` passes (when implementing).
-8. **Write/update Deno test suites**: Add `tests/shader-template.test.js` and `tests/custom-shader-studio.test.js`; update `tests/shader-contract.test.js`, `tests/accessibility.test.js`, `tests/pwa-package.test.js`, `tests/pwa-service-worker.test.js`, and `tests/github-pages.test.js` (without running tests automatically per Luke's Coding Harness).
+1. **Create `src/custom-shader-panel.js`**: Extract `createCustomShaderPanel()`, `bindLlmConfigForm()`, `deriveTitleFromPrompt()`, and `isLlmConfigured()` with concise JSDoc and zero file header comments.
+2. **Refactor `src/extension/popup-controller.js`, `extension/options.js`, and `scripts/build-extension.js`**: Delegate `#panel-custom` in `popup-controller.js` to `createCustomShaderPanel()`, delegate `#llm-setup` form handling in `options.js` to `bindLlmConfigForm()`, and add `["src/custom-shader-panel.js", "extension/lib/custom-shader-panel.js"]` to `LIB_FILES` in `scripts/build-extension.js` (leaving `PAGE_BRIDGE_GRAPH` untouched).
+3. **Update `styles/site.css`**: Port the existing Custom tab styles from `extension/popup.css` (`.field-group`, `.field-header`, `.preset-chips`, `.chip-btn`, `.glsl-details`, `.code-editor`, `.profile-actions`), add `textarea` and `summary` to `:focus-visible`, and preserve forced-colors and 400% zoom reflow.
+4. **Refactor `index.html`**: Replace the duplicated inline WebGL2 loop with `createAvatarEngine()` (keeping `./src/audio-analysis.js` for `#audio-meter`), add `#tab-custom` / `#controls-custom` (`#custom` hash, key `4`, `#shortcuts-toggle` label `1–4, F, P`), mount `createCustomShaderPanel()` + `bindLlmConfigForm()` with an in-page session-only `shader-llm-client.js` adapter, wire **Export JSON / Import JSON** using `serializeAvatarSettings()` / `parseAvatarSettings()`, clear keys/abort requests on `pagehide`, and update `.demo-callout`.
+5. **Update `manifest.webmanifest`, `sw.js`, and `scripts/build-pwa.js`**: Add the `./index.html#custom` shortcut and updated description in `manifest.webmanifest`; precache the 6 newly imported shared modules in `sw.js`; require `#custom` in `auditPwa()`.
+6. **Update `src/site-config.js`, `docs.html`, `privacy.html`, `README.md`, `PRODUCT_VISION.md`, and `.github/workflows/deploy-pages.yml.disabled`**: Document the ported Custom tab and JSON export/import on the web demo, disclose session-only web API key handling in `privacy.html`, update shortcuts (`1–4`), and add new test suites and `deno check` targets to `deploy-pages.yml.disabled` (keeping `.disabled`).
+7. **Rebuild synced outputs (during implementation)**: Run `./build-extension.sh` (syncs `extension/lib/custom-shader-panel.js`) and `./build-pwa.sh` (regenerates `CACHE_VERSION`, stages `dist/pwa/`, runs `auditPagesBundle()`).
+8. **Write/update Deno test suites**: Add `tests/custom-shader-panel.test.js`; update `tests/shader-contract.test.js`, `tests/accessibility.test.js`, `tests/pwa-package.test.js`, `tests/pwa-service-worker.test.js`, `tests/github-pages.test.js`, `tests/extension-package.test.js`, and `tests/src-jsdoc-contract.test.js` (without running tests automatically per Luke's Coding Harness).
 
 ---
 
@@ -117,41 +110,45 @@ Precache all newly imported shared modules (`src/shader-template.js`, `src/custo
 
 | Path | Action | Purpose |
 | --- | --- | --- |
-| `src/shader-template.js` | Create | Template `.json` builder/parser (privacy-safe defaults), slugifier, prompt formatters, WebKit-safe download helper |
-| `src/custom-shader-studio.js` | Create | Dependency-injected Custom Studio controller (editor, chips, compile/revert, prompt copy, BYOK/Ollama + 2-retry repair, export/import, key wipe) |
-| `styles/site.css` | Edit | Accessible Custom Studio layout, `.code-editor`, preset chips, `<details>`, `textarea`/`summary` `:focus-visible`, forced-colors & reflow |
-| `index.html` | Edit | 4th `Custom` tab/panel, `#custom` hash & key `4`, `programs.custom` + `programs.cameraPrep` (`TEXTURE3`), `clearCameraTexture()`, `webglcontextlost` recovery |
-| `manifest.webmanifest` | Edit | Add **Custom Studio** shortcut (`./index.html#custom`) and update description |
-| `sw.js` | Edit | Precache `shader-template.js`, `custom-shader-studio.js`, `avatar-settings.js`, `custom-shader-validator.js`, `shader-prompt.js`, and `shader-llm-client.js` |
-| `scripts/build-pwa.js` | Edit | Require `#custom` shortcut in `auditPwa()` and verify new transitive modules are precached and subpath-safe |
-| `src/site-config.js` | Edit | Update `AVATAR_MODES` entry for `custom` to reflect web studio + extension support |
-| `docs.html` | Edit | Update `#getting-started`, `#avatars`, `#custom-ai`, `#profiles`, and `#shortcuts` with studio & template export/import docs |
-| `privacy.html` | Edit | Disclose session-only in-memory API key handling in the web Custom Shader Studio (Section 3) |
-| `.github/workflows/deploy-pages.yml.disabled` | Edit | Add new test suites and `deno check` modules (keeping `.disabled`) |
-| `README.md` | Edit | Document the web Custom Shader Studio and template export/import |
-| `PRODUCT_VISION.md` | Edit | Update Tier 1 PWA scope to include Custom Shader Studio and template export |
-| `tests/shader-template.test.js` | Create | Unit tests for template export/import, privacy sanitization, slugification, and prompt formatting |
-| `tests/custom-shader-studio.test.js` | Create | Unit tests for editor compile/revert/reset, chips, clipboard copy, BYOK + 2-retry repair/cancel, key wipe, and export/import |
-| `tests/shader-contract.test.js` | Edit | Verify `Custom` tab/panel, `programs.custom`, `programs.cameraPrep`, `TEXTURE3` prep, `clearCameraTexture()`, and `webglcontextlost` |
-| `tests/accessibility.test.js` | Edit | Verify `#tab-custom`/`#controls-custom`, `<textarea>` labels, `textarea`/`summary` `:focus-visible`, and `1–4` shortcut guidance |
-| `tests/pwa-package.test.js` | Edit | Assert `#custom` manifest shortcut and precached studio/LLM/template modules |
-| `tests/pwa-service-worker.test.js` | Edit | Verify precaching of new modules and non-interception of cross-origin/`POST` LLM fetches |
+| `src/custom-shader-panel.js` | Create | Shared dependency-injected Custom tab panel & LLM config form helpers |
+| `src/extension/popup-controller.js` | Edit | Delegate `#panel-custom` to `createCustomShaderPanel()` |
+| `extension/options.js` | Edit | Delegate `#llm-setup` provider/placeholder/form handling to `bindLlmConfigForm()` |
+| `scripts/build-extension.js` | Edit | Add `src/custom-shader-panel.js` → `extension/lib/custom-shader-panel.js` to `LIB_FILES` |
+| `styles/site.css` | Edit | Port Custom tab styles from `extension/popup.css`, `textarea`/`summary` `:focus-visible`, forced-colors & reflow |
+| `index.html` | Edit | Replace inline WebGL2 loop with `createAvatarEngine()`, add `#tab-custom`/`#controls-custom`, mount shared panel + LLM form, wire Export/Import JSON |
+| `manifest.webmanifest` | Edit | Add `./index.html#custom` shortcut and updated description |
+| `sw.js` | Edit | Precache `avatar-engine.js`, `avatar-settings.js`, `custom-shader-validator.js`, `shader-prompt.js`, `shader-llm-client.js`, and `custom-shader-panel.js` |
+| `scripts/build-pwa.js` | Edit | Require `#custom` shortcut in `auditPwa()` |
+| `src/site-config.js` | Edit | Update `AVATAR_MODES` `custom` summary to reflect web demo + extension parity |
+| `docs.html` | Edit | Update `#getting-started`, `#avatars`, `#custom-ai`, `#profiles`, and `#shortcuts` (`1–4`) |
+| `privacy.html` | Edit | Disclose session-only in-memory API key handling on the web demo (Section 3) |
+| `.github/workflows/deploy-pages.yml.disabled` | Edit | Add new test suites and `deno check` targets (keeping `.disabled`) |
+| `README.md` | Edit | Document the ported Custom tab & JSON export/import on the web demo |
+| `PRODUCT_VISION.md` | Edit | Update Tier 1 PWA scope |
+| `tests/custom-shader-panel.test.js` | Create | Unit tests for `createCustomShaderPanel()`, `bindLlmConfigForm()`, `deriveTitleFromPrompt()`, and `isLlmConfigured()` |
+| `tests/extension-package.test.js` | Edit | Add `src/custom-shader-panel.js` ↔ `extension/lib/custom-shader-panel.js` sync pair |
+| `tests/src-jsdoc-contract.test.js` | Edit | Enforce JSDoc contract on `src/custom-shader-panel.js` |
+| `tests/shader-contract.test.js` | Edit | Verify `createAvatarEngine()` reuse and `Custom` tab/panel parity in `index.html` |
+| `tests/accessibility.test.js` | Edit | Verify `#tab-custom`/`#controls-custom`, `<textarea>` labels, `textarea`/`summary` `:focus-visible`, and `1–4` shortcuts |
+| `tests/pwa-package.test.js` | Edit | Assert `#custom` manifest shortcut and precached shared modules |
+| `tests/pwa-service-worker.test.js` | Edit | Verify precaching of the 6 newly imported modules and bypass of `POST`/cross-origin LLM fetches |
 | `tests/github-pages.test.js` | Edit | Assert updated test suites and `deno check` entries in `deploy-pages.yml.disabled` |
+
+> Note: During implementation, `./build-extension.sh` and `./build-pwa.sh` regenerate synced `extension/lib/*` and `dist/pwa/*`.
 
 ---
 
 ## Edge Cases & Pitfalls Addressed
 
-- **Exporting unsaved/broken editor GLSL**: Validate and WebGL2-compile the current editor source before export; block export with clear compiler diagnostics instead of creating a corrupt template.
-- **Privacy leak on template export**: Force `camera.enabled: false`, clear `camera.deviceId` and `audio.deviceId`, and never include or persist LLM API keys in exported `.json`, `localStorage`, `sessionStorage`, cookies, or URLs.
-- **Filename sanitization**: Handle empty titles, emojis/unicode, path traversal characters (`../`, `/`, `\`), and very long titles (`> 80` chars) cleanly with safe fallback `shader-avatar-template.json`.
-- **Markdown code fences from external AI chats**: `validateCustomGlsl()` automatically extracts fenced GLSL blocks pasted straight from Gemini, ChatGPT, or Claude.
-- **Atomic WebGL2 program swap & `webglcontextlost` TDR recovery**: Failed compile retains the previous working `programs.custom` without blanking the canvas; GPU context loss falls back safely to **Voice Orb** with an alert.
-- **Hardware-enforced camera blur for custom shaders declaring `u_cameraTex`**: `TEXTURE3` camera-prep pass mirrors `src/avatar-engine.js`, and `clearCameraTexture()` purges `TEXTURE1` when the camera stops so stale pixels never linger.
-- **Single-key shortcuts while typing**: `1`–`4`, `F`, `P`, and `R` ignore keystrokes inside `INPUT`, `TEXTAREA`, `SELECT`, and `contentEditable` elements.
-- **In-flight AI generation races**: Guard double-clicks on **Generate Shader**, support cancellation via `AbortController`, handle tab switches or `pagehide` mid-request cleanly, and surface clear offline/CORS/`OLLAMA_ORIGINS` errors.
-- **Importing invalid or non-custom JSON files**: Reject missing `customGlsl`, malformed JSON, GLSL failing static validation or WebGL2 compilation, and handle cancelled empty file picks gracefully.
-- **Service Worker cache coverage & LLM bypass**: Precache all newly imported transitive modules in `sw.js` while leaving `POST` and cross-origin LLM requests unintercepted.
+- **Exporting broken editor GLSL**: Export uses the compiled active custom GLSL (from `engine.getCustomShader()`) and runs `serializeAvatarSettings()`, preventing invalid shaders from being exported.
+- **Privacy leak on JSON export**: Export forces `camera.enabled: false`, clears `camera.deviceId` and `audio.deviceId`, and never includes or persists LLM API keys in `shader-avatar-profile.json`, `localStorage`, `sessionStorage`, cookies, or URLs.
+- **Atomic WebGL2 swap & `webglcontextlost` recovery**: Handled natively by `createAvatarEngine()`—failed compile retains the previous working shader, and GPU context loss falls back to **Voice Orb** with an accessible alert.
+- **Hardware-enforced Privacy Blur (`TEXTURE3`)**: Handled natively by `createAvatarEngine()` when a custom shader declares `u_cameraTex`; `clearCameraTexture()` clears `TEXTURE1` when the camera stops.
+- **Markdown fences from LLM output**: `validateCustomGlsl()` strips markdown code fences automatically.
+- **In-flight generation races & cancellation**: Guard double-clicks on **Generate Avatar**, abort cleanly on **Cancel** / `pagehide` via `AbortController`, preserve the previous working shader after exhausting the 1-retry `INVALID_GLSL` / 2-retry GPU compile-error repair loops, and surface clear CORS / `OLLAMA_ORIGINS` errors.
+- **Single-key shortcuts while typing**: `1`–`4`, `F`, `P`, and `R` ignore focused `INPUT`, `SELECT`, `TEXTAREA`, and `isContentEditable` elements.
+- **Importing invalid JSON profiles**: `parseAvatarSettings()` rejects empty, malformed, non-object, or invalid-GLSL JSON, and WebGL2 compile failures keep existing state intact with an alert.
+- **Extension bundle isolation**: `src/custom-shader-panel.js` is added only to `LIB_FILES`, never to `PAGE_BRIDGE_GRAPH`, so `extension/page-bridge.js` never bundles UI or LLM code.
 
 ---
 
@@ -160,6 +157,7 @@ Precache all newly imported shared modules (`src/shader-template.js`, `src/custo
 ### Automated Checks (Run Manually by Luke)
 
 ```bash
+./build-extension.sh
 ./build-pwa.sh
 ./test.sh --check
 ```
@@ -174,10 +172,9 @@ deno test --allow-read
 ### Manual End-to-End Checks
 
 1. Run `./build-pwa.sh --serve --subpath Shader-Avatar-Manager`, open `http://localhost:8123/Shader-Avatar-Manager/#custom`, and verify switching via the **Custom** tab and key `4`.
-2. **Live GLSL authoring**: Edit code in `#custom-glsl-editor` → **Apply GLSL** → induce a syntax error and confirm the previous working shader stays running → **Copy Repair Prompt** → **Revert** → **Reset Starter**.
-3. **Zero-key prompt flow**: Click a starter chip → **Copy AI Prompt** → paste fenced GLSL from an external AI chat → **Apply GLSL**.
-4. **Optional BYOK / local Ollama flow**: Expand *Optional: Direct AI Generation*, run **Test Connection** → **Generate Shader** → verify **Cancel** → confirm API key is absent from `localStorage`, `sessionStorage`, and exported `.json`, and cleared after **Clear Key** / reload.
-5. **Extension round-trip verification**: Export a `.json` template from `index.html`, open the Shader Avatar extension popup/options (**Import JSON**), import the downloaded file, and confirm the custom shader compiles, renders, and carries over title, prompt, audio, and camera settings with `camera.enabled` off by default.
-6. **Camera Privacy Blur check**: With a custom shader declaring `u_cameraTex`, enable **Camera**, toggle **Blur Camera** on/off, then turn **Camera** off and confirm no stale frame remains.
-7. **Offline PWA check**: Wait for **Offline ready**, stop the local server, and verify the GLSL editor, **Apply GLSL**, **Revert**, **Copy AI Prompt**, **Export Template**, **Download GLSL**, and **Import Template** all work offline.
-8. **Accessibility & 400% zoom reflow check**: Verify `320px` viewport reflow with no horizontal scrolling, keyboard-only navigation across `#tab-custom` / `#controls-custom`, `#fde047` focus rings on `textarea` and `summary`, and single-key shortcuts suppressed while typing.
+2. **View / Edit GLSL**: Edit GLSL in `#custom-glsl-editor` → **Apply GLSL** → induce a syntax error and confirm the previous working shader stays active → **Reset Starter** → **Revert**.
+3. **Optional LLM Setup**: Expand **LLM Setup**, test provider default switching, **Test Connection** → **Generate Avatar** → verify **Cancel** → confirm API key is absent from `localStorage`, `sessionStorage`, and exported `shader-avatar-profile.json`, and wiped on **Clear API Key** / reload.
+4. **Extension round-trip**: Click **Export JSON** on `index.html`, open the extension popup/options (**Import JSON**), import `shader-avatar-profile.json`, and confirm the custom shader compiles, renders, and imports with `camera.enabled: false` by default.
+5. **Privacy Blur (`TEXTURE3`) check**: With a custom shader declaring `u_cameraTex`, enable **Camera**, toggle **Blur Camera** on/off, then turn **Camera** off and confirm no stale frame remains.
+6. **Offline PWA check**: Wait for **Offline ready**, stop the local server, and verify the **Custom** tab, **View / Edit GLSL**, **Export JSON**, and **Import JSON** all work offline.
+7. **Accessibility & 400% zoom reflow**: Verify `320px` viewport reflow with no horizontal scrolling, keyboard-only navigation across `#tab-custom` / `#controls-custom`, `#fde047` focus rings on `textarea` and `summary`, and shortcuts suppressed while typing.

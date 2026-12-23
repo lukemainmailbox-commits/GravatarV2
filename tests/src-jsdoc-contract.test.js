@@ -478,6 +478,28 @@ const MODULE_SPECS = [
       requestCallSiteHostPermissions: "function",
     },
   },
+  {
+    path: "src/custom-shader-panel.js",
+    typedefs: [
+      "CustomShaderRecordState",
+      "CustomGenStateSnapshot",
+      "CustomShaderPanelElements",
+      "CustomShaderPanelOptions",
+      "CustomShaderPanelHandle",
+      "LlmConfigFormOptions",
+      "LlmConfigFormHandle",
+      "DirectLlmRunnerOptions",
+      "DirectLlmRunner",
+    ],
+    privateHelpers: ["formatNetworkError"],
+    exports: {
+      deriveTitleFromPrompt: "function",
+      isLlmConfigured: "function",
+      bindLlmConfigForm: "function",
+      createDirectLlmRunner: "function",
+      createCustomShaderPanel: "function",
+    },
+  },
 ];
 
 for (const spec of MODULE_SPECS) {

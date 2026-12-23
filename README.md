@@ -1,6 +1,6 @@
 # WebGL2 Audio-Reactive GLSL Shaders
 
-A zero-build, browser-native **offline Progressive Web App (PWA)** site (`index.html`, `docs.html`, `privacy.html`, `styles/site.css`) featuring the official **Shader Avatar** landing page, **3 interactive WebGL2 (GLSL ES 3.00) fragment shaders**, searchable documentation hub, and store-ready privacy policy—paired with a **Manifest V3 Chrome, Firefox & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, **Sonic Horizon**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
+A zero-build, browser-native **offline Progressive Web App (PWA)** site (`index.html`, `docs.html`, `privacy.html`, `styles/site.css`) featuring the official **Shader Avatar** landing page, **4 interactive WebGL2 (GLSL ES 3.00) fragment shader modes** (including the ported **Custom** tab and **Export / Import JSON**), searchable documentation hub, and store-ready privacy policy—paired with a **Manifest V3 Chrome, Firefox & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, **Sonic Horizon**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
 
 ---
 
@@ -11,6 +11,7 @@ A zero-build, browser-native **offline Progressive Web App (PWA)** site (`index.
 | `1` | `#horizon` | **Sonic Horizon** | Raymarched retro-futuristic wireframe canyon & sliced sunset (plus a **Midnight Moon** nighttime variant with a full lunar disc and dense starfield). Live FFT sculpts towering mountain ridges while the time-domain waveform glows across the horizon and solar/lunar ring. | Speed, Peaks, Palette, Sound, Camera, Reset View |
 | `2` | `#singularity` | **Singularity** | Relativistic black hole with curved-spacetime gravitational lensing, warped starfield, and Doppler-beamed accretion disk. FFT maps radially across plasma filaments; live waveform ripples the photon/Einstein ring. | Spin, Gravity, Palette, Sound, Camera, Reset View |
 | `3` | `#voice` | **Voice Orb** | Calm, studio-lit 3D liquid glass sphere tuned for voice calls & podcasts. Emphasizes human speech frequencies (`mid` + `rms` + waveform) with concentric voice rings, and **smoothly dims into a low-lit standby glow during silence** (only while live audio is recording). | Fluidity, Glow, Palette, Sound, Camera, Reset View |
+| `4` | `#custom` | **Custom** | Ported extension Custom AI tab powered by shared `src/custom-shader-panel.js` and `createAvatarEngine()`: starter chips, optional session-only BYOK/Ollama generation with 2-retry GPU auto-repair, **View / Edit GLSL**, **Revert**, and portable **Export / Import JSON** (`shader-avatar-profile.json`). | Description, Presets, LLM Setup, GLSL Editor, Sound, Camera, Reset View |
 
 ---
 
@@ -94,14 +95,14 @@ Microphone, tab/system audio, and camera inputs start **off** by default. To act
 
 | Input | Action |
 | --- | --- |
-| `1` – `3` | Switch between the 3 shaders |
+| `1` – `4` | Switch between the 4 shader modes (including Custom) |
 | `F` or **Fullscreen** button | Toggle fullscreen mode (dynamic WebGL2 viewport resize; `Esc` or `F` to exit) |
 | `P` or **Pause** button | Pause / resume shader animation |
 | `ArrowLeft` / `ArrowRight` / `Home` / `End` | Navigate shader tabs when focus is inside the tablist |
 | Canvas drag / focus + `Arrow` keys | Orbit, steer, or look around (`Shift + Arrow` for larger steps) |
 | Mouse wheel / focus + `+` or `-` | Zoom, adjust warp speed, or adjust camera altitude |
 | Double-click canvas / `R` / **Reset View** | Reset camera to default view |
-| **Single-key shortcuts** checkbox | Disable single-character shortcuts (`1`–`3`, `F`, `P`) for speech recognition users |
+| **Single-key shortcuts** checkbox | Disable single-character shortcuts (`1`–`4`, `F`, `P`) for speech recognition users |
 
 ---
 

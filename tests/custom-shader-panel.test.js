@@ -1,0 +1,384 @@
+import assert from "node:assert/strict";
+import { DEFAULT_CUSTOM_FRAGMENT_SHADER } from "../src/shaders/avatar-shaders.js";
+import {
+  bindLlmConfigForm,
+  createCustomShaderPanel,
+  createDirectLlmRunner,
+  deriveTitleFromPrompt,
+  isLlmConfigured,
+} from "../src/custom-shader-panel.js";
+
+function makeElement(id, tag = "div") {
+  const listeners = new Map();
+  const attrs = new Map();
+  return {
+    id,
+    tagName: tag.toUpperCase(),
+    value: "",
+    placeholder: "",
+    textContent: "",
+    disabled: false,
+    hidden: false,
+    focused: false,
+    dataset: {},
+    listenerCount(type) {
+      return listeners.get(type)?.size ?? 0;
+    },
+    setAttribute(k, v) {
+      attrs.set(k, String(v));
+    },
+    getAttribute(k) {
+      return attrs.get(k) ?? null;
+    },
+    addEventListener(type, fn) {
+      const set = listeners.get(type) ?? new Set();
+      set.add(fn);
+      listeners.set(type, set);
+    },
+    removeEventListener(type, fn) {
+      listeners.get(type)?.delete(fn);
+    },
+    async dispatchEvent(type, ev = {}) {
+      const eventObj = { type, target: this, ...ev };
+      for (const fn of [...(listeners.get(type) ?? [])]) {
+        await fn(eventObj);
+      }
+      return eventObj;
+    },
+    focus() {
+      this.focused = true;
+    },
+  };
+}
+
+function createPanelEnv(overrides = {}) {
+  const elements = {
+    promptEl: makeElement("custom-prompt", "textarea"),
+    promptCountEl: makeElement("custom-prompt-count", "span"),
+    presetsEl: makeElement("custom-presets", "div"),
+    generateBtn: makeElement("custom-generate-btn", "button"),
+    cancelBtn: makeElement("custom-cancel-btn", "button"),
+    revertBtn: makeElement("custom-revert-btn", "button"),
+    genStatusEl: makeElement("custom-gen-status", "div"),
+    setupLlmBtn: makeElement("custom-setup-llm-btn", "button"),
+    glslEditorEl: makeElement("custom-glsl-editor", "textarea"),
+    applyGlslBtn: makeElement("custom-apply-glsl-btn", "button"),
+    resetGlslBtn: makeElement("custom-reset-glsl-btn", "button"),
+  };
+
+  let activeGlsl = overrides.initialRecord?.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER;
+  let storedRecord = {
+    glsl: "",
+    previousGlsl: "",
+    prompt: "",
+    title: "",
+    updatedAt: 0,
+    status: "empty",
+    ...(overrides.initialRecord ?? {}),
+  };
+  let storedGen = {
+    status: "idle",
+    requestId: "",
+    attempt: 0,
+    error: "",
+    candidateGlsl: "",
+    prompt: "",
+    ...(overrides.initialGenState ?? {}),
+  };
+  let llmConfig = overrides.initialLlmConfig ?? {
+    provider: "openai",
+    endpointUrl: "https://api.openai.com/v1",
+    model: "gpt-4o-mini",
+    apiKey: "sk-test",
+  };
+  const errors = [];
+  const activated = [];
+  const doc = { activeElement: null };
+
+  const panel = createCustomShaderPanel({
+    doc,
+    elements,
+    initialRecord: storedRecord,
+    initialGenState: storedGen,
+    initialLlmConfig: llmConfig,
+    compileShader(src) {
+      if (overrides.compileShader) {
+        const res = overrides.compileShader(src);
+        if (res.ok) activeGlsl = src ? src.trim() : DEFAULT_CUSTOM_FRAGMENT_SHADER;
+        return res;
+      }
+      activeGlsl = src ? src.trim() : DEFAULT_CUSTOM_FRAGMENT_SHADER;
+      return { ok: true, error: null };
+    },
+    getCompiledShader: () => activeGlsl,
+    loadLlmConfig: async () => llmConfig,
+    requestGenerate: overrides.requestGenerate ?? (async () => ({ ok: true, glsl: DEFAULT_CUSTOM_FRAGMENT_SHADER })),
+    requestRepair: overrides.requestRepair ?? (async () => ({ ok: false, error: "repair failed" })),
+    requestCancel: overrides.requestCancel ?? (async () => ({ ok: true })),
+    saveRecord: async (rec) => {
+      storedRecord = { ...rec };
+      return storedRecord;
+    },
+    saveGenState: async (st) => {
+      storedGen = { ...st };
+      return storedGen;
+    },
+    onShaderActivated: async (payload) => {
+      activated.push(payload);
+    },
+    onSetupLlm: overrides.onSetupLlm,
+    showError: (msg) => errors.push(msg),
+    configuredIdleText: overrides.configuredIdleText,
+    unconfiguredIdleText: overrides.unconfiguredIdleText,
+    unconfiguredErrorText: overrides.unconfiguredErrorText,
+  });
+
+  panel.syncUI();
+  return {
+    doc,
+    elements,
+    panel,
+    errors,
+    activated,
+    getActiveGlsl: () => activeGlsl,
+    getStoredRecord: () => storedRecord,
+    getStoredGen: () => storedGen,
+    setLlmConfig: (cfg) => {
+      llmConfig = cfg;
+      panel.setLlmConfig(cfg);
+    },
+  };
+}
+
+Deno.test("deriveTitleFromPrompt and isLlmConfigured handle valid and edge inputs", () => {
+  assert.equal(deriveTitleFromPrompt("  Neon   fox  "), "Neon fox");
+  assert.equal(deriveTitleFromPrompt("   "), "Custom Avatar");
+  assert.equal(deriveTitleFromPrompt(""), "Custom Avatar");
+  const long = "A".repeat(60);
+  assert.equal(deriveTitleFromPrompt(long), `${"A".repeat(45)}...`);
+
+  assert.equal(isLlmConfigured(null), false);
+  assert.equal(isLlmConfigured({ provider: "gemini", apiKey: "   " }), false);
+  assert.equal(isLlmConfigured({ provider: "gemini", apiKey: "key-1" }), true);
+  assert.equal(isLlmConfigured({ provider: "openai", apiKey: "" }), false);
+  assert.equal(isLlmConfigured({ provider: "anthropic", apiKey: "ant-1" }), true);
+  assert.equal(isLlmConfigured({ provider: "custom", endpointUrl: "http://localhost:11434/v1", model: "", apiKey: "" }), true);
+  assert.equal(isLlmConfigured({ provider: "custom", endpointUrl: "", model: "", apiKey: "" }), false);
+});
+
+Deno.test("bindLlmConfigForm switches defaults without overwriting custom edits, tests connections, and clears key on destroy", async () => {
+  const providerEl = makeElement("llm-provider", "select");
+  const endpointEl = makeElement("llm-endpoint", "input");
+  const modelEl = makeElement("llm-model", "input");
+  const apiKeyEl = makeElement("llm-api-key", "input");
+  const testBtn = makeElement("llm-test-btn", "button");
+  const clearKeyBtn = makeElement("llm-clear-key-btn", "button");
+  const statusEl = makeElement("llm-status", "div");
+  const errors = [];
+  let clearKeyCalls = 0;
+  let resolveTest;
+  let testCalls = 0;
+
+  const form = bindLlmConfigForm({
+    providerEl,
+    endpointEl,
+    modelEl,
+    apiKeyEl,
+    testBtn,
+    clearKeyBtn,
+    statusEl,
+    clearOnDestroy: true,
+    onError: (msg) => errors.push(msg),
+    onClearKey: () => {
+      clearKeyCalls++;
+    },
+    testConnectionFn: () => {
+      testCalls++;
+      return new Promise((r) => {
+        resolveTest = r;
+      });
+    },
+    initialConfig: { provider: "gemini", apiKey: "secret-123" },
+  });
+
+  assert.equal(endpointEl.value, "https://generativelanguage.googleapis.com/v1beta");
+  assert.equal(modelEl.value, "gemini-3.5-flash-lite");
+
+  // Switching provider swaps untouched defaults
+  providerEl.value = "openai";
+  await providerEl.dispatchEvent("change");
+  assert.equal(endpointEl.value, "https://api.openai.com/v1");
+  assert.equal(modelEl.value, "gpt-4o-mini");
+
+  // Custom non-default endpoint survives provider switch
+  endpointEl.value = "https://my-proxy.example/v1";
+  providerEl.value = "custom";
+  await providerEl.dispatchEvent("change");
+  assert.equal(endpointEl.value, "https://my-proxy.example/v1");
+  assert.equal(modelEl.value, "llama3.1");
+  assert.match(apiKeyEl.placeholder, /Ollama/i);
+
+  // Test Connection guards concurrent clicks
+  const pendingClick = testBtn.dispatchEvent("click");
+  await testBtn.dispatchEvent("click");
+  assert.equal(testCalls, 1);
+  assert.equal(testBtn.disabled, true);
+  assert.equal(statusEl.textContent, "Testing connection...");
+  resolveTest({ ok: true, message: "OK!" });
+  await pendingClick;
+  assert.equal(testBtn.disabled, false);
+  assert.equal(statusEl.textContent, "OK!");
+
+  // Clear API key wipes input and invokes callback
+  await clearKeyBtn.dispatchEvent("click");
+  assert.equal(apiKeyEl.value, "");
+  assert.equal(clearKeyCalls, 1);
+  assert.match(statusEl.textContent, /Cleared API key/);
+
+  // destroy() clears key when clearOnDestroy is true and removes listeners
+  apiKeyEl.value = "ephemeral-key";
+  form.destroy();
+  assert.equal(apiKeyEl.value, "");
+  assert.equal(providerEl.listenerCount("change"), 0);
+  assert.equal(testBtn.listenerCount("click"), 0);
+  assert.equal(clearKeyBtn.listenerCount("click"), 0);
+});
+
+Deno.test("createDirectLlmRunner retries once on INVALID_GLSL, cancels via AbortController, and appends CORS guidance on network errors", async () => {
+  const validGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}";
+  const calls = [];
+  const runner = createDirectLlmRunner({
+    getConfig: () => ({ provider: "custom", endpointUrl: "http://localhost:11434/v1", model: "llama3.1", apiKey: "" }),
+    async generateShaderFn(params) {
+      calls.push(params);
+      if (calls.length === 1) {
+        return { ok: false, code: "INVALID_GLSL", error: "Missing fragColor", rawGlsl: "#version 300 es\nvoid main(){}" };
+      }
+      return { ok: true, glsl: validGlsl, rawText: validGlsl };
+    },
+    async testConnectionFn() {
+      return { ok: false, code: "NETWORK", error: "Network request failed: Failed to fetch" };
+    },
+  });
+
+  const genRes = await runner.generate({ prompt: "Crystal orb" });
+  assert.equal(genRes.ok, true);
+  assert.equal(genRes.glsl, validGlsl);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].repairContext.compilerError, "Missing fragColor");
+
+  const testRes = await runner.testConnection();
+  assert.equal(testRes.ok, false);
+  assert.match(testRes.error, /OLLAMA_ORIGINS/);
+
+  // Cancel aborts active signal
+  let capturedSignal = null;
+  const abortRunner = createDirectLlmRunner({
+    getConfig: () => ({ provider: "openai", apiKey: "sk-x" }),
+    generateShaderFn({ signal }) {
+      capturedSignal = signal;
+      return new Promise(() => {});
+    },
+  });
+  void abortRunner.generate({ prompt: "Fox" });
+  assert.equal(capturedSignal.aborted, false);
+  abortRunner.cancel();
+  assert.equal(capturedSignal.aborted, true);
+});
+
+Deno.test("createCustomShaderPanel handles prompt counter, chips, validation, 2-retry repair, revert, cancel, and manual GLSL", async () => {
+  const workingGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.2,0.3,1.0);}";
+  const brokenGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=badVar;}";
+  const fixedGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.4,0.8,0.9,1.0);}";
+
+  let repairAttempts = 0;
+  let cancelCalls = 0;
+  const env = createPanelEnv({
+    initialRecord: { glsl: workingGlsl, previousGlsl: "", prompt: "Base", title: "Base", updatedAt: 1, status: "ready" },
+    compileShader(src) {
+      if (src.includes("badVar")) return { ok: false, error: "undeclared badVar" };
+      return { ok: true, error: null };
+    },
+    async requestGenerate() {
+      return { ok: true, glsl: brokenGlsl };
+    },
+    async requestRepair({ attempt }) {
+      repairAttempts++;
+      if (attempt < 2) return { ok: true, glsl: brokenGlsl };
+      return { ok: true, glsl: fixedGlsl };
+    },
+    async requestCancel() {
+      cancelCalls++;
+      return { ok: true };
+    },
+  });
+
+  // Empty prompt reports error and focuses promptEl
+  await env.elements.generateBtn.dispatchEvent("click");
+  assert.match(env.errors.at(-1), /describe your avatar/i);
+  assert.equal(env.elements.promptEl.focused, true);
+
+  // Starter chip populates prompt and counter
+  await env.elements.presetsEl.dispatchEvent("click", {
+    target: { dataset: { prompt: "Neon glowing fox" }, getAttribute: () => "Neon glowing fox" },
+  });
+  assert.equal(env.elements.promptEl.value, "Neon glowing fox");
+  assert.equal(env.elements.promptCountEl.textContent, "16/500");
+
+  // Unconfigured LLM reveals setup button
+  env.setLlmConfig({ provider: "openai", apiKey: "" });
+  await env.elements.generateBtn.dispatchEvent("click");
+  assert.equal(env.elements.setupLlmBtn.hidden, false);
+  assert.match(env.errors.at(-1), /configure an llm/i);
+
+  // Configure LLM and run 2-retry GPU compile-error repair loop
+  env.setLlmConfig({ provider: "openai", apiKey: "sk-valid" });
+  await env.elements.generateBtn.dispatchEvent("click");
+  assert.equal(repairAttempts, 2);
+  assert.equal(env.getStoredRecord().glsl, fixedGlsl);
+  assert.equal(env.getStoredRecord().previousGlsl, workingGlsl);
+  assert.equal(env.elements.revertBtn.hidden, false);
+
+  // Revert restores workingGlsl
+  await env.elements.revertBtn.dispatchEvent("click");
+  assert.equal(env.getStoredRecord().glsl, workingGlsl);
+
+  // Failed manual Apply GLSL preserves active record
+  env.elements.glslEditorEl.value = brokenGlsl;
+  await env.elements.applyGlslBtn.dispatchEvent("click");
+  assert.match(env.errors.at(-1), /badVar/);
+  assert.equal(env.getStoredRecord().glsl, workingGlsl);
+
+  // Exhausting 2 repair retries restores previous working shader
+  const hardFailEnv = createPanelEnv({
+    initialRecord: { glsl: workingGlsl, previousGlsl: "", prompt: "Base", title: "Base", updatedAt: 1, status: "ready" },
+    compileShader(src) {
+      if (src.includes("badVar")) return { ok: false, error: "still broken" };
+      return { ok: true, error: null };
+    },
+    requestGenerate: async () => ({ ok: true, glsl: brokenGlsl }),
+    requestRepair: async () => ({ ok: true, glsl: brokenGlsl }),
+  });
+  hardFailEnv.elements.promptEl.value = "Broken shader";
+  await hardFailEnv.elements.promptEl.dispatchEvent("input");
+  await hardFailEnv.elements.generateBtn.dispatchEvent("click");
+  assert.match(hardFailEnv.errors.at(-1), /after 2 repair attempts/);
+  assert.equal(hardFailEnv.getActiveGlsl(), workingGlsl);
+  hardFailEnv.panel.destroy();
+
+  // Cancel button resets busy state
+  await env.elements.cancelBtn.dispatchEvent("click");
+  assert.equal(cancelCalls, 1);
+  assert.equal(env.getStoredGen().status, "idle");
+
+  // Reset Starter clears record glsl and resets editor
+  await env.elements.resetGlslBtn.dispatchEvent("click");
+  assert.equal(env.getStoredRecord().glsl, "");
+  assert.equal(env.elements.glslEditorEl.value, DEFAULT_CUSTOM_FRAGMENT_SHADER);
+
+  // destroy() removes all listeners
+  env.panel.destroy();
+  assert.equal(env.elements.generateBtn.listenerCount("click"), 0);
+  assert.equal(env.elements.applyGlslBtn.listenerCount("click"), 0);
+  assert.equal(env.elements.resetGlslBtn.listenerCount("click"), 0);
+});

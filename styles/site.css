@@ -115,6 +115,8 @@ a:focus-visible,
 button:focus-visible,
 select:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
 canvas:focus-visible,
 [tabindex="0"]:focus-visible {
   outline: 3px solid var(--focus);
@@ -457,6 +459,7 @@ footer.hint {
 .audio-bar,
 .camera-bar,
 .controls,
+.profile-bar,
 .demo-callout {
   width: 100%;
   max-width: 800px;
@@ -725,7 +728,10 @@ input[type="range"] {
 }
 
 input[type="search"],
-input[type="text"] {
+input[type="text"],
+input[type="url"],
+input[type="password"],
+textarea {
   background: #070a10;
   color: #f8fafc;
   border: 1px solid #7c90a8;
@@ -733,7 +739,169 @@ input[type="text"] {
   padding: 7px 10px;
   min-height: 36px;
   font-size: 0.875rem;
+  font-family: inherit;
   width: 100%;
+}
+
+textarea {
+  resize: vertical;
+  line-height: 1.4;
+}
+
+.controls-custom {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip-btn {
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #7c90a8;
+  background: #171d2c;
+  color: #f8fafc;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.chip-btn:hover {
+  background: #283548;
+  border-color: #cbd5e1;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.primary-btn {
+  background: #0e3a52;
+  border-color: var(--accent);
+  color: #f8fafc;
+}
+
+.primary-btn:hover {
+  background: #0369a1;
+  color: #ffffff;
+}
+
+.primary-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.hint-line {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.custom-error-banner {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #f87171;
+  background: #450a0a;
+  color: #fecaca;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.custom-error-banner[hidden] {
+  display: none;
+}
+
+.glsl-details {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.glsl-details summary {
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  min-height: 24px;
+}
+
+.glsl-details summary:hover {
+  color: #ffffff;
+}
+
+.code-editor {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.llm-form-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.llm-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.llm-field-row label {
+  min-width: 96px;
+}
+
+.llm-field-row select,
+.llm-field-row input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.custom-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.profile-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.8125rem;
 }
 
 select,
@@ -1075,6 +1243,9 @@ footer.hint {
   .audio-bar,
   .camera-bar,
   .controls,
+  .profile-bar,
+  .glsl-details,
+  .custom-error-banner,
   .hero,
   .install-card,
   .feature-card,
@@ -1095,8 +1266,12 @@ footer.hint {
   button,
   select,
   .btn,
+  .chip-btn,
   input[type="search"],
-  input[type="text"] {
+  input[type="text"],
+  input[type="url"],
+  input[type="password"],
+  textarea {
     background: ButtonFace;
     color: ButtonText;
     border: 2px solid ButtonText;
@@ -1123,6 +1298,8 @@ footer.hint {
   button:focus-visible,
   select:focus-visible,
   input:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
   canvas:focus-visible,
   [tabindex="0"]:focus-visible {
     outline: 3px solid Highlight;

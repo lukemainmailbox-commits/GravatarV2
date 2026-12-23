@@ -3,6 +3,7 @@ import {
   AVATAR_SHADER_IDS,
   AVATAR_SHADER_META,
   DEFAULT_HORIZON_CAMERA,
+  DEFAULT_CUSTOM_FRAGMENT_SHADER,
   HORIZON_FRAGMENT_SHADER,
   VERTEX_SHADER,
   SINGULARITY_FRAGMENT_SHADER,
@@ -14,12 +15,15 @@ import {
 const htmlPath = new URL("../index.html", import.meta.url);
 const html = await Deno.readTextFile(htmlPath);
 const css = await Deno.readTextFile(new URL("../styles/site.css", import.meta.url));
+const engineSrc = await Deno.readTextFile(new URL("../src/avatar-engine.js", import.meta.url));
 
 const EXTRACTED_SHADERS = {
   "vs": VERTEX_SHADER,
   "fs-horizon": HORIZON_FRAGMENT_SHADER,
   "fs-singularity": SINGULARITY_FRAGMENT_SHADER,
   "fs-voice": VOICE_ORB_FRAGMENT_SHADER,
+  "fs-custom": DEFAULT_CUSTOM_FRAGMENT_SHADER,
+  "fs-camera-prep": CAMERA_PREP_FRAGMENT_SHADER,
   "fs-composite": COMPOSITE_FRAGMENT_SHADER,
 };
 
@@ -72,11 +76,13 @@ Deno.test("index.html has a shared Audio Input Bar outside all shader-specific c
   const horizonControlsIdx = html.indexOf('id="controls-horizon"');
   const singularityControlsIdx = html.indexOf('id="controls-singularity"');
   const voiceControlsIdx = html.indexOf('id="controls-voice"');
+  const customControlsIdx = html.indexOf('id="controls-custom"');
 
   assert.ok(audioBarIdx !== -1, 'Missing shared #audio-bar element');
   assert.ok(audioBarIdx < horizonControlsIdx, "#audio-bar should sit before #controls-horizon");
   assert.ok(audioBarIdx < singularityControlsIdx, "#audio-bar should sit before #controls-singularity");
   assert.ok(audioBarIdx < voiceControlsIdx, "#audio-bar should sit before #controls-voice");
+  assert.ok(audioBarIdx < customControlsIdx, "#audio-bar should sit before #controls-custom");
 
   const requiredIds = [
     "mic-btn",
@@ -131,35 +137,54 @@ Deno.test("all three fragment shaders declare unified audio uniforms and valid G
   }
 });
 
-Deno.test("module script imports tested audio modules and binds every declared uniform for all three shaders", () => {
+Deno.test("index.html reuses createAvatarEngine and shared Custom panel modules without duplicating WebGL2 boilerplate", () => {
   const js = extractModuleScript(html);
 
   assert.match(js, /from\s+["']\.\/src\/audio-analysis\.js["']/);
   assert.match(js, /from\s+["']\.\/src\/audio-capture\.js["']/);
-  assert.match(js, /from\s+["']\.\/src\/audio-gpu\.js["']/);
-  assert.match(js, /from\s+["']\.\/src\/shaders\/avatar-shaders\.js["']/);
+  assert.match(js, /from\s+["']\.\/src\/camera-capture\.js["']/);
+  assert.match(js, /from\s+["']\.\/src\/avatar-engine\.js["']/);
+  assert.match(js, /from\s+["']\.\/src\/avatar-settings\.js["']/);
+  assert.match(js, /from\s+["']\.\/src\/custom-shader-panel\.js["']/);
+  assert.match(js, /createAvatarEngine\(/);
+  assert.match(js, /createCustomShaderPanel\(/);
+  assert.match(js, /bindLlmConfigForm\(/);
+  assert.match(js, /createDirectLlmRunner\(/);
+  assert.match(js, /serializeAvatarSettings\(/);
+  assert.match(js, /parseAvatarSettings\(/);
+  assert.equal(/function\s+createProgram\s*\(/.test(js), false, "index.html must not duplicate createProgram()");
+  assert.equal(/getUniformLocation\s*\(/.test(js), false, "index.html must not duplicate getUniformLocation()");
 
   for (const [id, progName] of [
     ["fs-horizon", "programs.horizon"],
     ["fs-singularity", "programs.singularity"],
     ["fs-voice", "programs.voice"],
+    ["fs-camera-prep", "programs.cameraPrep"],
+    ["fs-composite", "programs.composite"],
   ]) {
     const uniforms = extractUniformNames(extractScriptById(html, id));
     for (const u of uniforms) {
       const lookupRe = new RegExp(`getUniformLocation\\(\\s*${progName.replace(".", "\\.")}\\s*,\\s*["']${u}["']\\s*\\)`);
-      assert.match(js, lookupRe, `Missing uniform binding for ${u} on ${progName}`);
+      assert.match(engineSrc, lookupRe, `Missing uniform binding for ${u} on ${progName} in src/avatar-engine.js`);
     }
+  }
+
+  for (const u of extractUniformNames(extractScriptById(html, "fs-custom"))) {
+    const lookupRe = new RegExp(`getUniformLocation\\(\\s*prog\\s*,\\s*["']${u}["']\\s*\\)`);
+    assert.match(engineSrc, lookupRe, `Missing custom uniform binding for ${u} in src/avatar-engine.js`);
   }
 });
 
 Deno.test("every shader tab and control panel includes its own Sound Reactive option toggle", () => {
-  for (const shader of ["horizon", "singularity", "voice"]) {
+  for (const shader of ["horizon", "singularity", "voice", "custom"]) {
     assert.match(html, new RegExp(`data-shader="${shader}"`), `Missing tab button for ${shader}`);
     const panelStart = html.indexOf(`id="controls-${shader}"`);
     assert.ok(panelStart !== -1, `Missing control panel #controls-${shader}`);
     const nextControlIdx = html.indexOf('<div id="controls-', panelStart + 10);
+    const nextSectionIdx = html.indexOf('<section class="profile-bar"', panelStart + 10);
     const hintIdx = html.indexOf('class="hint"', panelStart);
-    const panelEnd = nextControlIdx !== -1 && nextControlIdx < hintIdx ? nextControlIdx : hintIdx;
+    const candidates = [nextControlIdx, nextSectionIdx, hintIdx].filter((n) => n !== -1);
+    const panelEnd = Math.min(...candidates);
     const panel = html.slice(panelStart, panelEnd);
 
     assert.match(
@@ -208,11 +233,13 @@ Deno.test("index.html has a shared optional Camera Layer Bar outside all shader-
   const horizonControlsIdx = html.indexOf('id="controls-horizon"');
   const singularityControlsIdx = html.indexOf('id="controls-singularity"');
   const voiceControlsIdx = html.indexOf('id="controls-voice"');
+  const customControlsIdx = html.indexOf('id="controls-custom"');
 
   assert.ok(cameraBarIdx !== -1, 'Missing shared #camera-bar element');
   assert.ok(cameraBarIdx < horizonControlsIdx, "#camera-bar should sit before #controls-horizon");
   assert.ok(cameraBarIdx < singularityControlsIdx, "#camera-bar should sit before #controls-singularity");
   assert.ok(cameraBarIdx < voiceControlsIdx, "#camera-bar should sit before #controls-voice");
+  assert.ok(cameraBarIdx < customControlsIdx, "#camera-bar should sit before #controls-custom");
 
   const requiredIds = [
     "camera-btn",
@@ -230,12 +257,14 @@ Deno.test("index.html has a shared optional Camera Layer Bar outside all shader-
 });
 
 Deno.test("every shader control panel includes its own optional Camera Layer toggle", () => {
-  for (const shader of ["horizon", "singularity", "voice"]) {
+  for (const shader of ["horizon", "singularity", "voice", "custom"]) {
     const panelStart = html.indexOf(`id="controls-${shader}"`);
     assert.ok(panelStart !== -1, `Missing control panel #controls-${shader}`);
     const nextControlIdx = html.indexOf('<div id="controls-', panelStart + 10);
+    const nextSectionIdx = html.indexOf('<section class="profile-bar"', panelStart + 10);
     const hintIdx = html.indexOf('class="hint"', panelStart);
-    const panelEnd = nextControlIdx !== -1 && nextControlIdx < hintIdx ? nextControlIdx : hintIdx;
+    const candidates = [nextControlIdx, nextSectionIdx, hintIdx].filter((n) => n !== -1);
+    const panelEnd = Math.min(...candidates);
     const panel = html.slice(panelStart, panelEnd);
 
     assert.match(
@@ -246,7 +275,7 @@ Deno.test("every shader control panel includes its own optional Camera Layer tog
   }
 });
 
-Deno.test("fs-composite shader has valid GLSL ES 3.00 structure and every uniform is bound in module script", () => {
+Deno.test("fs-composite shader has valid GLSL ES 3.00 structure and every uniform is bound in src/avatar-engine.js", () => {
   const compositeSrc = extractScriptById(html, "fs-composite");
   assert.ok(compositeSrc.trimStart().startsWith("#version 300 es"), "fs-composite must start with #version 300 es");
   assertBalancedDelimiters(compositeSrc, "fs-composite");
@@ -258,24 +287,21 @@ Deno.test("fs-composite shader has valid GLSL ES 3.00 structure and every unifor
   assert.match(compositeSrc, /textureLod\s*\(\s*u_cameraTex/);
   assert.match(compositeSrc, /texture\s*\(\s*u_shaderTex/);
 
-  const js = extractModuleScript(html);
-  assert.match(js, /from\s+["']\.\/src\/camera-capture\.js["']/);
-  assert.match(js, /from\s+["']\.\/src\/camera-gpu\.js["']/);
+  assert.match(engineSrc, /from\s+["']\.\/camera-gpu\.js["']/);
 
   const uniforms = extractUniformNames(compositeSrc);
   assert.ok(uniforms.length >= 8, "Expected composite shader uniforms");
   for (const u of uniforms) {
     const lookupRe = new RegExp(`getUniformLocation\\(\\s*programs\\.composite\\s*,\\s*["']${u}["']\\s*\\)`);
-    assert.match(js, lookupRe, `Missing uniform binding for ${u} on programs.composite`);
+    assert.match(engineSrc, lookupRe, `Missing uniform binding for ${u} on programs.composite`);
   }
 });
 
-Deno.test("index.html passes rawDt (not reduced-motion-scaled dt) to analyzer.update()", () => {
-  const js = extractModuleScript(html);
+Deno.test("avatar engine passes rawDt (not reduced-motion-scaled dt) to analyzer.update()", () => {
   assert.match(
-    js,
+    engineSrc,
     /analyzer\.update\([\s\S]*?,\s*rawDt\s*\)/,
-    "index.html should pass rawDt to analyzer.update() so reducedMotion does not slow audio envelopes"
+    "src/avatar-engine.js should pass rawDt to analyzer.update() so reducedMotion does not slow audio envelopes"
   );
 });
 
@@ -309,21 +335,27 @@ Deno.test("Sonic Horizon shader metadata and camera defaults are exported from s
   assert.deepEqual(meta.params.palette, { min: 0, max: 4, default: 0 });
 });
 
-Deno.test("index.html removes inline fs-horizon script and imports HORIZON_FRAGMENT_SHADER", () => {
+Deno.test("index.html removes inline fs-horizon script and delegates shader compilation to src/avatar-engine.js", () => {
   assert.equal(
     html.includes('<script id="fs-horizon"'),
     false,
     "index.html must not duplicate inline <script id=\"fs-horizon\">"
   );
-  const js = extractModuleScript(html);
   assert.match(
-    js,
-    /import\s*\{[\s\S]*?\bHORIZON_FRAGMENT_SHADER\b[\s\S]*?\}\s*from\s*["']\.\/src\/shaders\/avatar-shaders\.js["']/,
-    "index.html module script must import HORIZON_FRAGMENT_SHADER"
+    engineSrc,
+    /horizon:\s*createProgram\(\s*VERTEX_SHADER\s*,\s*HORIZON_FRAGMENT_SHADER\s*\)/,
+    "src/avatar-engine.js must compile programs.horizon with HORIZON_FRAGMENT_SHADER"
   );
   assert.match(
-    js,
-    /horizon:\s*createProgram\(\s*vsSource\s*,\s*HORIZON_FRAGMENT_SHADER\s*\)/,
-    "index.html must compile programs.horizon with HORIZON_FRAGMENT_SHADER"
+    engineSrc,
+    /custom:\s*createProgram\(\s*VERTEX_SHADER\s*,\s*DEFAULT_CUSTOM_FRAGMENT_SHADER\s*\)/,
+    "src/avatar-engine.js must compile programs.custom with DEFAULT_CUSTOM_FRAGMENT_SHADER"
   );
+  assert.match(
+    engineSrc,
+    /cameraPrep:\s*createProgram\(\s*VERTEX_SHADER\s*,\s*CAMERA_PREP_FRAGMENT_SHADER\s*\)/,
+    "src/avatar-engine.js must compile programs.cameraPrep with CAMERA_PREP_FRAGMENT_SHADER"
+  );
+  assert.match(extractModuleScript(html), /e\.key\s*===\s*["']4["']/, "index.html must bind key 4 to Custom tab");
+  assert.match(extractModuleScript(html), /hash\s*===\s*["']#custom["']/, "index.html must support #custom hash");
 });

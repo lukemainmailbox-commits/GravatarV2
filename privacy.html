@@ -69,7 +69,8 @@
           <li><strong>Opt-In Only:</strong> Built-in Voice Orb, Singularity, and Sonic Horizon modes make zero network requests.</li>
           <li><strong>Direct User-Configured Requests:</strong> If you configure an LLM provider (Gemini, OpenAI, Anthropic, or a local Ollama / OpenAI-compatible endpoint) in <em>Setup &amp; Privacy</em>, only the text description you submit and GLSL compiler error logs during automatic repair are sent directly to your chosen endpoint.</li>
           <li><strong>Never Sent:</strong> Camera frames, microphone audio, call participants, browsing history, cookies, and web-page DOM content are never sent to any LLM provider.</li>
-          <li><strong>Local-Only Credentials:</strong> API keys and compiled custom GLSL stay strictly in <code>storage.local</code>, are never synced to <code>storage.sync</code>, are never included in exported <code>.json</code> profiles, and are never exposed to web pages.</li>
+          <li><strong>Local-Only Credentials (Extension):</strong> In the browser extension, API keys and compiled custom GLSL stay strictly in <code>storage.local</code>, are never synced to <code>storage.sync</code>, are never included in exported <code>.json</code> profiles, and are never exposed to web pages.</li>
+          <li><strong>Session-Only Memory Keys (Web Live Demo):</strong> On the web demo (<code>index.html#custom</code>), optional LLM API keys are held strictly in page memory for the current tab session&mdash;never written to <code>localStorage</code>, <code>sessionStorage</code>, cookies, URLs, or exported <code>shader-avatar-profile.json</code> profiles&mdash;and are cleared on <strong>Clear API Key</strong> or when leaving/reloading the page (<code>pagehide</code>).</li>
         </ul>
       </section>
 
