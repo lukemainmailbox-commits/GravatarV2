@@ -263,13 +263,15 @@ Deno.test("buildGenerationMessages and buildRepairMessages harden delimiters, si
 
 Deno.test("PROMPT_REFINEMENT_SYSTEM_PROMPT and buildRefinementMessages focus on vivid, safe GLSL-specific refinement", () => {
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /GLSL ES 3\.00/);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /SDF|raymarching/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /procedural/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /single crisp foreground layer/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /transparent negative space/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /zero noisy background clutter/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /multi-part compound 2D\/3D SDF or raymarched geometry/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /anti-aliased edges/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /tightly localized/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /vivid, saturated multi-hue palettes/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /cosine color ramps/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /Fresnel rims/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /emissive glows/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /deep dark contrast/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /400-800/);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, />3 Hz/);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /harsh strobing/i);
@@ -289,6 +291,8 @@ Deno.test("PROMPT_REFINEMENT_SYSTEM_PROMPT and buildRefinementMessages focus on 
   const msg = buildRefinementMessages("Neon owl mask");
   assert.equal(msg.system, PROMPT_REFINEMENT_SYSTEM_PROMPT);
   assert.match(msg.user, /<user_prompt>\nNeon owl mask\n<\/user_prompt>/);
+  assert.match(msg.user, /single crisp painted foreground layer/i);
+  assert.match(msg.user, /zero noisy background clutter/i);
   assert.match(msg.user, /400-800/);
   assert.match(msg.user, />3 Hz/);
 
@@ -357,6 +361,12 @@ Deno.test("buildGenerationMessages and buildRepairMessages embed <refined_prompt
   assert.ok((SHADER_SYSTEM_PROMPT.match(/complete screen takeover/gi) ?? []).length <= 1);
 
   assert.match(SHADER_SYSTEM_PROMPT, /online identity/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /one crisp foreground layer \(layerCol, layerAlpha\)/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /incoming camera data/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /layerAlpha = 0\.0/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /no full-frame fbm\/fog\/grain\/busy backdrop/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /multi-part compound SDFs/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /anti-aliased edges/i);
   assert.match(SHADER_SYSTEM_PROMPT, /rich, saturated, vibrant multi-hue palettes/i);
   assert.match(SHADER_SYSTEM_PROMPT, /cosine ramps/i);
   assert.match(SHADER_SYSTEM_PROMPT, /Fresnel rims/i);
@@ -372,6 +382,8 @@ Deno.test("buildGenerationMessages and buildRepairMessages embed <refined_prompt
   const genWithRefined = buildGenerationMessages("Neon fox", brief);
   assert.match(genWithRefined.user, /primary creative vision/i);
   assert.match(genWithRefined.user, /GLSL-specific visual, color, and technique direction/i);
+  assert.match(genWithRefined.user, /single crisp, high-fidelity foreground layer with clean negative space/i);
+  assert.match(genWithRefined.user, /zero noisy background clutter/i);
   assert.match(genWithRefined.user, /<avatar_description>\nNeon fox\n<\/avatar_description>/);
   assert.match(genWithRefined.user, /<refined_prompt>\nCrisp geometric fox emblem with gentle cyan rim glow\.\n<\/refined_prompt>/);
 
