@@ -127,7 +127,7 @@ Complete these checks once before submitting to any store:
      which produces `dist/firefox/shader-avatar-firefox-v1.0.0.xpi`.
 
 7. **Complete listing metadata and Notes to Reviewers**
-   - Fill out the name, summary, description (adapted from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md)), category, license, screenshots, hosted HTTPS Privacy Policy URL, and Support URL.
+   - Fill out the name, summary, description (adapted from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md)), category, license (`MIT License` — see [`LICENSE`](./LICENSE)), screenshots, hosted HTTPS Privacy Policy URL, and Support URL.
    - In **Notes to Reviewers**, clarify:
      - Built-in shaders are 100% local with zero network requests; Custom AI is opt-in BYOK.
      - Testing steps: grant site access under `about:addons` → **Shader Avatar** → **Permissions** (or **Setup & Privacy → Grant Call Site Access**), open `https://webrtc.github.io/samples/src/content/getusermedia/gum/`, and click **Open camera** to see the live avatar stream.
