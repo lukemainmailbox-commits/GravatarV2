@@ -1,6 +1,82 @@
 import { buildGenerationMessages, buildRepairMessages } from "./shader-prompt.js";
 import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-shader-validator.js";
 
+/**
+ * Supported LLM provider identifiers for custom shader generation.
+ * @typedef {"gemini" | "openai" | "anthropic" | "custom"} LlmProviderId
+ */
+
+/**
+ * Default metadata and endpoint settings for a supported LLM provider.
+ * @typedef {Object} LlmProviderMeta
+ * @property {LlmProviderId} id - Provider key.
+ * @property {string} label - Display label shown in settings UI.
+ * @property {string} defaultEndpoint - Default API base URL.
+ * @property {string} defaultModel - Default model identifier.
+ * @property {boolean} requiresApiKey - Whether requests require an API key.
+ */
+
+/**
+ * Normalized LLM configuration with provider defaults applied.
+ * @typedef {Object} SanitizedLlmConfig
+ * @property {LlmProviderId} provider - Resolved provider identifier.
+ * @property {string} endpointUrl - Trimmed endpoint URL capped to 500 characters.
+ * @property {string} model - Resolved model identifier.
+ * @property {string} apiKey - Trimmed API key capped to 512 characters.
+ */
+
+/**
+ * Optional generation parameters passed to {@link buildProviderRequest}.
+ * @typedef {Object} ProviderRequestOptions
+ * @property {number} [temperature=0.35] - Sampling temperature.
+ * @property {number} [maxTokens=4096] - Maximum output token budget.
+ */
+
+/**
+ * Compiler or validator failure context forwarded during a repair request.
+ * @typedef {Object} ShaderRepairContext
+ * @property {string} brokenGlsl - Previously generated GLSL source to repair.
+ * @property {string} compilerError - Validation or WebGL2 compiler error message.
+ * @property {number} [attempt=1] - 1-based repair attempt counter.
+ */
+
+/**
+ * Parameters for {@link generateShader}.
+ * @typedef {Object} GenerateShaderParams
+ * @property {unknown} config - Raw or sanitized LLM provider configuration.
+ * @property {string} prompt - User avatar description.
+ * @property {ShaderRepairContext | null} [repairContext=null] - Optional error context for repair mode.
+ * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
+ * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
+ * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
+ */
+
+/**
+ * Result returned by {@link generateShader}.
+ * @typedef {
+ *   | { ok: true, glsl: string, rawText: string }
+ *   | { ok: false, code: string, error: string, rawGlsl?: string }
+ * } GenerateShaderResult
+ */
+
+/**
+ * Parameters for {@link testLlmConnection}.
+ * @typedef {Object} TestLlmConnectionParams
+ * @property {unknown} config - Raw or sanitized LLM provider configuration.
+ * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
+ * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
+ * @property {number} [timeoutMs=15000] - Request timeout in milliseconds.
+ */
+
+/**
+ * Result returned by {@link testLlmConnection}.
+ * @typedef {{ ok: true, message: string } | { ok: false, code: string, error: string }} TestLlmConnectionResult
+ */
+
+/**
+ * Registry of supported LLM providers and their default endpoints/models.
+ * @type {Readonly<Record<LlmProviderId, Readonly<LlmProviderMeta>>>}
+ */
 export const LLM_PROVIDERS = Object.freeze({
   gemini: Object.freeze({
     id: "gemini",
@@ -47,7 +123,7 @@ function makeClientError(code, message) {
  * Normalizes an LLM configuration with provider defaults when fields are omitted.
  *
  * @param {unknown} raw
- * @returns {{ provider: "gemini" | "openai" | "anthropic" | "custom", endpointUrl: string, model: string, apiKey: string }}
+ * @returns {SanitizedLlmConfig}
  */
 export function sanitizeLlmConfig(raw) {
   const src = raw && typeof raw === "object" ? /** @type {Record<string, any>} */ (raw) : {};
@@ -70,7 +146,7 @@ export function sanitizeLlmConfig(raw) {
  * Validates and resolves the target endpoint URL for an LLM provider.
  * Allows HTTPS URLs or HTTP strictly on `localhost` / `127.0.0.1`.
  *
- * @param {ReturnType<typeof sanitizeLlmConfig>} config
+ * @param {SanitizedLlmConfig} config
  * @returns {string}
  */
 export function resolveLlmEndpoint(config) {
@@ -96,7 +172,7 @@ export function resolveLlmEndpoint(config) {
  *
  * @param {unknown} rawConfig
  * @param {{ system: string, user: string }} messages
- * @param {{ temperature?: number, maxTokens?: number }} [opts={}]
+ * @param {ProviderRequestOptions} [opts={}]
  * @returns {{ url: string, init: RequestInit }}
  */
 export function buildProviderRequest(rawConfig, messages, opts = {}) {
@@ -190,7 +266,7 @@ export function buildProviderRequest(rawConfig, messages, opts = {}) {
 /**
  * Extracts assistant text output from a provider JSON response payload.
  *
- * @param {"gemini" | "openai" | "anthropic" | "custom"} provider
+ * @param {LlmProviderId} provider
  * @param {any} data
  * @returns {string}
  */
@@ -333,18 +409,8 @@ async function executeLlmRequest({ config, messages, signal, fetchFn, timeoutMs,
 /**
  * Generates (or repairs) a WebGL2 GLSL ES 3.00 avatar shader via the configured LLM.
  *
- * @param {{
- *   config: unknown,
- *   prompt: string,
- *   repairContext?: { brokenGlsl: string, compilerError: string, attempt?: number } | null,
- *   signal?: AbortSignal | null,
- *   fetchFn?: typeof fetch,
- *   timeoutMs?: number,
- * }} params
- * @returns {Promise<
- *   | { ok: true, glsl: string, rawText: string }
- *   | { ok: false, code: string, error: string, rawGlsl?: string }
- * >}
+ * @param {GenerateShaderParams} params
+ * @returns {Promise<GenerateShaderResult>}
  */
 export async function generateShader({
   config,
@@ -397,8 +463,8 @@ export async function generateShader({
 /**
  * Runs a lightweight connectivity and authentication check against the configured LLM endpoint.
  *
- * @param {{ config: unknown, signal?: AbortSignal | null, fetchFn?: typeof fetch, timeoutMs?: number }} params
- * @returns {Promise<{ ok: true, message: string } | { ok: false, code: string, error: string }>}
+ * @param {TestLlmConnectionParams} params
+ * @returns {Promise<TestLlmConnectionResult>}
  */
 export async function testLlmConnection({
   config,

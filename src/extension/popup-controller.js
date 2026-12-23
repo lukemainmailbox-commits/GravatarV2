@@ -3,6 +3,7 @@ import { createAudioCaptureController } from "../audio-capture.js";
 import { createAvatarAudioPipeline } from "../avatar-audio-pipeline.js";
 import { createCameraCaptureController } from "../camera-capture.js";
 import { createAvatarEngine } from "../avatar-engine.js";
+import { createCustomShaderPanel } from "../custom-shader-panel.js";
 import {
   DEFAULT_AVATAR_SETTINGS,
   mergeAvatarSettings,
@@ -29,8 +30,6 @@ import {
   subscribeCustomGenStateChanges,
   subscribeCustomShaderChanges,
 } from "./webext-api.js";
-import { DEFAULT_CUSTOM_FRAGMENT_SHADER } from "../shaders/avatar-shaders.js";
-import { MAX_CUSTOM_PROMPT_LENGTH } from "../shaders/custom-shader-validator.js";
 
 /**
  * @typedef {import("../avatar-settings.js").AvatarSettings} AvatarSettings
@@ -245,11 +244,6 @@ export function createPopupController(deps = {}) {
   };
 
   let settings = sanitizeAvatarSettings(DEFAULT_AVATAR_SETTINGS);
-  let customRecord = { ...DEFAULT_CUSTOM_SHADER_RECORD };
-  let llmConfig = { ...DEFAULT_LLM_CONFIG };
-  let genState = { ...DEFAULT_CUSTOM_GEN_STATE };
-  let customPromptDraft = "";
-  let promotedRequestId = "";
   /** @type {ReturnType<typeof createAvatarEngine> | null} */
   let engine = null;
   /** @type {ReturnType<typeof createAvatarAudioPipeline> | null} */
@@ -282,6 +276,64 @@ export function createPopupController(deps = {}) {
     : null;
   const audioTexBuf = new Uint8Array(AUDIO_TEX_WIDTH * 2);
   let tabAudioActive = false;
+
+  const customPanel = createCustomShaderPanel({
+    doc,
+    elements: {
+      promptEl: el.customPrompt,
+      promptCountEl: el.customPromptCount,
+      presetsEl: el.customPresets,
+      generateBtn: el.customGenerateBtn,
+      cancelBtn: el.customCancelBtn,
+      revertBtn: el.customRevertBtn,
+      genStatusEl: el.customGenStatus,
+      setupLlmBtn: el.customSetupLlmBtn,
+      glslEditorEl: el.customGlslEditor,
+      applyGlslBtn: el.customApplyGlslBtn,
+      resetGlslBtn: el.customResetGlslBtn,
+    },
+    initialRecord: DEFAULT_CUSTOM_SHADER_RECORD,
+    initialGenState: DEFAULT_CUSTOM_GEN_STATE,
+    initialLlmConfig: DEFAULT_LLM_CONFIG,
+    compileShader(glslSource) {
+      if (!engine) {
+        return { ok: false, error: "WebGL2 preview engine is unavailable." };
+      }
+      return typeof engine.setCustomShader === "function"
+        ? engine.setCustomShader(glslSource)
+        : { ok: true, error: null };
+    },
+    getCompiledShader() {
+      return engine && typeof engine.getCustomShader === "function"
+        ? engine.getCustomShader()
+        : "";
+    },
+    getTitleFallback: () => settings.custom.title,
+    loadLlmConfig: () => loadLlmConfig(root),
+    requestGenerate: ({ requestId, prompt }) =>
+      sendRuntimeMessage({ type: "GENERATE_CUSTOM_SHADER", requestId, prompt }),
+    requestRepair: ({ requestId, prompt, brokenGlsl, compilerError, attempt }) =>
+      sendRuntimeMessage({
+        type: "REPAIR_CUSTOM_SHADER",
+        requestId,
+        prompt,
+        brokenGlsl,
+        compilerError,
+        attempt,
+      }),
+    requestCancel: () => sendRuntimeMessage({ type: "CANCEL_CUSTOM_SHADER" }),
+    saveRecord: (rec) => saveCustomShaderRecord(rec, root),
+    saveGenState: (st) => saveCustomGenState(st, root),
+    onShaderActivated: ({ prompt, title, updatedAt, revertOnly }) =>
+      revertOnly
+        ? applyPatch({ shader: "custom" })
+        : applyPatch({ shader: "custom", custom: { prompt, title, updatedAt } }),
+    onSetupLlm: () => {
+      void openExtensionOptions("options.html#llm-setup", root);
+    },
+    showError: (msg) => showError(msg),
+    onAfterSync: () => syncUI(),
+  });
 
   const audioCapture = audioCaptureFactory({
     mediaDevices,
@@ -419,20 +471,6 @@ export function createPopupController(deps = {}) {
     if (engine) {
       engine.setAudioReader(() => audioCapture.readSamples());
     }
-  }
-
-  function isLlmConfigured(cfg) {
-    if (!cfg || typeof cfg !== "object") return false;
-    if (cfg.provider === "custom") {
-      return Boolean(cfg.endpointUrl || cfg.model || cfg.apiKey);
-    }
-    return Boolean(typeof cfg.apiKey === "string" && cfg.apiKey.trim());
-  }
-
-  function deriveTitleFromPrompt(promptText) {
-    const clean = typeof promptText === "string" ? promptText.trim().replace(/\s+/g, " ") : "";
-    if (!clean) return "Custom Avatar";
-    return clean.length > 48 ? `${clean.slice(0, 45)}...` : clean;
   }
 
   /**
@@ -762,51 +800,7 @@ export function createPopupController(deps = {}) {
       el.panelCustom.hidden = !isCustom;
     }
 
-    if (el.customPrompt) {
-      if (doc.activeElement !== el.customPrompt && el.customPrompt.value !== customPromptDraft) {
-        el.customPrompt.value = customPromptDraft;
-      }
-      if (el.customPromptCount) {
-        el.customPromptCount.textContent = `${customPromptDraft.length}/${MAX_CUSTOM_PROMPT_LENGTH}`;
-      }
-    }
-
-    const isBusy = genState.status === "generating" || genState.status === "repairing";
-    if (el.customGenerateBtn) {
-      el.customGenerateBtn.disabled = isBusy;
-      el.customGenerateBtn.textContent = genState.status === "repairing"
-        ? "Repairing..."
-        : genState.status === "generating"
-        ? "Generating..."
-        : "Generate Avatar";
-    }
-    if (el.customCancelBtn) {
-      el.customCancelBtn.hidden = !isBusy;
-    }
-    if (el.customRevertBtn) {
-      el.customRevertBtn.hidden = !customRecord.previousGlsl || isBusy;
-    }
-    if (el.customSetupLlmBtn) {
-      el.customSetupLlmBtn.hidden = isLlmConfigured(llmConfig);
-    }
-    if (el.customGenStatus) {
-      if (genState.status === "generating") {
-        el.customGenStatus.textContent = "Generating GLSL shader via LLM...";
-      } else if (genState.status === "repairing") {
-        el.customGenStatus.textContent = "Repairing GLSL compile errors...";
-      } else if (genState.status === "error" && genState.error) {
-        el.customGenStatus.textContent = genState.error;
-      } else if (customRecord.glsl) {
-        el.customGenStatus.textContent = "Custom AI shader active.";
-      } else {
-        el.customGenStatus.textContent = isLlmConfigured(llmConfig)
-          ? "Using starter crystal shader. Describe an avatar above and click Generate Avatar."
-          : "Configure an LLM provider in Setup & Privacy to generate custom avatars.";
-      }
-    }
-    if (el.customGlslEditor && doc.activeElement !== el.customGlslEditor) {
-      el.customGlslEditor.value = customRecord.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER;
-    }
+    customPanel.syncUI();
 
     el.voicePalette.value = String(settings.voice.palette);
     el.voiceFluid.value = String(settings.voice.fluid);
@@ -896,124 +890,6 @@ export function createPopupController(deps = {}) {
     if (shaderId === "horizon") return "Sonic Horizon";
     if (shaderId === "custom") return "Custom AI";
     return "Voice Orb";
-  }
-
-  async function compileAndPromoteCandidate(candidateGlsl, promptText, requestId, attempt = 0) {
-    if (!candidateGlsl || !engine) {
-      return { ok: false, error: "WebGL2 preview engine is unavailable." };
-    }
-
-    const compileRes = typeof engine.setCustomShader === "function"
-      ? engine.setCustomShader(candidateGlsl)
-      : { ok: true, error: null };
-
-    if (compileRes.ok) {
-      promotedRequestId = requestId;
-      const compiledGlsl = typeof engine.getCustomShader === "function"
-        ? engine.getCustomShader()
-        : candidateGlsl;
-      const prevGlsl = customRecord.glsl && customRecord.glsl !== compiledGlsl
-        ? customRecord.glsl
-        : customRecord.previousGlsl;
-      const title = deriveTitleFromPrompt(promptText);
-      const now = Date.now();
-      customRecord = await saveCustomShaderRecord(
-        {
-          glsl: compiledGlsl,
-          previousGlsl: prevGlsl,
-          prompt: promptText,
-          title,
-          updatedAt: now,
-          status: "ready",
-        },
-        root
-      );
-      genState = await saveCustomGenState(
-        {
-          status: "idle",
-          requestId: "",
-          attempt: 0,
-          error: "",
-          candidateGlsl: "",
-          prompt: promptText,
-        },
-        root
-      );
-      await applyPatch({
-        shader: "custom",
-        custom: { prompt: promptText, title, updatedAt: now },
-      });
-      showError("");
-      if (el.customGenStatus) {
-        el.customGenStatus.textContent = "Custom shader compiled and applied live!";
-      }
-      return { ok: true };
-    }
-
-    const compilerError = compileRes.error || "WebGL2 GLSL compilation failed.";
-    if (attempt < 2) {
-      genState = {
-        ...genState,
-        status: "repairing",
-        attempt: attempt + 1,
-        error: compilerError,
-      };
-      syncUI();
-      if (el.customGenStatus) {
-        el.customGenStatus.textContent = `Shader compile error — repairing (${attempt + 1}/2)...`;
-      }
-      const repairResp = await sendRuntimeMessage({
-        type: "REPAIR_CUSTOM_SHADER",
-        requestId: `${requestId}-r${attempt + 1}`,
-        prompt: promptText,
-        brokenGlsl: candidateGlsl,
-        compilerError,
-        attempt: attempt + 1,
-      });
-      if (cleanedUp) {
-        return { ok: false, error: compilerError };
-      }
-      if (repairResp?.ok && repairResp.glsl) {
-        return await compileAndPromoteCandidate(repairResp.glsl, promptText, requestId, attempt + 1);
-      }
-      const repairErr = repairResp?.error || compilerError;
-      if (typeof engine.setCustomShader === "function") {
-        engine.setCustomShader(customRecord.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER);
-      }
-      genState = await saveCustomGenState(
-        {
-          status: "error",
-          requestId,
-          attempt: attempt + 1,
-          error: repairErr,
-          candidateGlsl: "",
-          prompt: promptText,
-        },
-        root
-      );
-      showError(repairErr);
-      syncUI();
-      return { ok: false, error: repairErr };
-    }
-
-    if (typeof engine.setCustomShader === "function") {
-      engine.setCustomShader(customRecord.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER);
-    }
-    const hardFailMsg = `Shader failed to compile after 2 repair attempts: ${compilerError}`;
-    genState = await saveCustomGenState(
-      {
-        status: "error",
-        requestId,
-        attempt,
-        error: hardFailMsg,
-        candidateGlsl: "",
-        prompt: promptText,
-      },
-      root
-    );
-    showError(hardFailMsg);
-    syncUI();
-    return { ok: false, error: hardFailMsg };
   }
 
   async function refreshTabStatus() {
@@ -1213,200 +1089,6 @@ export function createPopupController(deps = {}) {
           selectShader(/** @type {"voice" | "singularity" | "horizon" | "custom"} */ (tabs[targetIdx].dataset.shader));
         }
       });
-    });
-
-    el.customPrompt?.addEventListener("input", () => {
-      customPromptDraft = String(el.customPrompt?.value ?? "").slice(0, MAX_CUSTOM_PROMPT_LENGTH);
-      if (el.customPromptCount) {
-        el.customPromptCount.textContent = `${customPromptDraft.length}/${MAX_CUSTOM_PROMPT_LENGTH}`;
-      }
-    });
-
-    el.customPresets?.addEventListener("click", (e) => {
-      const target = /** @type {HTMLElement | null} */ (e.target);
-      const chip = target?.closest?.("[data-prompt]") ?? (target?.dataset?.prompt ? target : null);
-      const preset = chip?.dataset?.prompt ?? chip?.getAttribute?.("data-prompt");
-      if (typeof preset === "string" && preset.trim()) {
-        customPromptDraft = preset.trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH);
-        if (el.customPrompt) el.customPrompt.value = customPromptDraft;
-        if (el.customPromptCount) {
-          el.customPromptCount.textContent = `${customPromptDraft.length}/${MAX_CUSTOM_PROMPT_LENGTH}`;
-        }
-        el.customPrompt?.focus?.();
-      }
-    });
-
-    el.customSetupLlmBtn?.addEventListener("click", () => {
-      void openExtensionOptions("options.html#llm-setup", root);
-    });
-
-    el.customGenerateBtn?.addEventListener("click", async () => {
-      showError("");
-      const promptText = (el.customPrompt?.value ?? customPromptDraft).trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH);
-      customPromptDraft = promptText;
-      if (!promptText) {
-        showError("Please describe your avatar before generating.");
-        el.customPrompt?.focus?.();
-        return;
-      }
-
-      llmConfig = await loadLlmConfig(root);
-      if (!isLlmConfigured(llmConfig)) {
-        showError("Configure an LLM provider and API key in Setup & Privacy first.");
-        if (el.customSetupLlmBtn) el.customSetupLlmBtn.hidden = false;
-        return;
-      }
-
-      const requestId = `gen-${Date.now()}`;
-      genState = {
-        status: "generating",
-        requestId,
-        attempt: 1,
-        error: "",
-        candidateGlsl: "",
-        prompt: promptText,
-        updatedAt: Date.now(),
-      };
-      syncUI();
-
-      let resp = null;
-      try {
-        resp = await sendRuntimeMessage({
-          type: "GENERATE_CUSTOM_SHADER",
-          requestId,
-          prompt: promptText,
-        });
-      } catch (err) {
-        const msg = err && typeof err === "object" && "message" in err
-          ? String(err.message)
-          : "Background worker communication failed.";
-        genState = { ...genState, status: "error", error: msg };
-        showError(msg);
-        syncUI();
-        return;
-      }
-
-      if (cleanedUp) return;
-
-      if (!resp) {
-        const msg = "LLM generation requires the extension background service worker.";
-        genState = { ...genState, status: "error", error: msg };
-        showError(msg);
-        syncUI();
-        return;
-      }
-
-      if (resp.ok && resp.glsl) {
-        await compileAndPromoteCandidate(resp.glsl, promptText, requestId, 0);
-        return;
-      }
-
-      if (resp.code === "ABORTED") {
-        genState = { ...DEFAULT_CUSTOM_GEN_STATE };
-        syncUI();
-        return;
-      }
-
-      const errMsg = resp.error || "Failed to generate custom shader.";
-      genState = { ...genState, status: "error", error: errMsg };
-      showError(errMsg);
-      syncUI();
-    });
-
-    el.customCancelBtn?.addEventListener("click", async () => {
-      await sendRuntimeMessage({ type: "CANCEL_CUSTOM_SHADER" });
-      genState = await saveCustomGenState({ ...DEFAULT_CUSTOM_GEN_STATE }, root);
-      syncUI();
-    });
-
-    el.customRevertBtn?.addEventListener("click", async () => {
-      if (!customRecord.previousGlsl || !engine) return;
-      const revertTarget = customRecord.previousGlsl;
-      const res = typeof engine.setCustomShader === "function"
-        ? engine.setCustomShader(revertTarget)
-        : { ok: true, error: null };
-      if (!res.ok) {
-        showError(res.error || "Failed to revert to previous shader.");
-        return;
-      }
-      showError("");
-      const now = Date.now();
-      customRecord = await saveCustomShaderRecord(
-        {
-          glsl: revertTarget,
-          previousGlsl: customRecord.glsl,
-          prompt: customRecord.prompt,
-          title: customRecord.title || "Reverted Avatar",
-          updatedAt: now,
-          status: "ready",
-        },
-        root
-      );
-      await applyPatch({ shader: "custom" });
-      if (el.customGenStatus) {
-        el.customGenStatus.textContent = "Reverted to previous custom shader.";
-      }
-    });
-
-    el.customApplyGlslBtn?.addEventListener("click", async () => {
-      if (!engine || !el.customGlslEditor) return;
-      const rawCode = String(el.customGlslEditor.value ?? "");
-      const res = typeof engine.setCustomShader === "function"
-        ? engine.setCustomShader(rawCode)
-        : { ok: true, error: null };
-      if (!res.ok) {
-        showError(res.error || "Invalid GLSL shader.");
-        return;
-      }
-      showError("");
-      const compiledGlsl = typeof engine.getCustomShader === "function"
-        ? engine.getCustomShader()
-        : rawCode.trim();
-      const prevGlsl = customRecord.glsl && customRecord.glsl !== compiledGlsl
-        ? customRecord.glsl
-        : customRecord.previousGlsl;
-      const now = Date.now();
-      const title = settings.custom.title || deriveTitleFromPrompt(customPromptDraft);
-      customRecord = await saveCustomShaderRecord(
-        {
-          glsl: compiledGlsl,
-          previousGlsl: prevGlsl,
-          prompt: customPromptDraft,
-          title,
-          updatedAt: now,
-          status: "ready",
-        },
-        root
-      );
-      await applyPatch({
-        shader: "custom",
-        custom: { prompt: customPromptDraft, title, updatedAt: now },
-      });
-      if (el.customGenStatus) {
-        el.customGenStatus.textContent = "Manual GLSL compiled and applied live!";
-      }
-    });
-
-    el.customResetGlslBtn?.addEventListener("click", async () => {
-      showError("");
-      if (engine && typeof engine.setCustomShader === "function") {
-        engine.setCustomShader("");
-      }
-      customRecord = await saveCustomShaderRecord(
-        {
-          glsl: "",
-          previousGlsl: customRecord.glsl || customRecord.previousGlsl,
-          prompt: customPromptDraft,
-          title: "",
-          updatedAt: Date.now(),
-          status: "empty",
-        },
-        root
-      );
-      if (el.customGlslEditor) {
-        el.customGlslEditor.value = DEFAULT_CUSTOM_FRAGMENT_SHADER;
-      }
-      syncUI();
     });
 
     el.voicePalette.addEventListener("change", () => {
@@ -1643,7 +1325,7 @@ export function createPopupController(deps = {}) {
 
     // Portable profile export/import/reset
     el.exportBtn.addEventListener("click", () => {
-      const json = serializeAvatarSettings(settings, { customGlsl: customRecord.glsl });
+      const json = serializeAvatarSettings(settings, { customGlsl: customPanel.getRecord().glsl });
       const blob = new Blob([json], { type: "application/json" });
       const url = createObjectURL(blob);
       const a = doc.createElement("a");
@@ -1685,10 +1367,10 @@ export function createPopupController(deps = {}) {
             showError(compiled.error || "Imported custom GLSL failed to compile.");
             return;
           }
-          customRecord = await saveCustomShaderRecord(
+          const savedRecord = await saveCustomShaderRecord(
             {
               glsl: parsed.customGlsl,
-              previousGlsl: customRecord.glsl,
+              previousGlsl: customPanel.getRecord().glsl,
               prompt: settings.custom.prompt,
               title: settings.custom.title,
               updatedAt: Date.now(),
@@ -1696,7 +1378,8 @@ export function createPopupController(deps = {}) {
             },
             root
           );
-          customPromptDraft = settings.custom.prompt;
+          customPanel.setRecord(savedRecord);
+          customPanel.setPromptDraft(settings.custom.prompt);
         }
         saveDirty = true;
         await flushPendingSave();
@@ -1780,6 +1463,7 @@ export function createPopupController(deps = {}) {
     doc?.removeEventListener?.("webkitfullscreenchange", syncFullscreenUI);
     win?.removeEventListener?.("keydown", handleWindowKeydown);
     win?.removeEventListener?.("pagehide", cleanup);
+    customPanel.destroy();
     void stopTestAudio();
     void audioCapture.destroy();
     void cameraCapture.destroy();
@@ -1797,10 +1481,10 @@ export function createPopupController(deps = {}) {
       loadCustomGenState(root),
     ]);
     settings = loaded.settings;
-    customRecord = loadedCustom;
-    llmConfig = loadedLlm;
-    genState = loadedGen;
-    customPromptDraft = settings.custom.prompt || customRecord.prompt || "";
+    customPanel.setRecord(loadedCustom);
+    customPanel.setLlmConfig(loadedLlm);
+    customPanel.setGenState(loadedGen);
+    customPanel.setPromptDraft(settings.custom.prompt || loadedCustom.prompt || "");
     if (!loaded.found && win?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
       settings = mergeAvatarSettings(settings, { reducedMotion: true });
     }
@@ -1820,7 +1504,7 @@ export function createPopupController(deps = {}) {
     }, root);
 
     unsubCustomShader = subscribeCustomShaderChanges((nextRecord) => {
-      customRecord = nextRecord;
+      customPanel.setRecord(nextRecord);
       if (engine && typeof engine.setCustomShader === "function") {
         engine.setCustomShader(nextRecord.glsl || "");
       }
@@ -1828,16 +1512,16 @@ export function createPopupController(deps = {}) {
     }, root);
 
     unsubGenState = subscribeCustomGenStateChanges((nextGen) => {
-      genState = nextGen;
+      customPanel.setGenState(nextGen);
       syncUI();
       if (
         nextGen.status === "ready" &&
         nextGen.candidateGlsl &&
-        nextGen.requestId !== promotedRequestId
+        nextGen.requestId !== customPanel.getPromotedRequestId()
       ) {
-        void compileAndPromoteCandidate(
+        void customPanel.compileAndPromoteCandidate(
           nextGen.candidateGlsl,
-          nextGen.prompt || customPromptDraft,
+          nextGen.prompt || customPanel.getPromptDraft(),
           nextGen.requestId,
           0
         );
@@ -1847,7 +1531,7 @@ export function createPopupController(deps = {}) {
     try {
       engine = engineFactory(el.canvas, {
         initialSettings: getPreviewEngineSettings(),
-        initialCustomShader: customRecord.glsl || null,
+        initialCustomShader: customPanel.getRecord().glsl || null,
         doc,
         autoSizeCanvas: false,
         onContextLost(reason) {
@@ -1858,15 +1542,16 @@ export function createPopupController(deps = {}) {
       engine.setSize(el.canvas.width, el.canvas.height);
       engine.start();
 
+      const initialGen = customPanel.getGenState();
       if (
-        genState.status === "ready" &&
-        genState.candidateGlsl &&
-        genState.requestId !== promotedRequestId
+        initialGen.status === "ready" &&
+        initialGen.candidateGlsl &&
+        initialGen.requestId !== customPanel.getPromotedRequestId()
       ) {
-        await compileAndPromoteCandidate(
-          genState.candidateGlsl,
-          genState.prompt || customPromptDraft,
-          genState.requestId,
+        await customPanel.compileAndPromoteCandidate(
+          initialGen.candidateGlsl,
+          initialGen.prompt || customPanel.getPromptDraft(),
+          initialGen.requestId,
           0
         );
       }

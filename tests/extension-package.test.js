@@ -125,6 +125,16 @@ Deno.test("extension/page-bridge.js does not bundle unused createAudioCaptureCon
     false,
     "extension/page-bridge.js must never bundle LLM prompt builders"
   );
+  assert.equal(
+    bundle.includes("createCustomShaderPanel"),
+    false,
+    "extension/page-bridge.js must never bundle createCustomShaderPanel"
+  );
+  assert.equal(
+    bundle.includes("bindLlmConfigForm"),
+    false,
+    "extension/page-bridge.js must never bundle bindLlmConfigForm"
+  );
 });
 
 Deno.test("extension/lib/ modules stay synced with src/", async () => {
@@ -142,6 +152,7 @@ Deno.test("extension/lib/ modules stay synced with src/", async () => {
     ["src/avatar-audio-pipeline.js", "extension/lib/avatar-audio-pipeline.js"],
     ["src/avatar-engine.js", "extension/lib/avatar-engine.js"],
     ["src/extension/webext-api.js", "extension/lib/extension/webext-api.js"],
+    ["src/custom-shader-panel.js", "extension/lib/custom-shader-panel.js"],
     ["src/extension/popup-controller.js", "extension/lib/extension/popup-controller.js"],
   ];
 

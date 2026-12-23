@@ -18,7 +18,7 @@ This guide covers building and installing **WebGL2 GLSL Shaders / Shader Avatar*
 ./build-pwa.sh        # or: deno run --allow-read --allow-write scripts/build-pwa.js
 ```
 
-This generates PNG icons in `icons/`, stamps a deterministic SHA-256 `CACHE_VERSION` into `sw.js`, audits `manifest.webmanifest` / `index.html` / precached module coverage, and emits the self-contained static offline bundle into `dist/pwa/` (including `dist/pwa/sw.js`, `dist/pwa/manifest.webmanifest`, `dist/pwa/icons/`, and `dist/pwa/src/`).
+This generates PNG icons in `icons/`, stamps a deterministic SHA-256 `CACHE_VERSION` into `sw.js`, audits `manifest.webmanifest`, `index.html`, `docs.html`, `privacy.html`, `styles/site.css`, and precached module coverage, and emits the self-contained static offline bundle into `dist/pwa/`.
 
 ### Build & Install Locally (Works After Stopping the Server)
 
@@ -30,9 +30,9 @@ This generates PNG icons in `icons/`, stamps a deterministic SHA-256 `CACHE_VERS
    ```
 2. Open `http://localhost:8123` in a Chromium browser (Chrome, Edge, Brave, or Arc).
 3. Wait until the status pill in the header displays **Offline ready** (meaning `sw.js` has finished precaching the app shell).
-4. Click **Install App** in the header (or the install icon in the address bar / browser menu → *Install WebGL2 GLSL Shaders*).
+4. Click **Install App** in the header (or the install icon in the address bar / browser menu → *Install Shader Avatar*).
 5. Stop the local server with `Ctrl+C`.
-6. Launch the installed app—all 3 WebGL2 shaders (plus local **Mic / Input** and **Camera**) open and work fully offline from the cache-first Service Worker.
+6. Launch the installed app—the landing page, live 3-shader WebGL2 sandbox (plus local **Mic / Input** and **Camera**), [`docs.html`](./docs.html), and [`privacy.html`](./privacy.html) open and work fully offline from the cache-first Service Worker.
 
 ### Updating a Locally Installed PWA
 

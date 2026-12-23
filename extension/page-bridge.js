@@ -2040,10 +2040,28 @@ void main() {
   })();
   // --- src/shaders/custom-shader-validator.js ---
   const __mod_src_shaders_custom_shader_validator_js = (() => {
+/**
+ * Maximum allowed UTF-8 byte length for custom avatar fragment shaders.
+ * @type {number}
+ */
 const MAX_CUSTOM_GLSL_BYTES = 24576;
+
+/**
+ * Maximum character length allowed for custom avatar prompt descriptions.
+ * @type {number}
+ */
 const MAX_CUSTOM_PROMPT_LENGTH = 500;
+
+/**
+ * Maximum character length allowed for stored custom avatar titles.
+ * @type {number}
+ */
 const MAX_CUSTOM_TITLE_LENGTH = 80;
 
+/**
+ * Uniform names permitted in custom WebGL2 GLSL ES 3.00 avatar shaders.
+ * @type {readonly string[]}
+ */
 const CUSTOM_SHADER_UNIFORMS = Object.freeze([
   "u_resolution",
   "u_time",
@@ -2144,10 +2162,15 @@ function stripGlslComments(source) {
 }
 
 /**
+ * Result returned by {@link validateCustomGlsl}.
+ * @typedef {{ ok: true, glsl: string } | { ok: false, error: string }} CustomGlslValidationResult
+ */
+
+/**
  * Validates that candidate GLSL conforms to the WebGL2 GLSL ES 3.00 avatar contract.
  *
  * @param {unknown} rawSource
- * @returns {{ ok: true, glsl: string } | { ok: false, error: string }}
+ * @returns {CustomGlslValidationResult}
  */
 function validateCustomGlsl(rawSource) {
   const glsl = extractGlslFromResponse(rawSource).trim();

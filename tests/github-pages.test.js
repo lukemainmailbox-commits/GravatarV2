@@ -56,9 +56,18 @@ Deno.test("deploy-pages.yml build job audits, tests PWA suites only, type-checks
     "tests/pwa-package.test.js",
     "tests/pwa-service-worker.test.js",
     "tests/pwa-register.test.js",
+    "tests/site-config.test.js",
+    "tests/site-ui.test.js",
+    "tests/docs-search.test.js",
     "tests/github-pages.test.js",
     "tests/accessibility.test.js",
     "tests/shader-contract.test.js",
+    "tests/custom-shader-panel.test.js",
+    "tests/avatar-engine.test.js",
+    "tests/avatar-settings.test.js",
+    "tests/custom-shader-validator.test.js",
+    "tests/shader-prompt.test.js",
+    "tests/shader-llm-client.test.js",
   ]) {
     assert.ok(buildBlock.includes(suite), `Build job must run ${suite}`);
   }
@@ -72,7 +81,20 @@ Deno.test("deploy-pages.yml build job audits, tests PWA suites only, type-checks
   }
 
   assert.match(buildBlock, /deno check/);
-  assert.match(buildBlock, /src\/pwa-register\.js/);
+  for (const mod of [
+    "src/pwa-register.js",
+    "src/site-config.js",
+    "src/site-ui.js",
+    "src/docs-search.js",
+    "src/avatar-engine.js",
+    "src/avatar-settings.js",
+    "src/custom-shader-panel.js",
+    "src/shaders/custom-shader-validator.js",
+    "src/llm/shader-prompt.js",
+    "src/llm/shader-llm-client.js",
+  ]) {
+    assert.ok(buildBlock.includes(mod), `Build job deno check must include ${mod}`);
+  }
 
   const configureIdx = buildBlock.indexOf("actions/configure-pages@v5");
   const uploadIdx = buildBlock.indexOf("actions/upload-pages-artifact@v3");

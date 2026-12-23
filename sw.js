@@ -1,18 +1,30 @@
 const CACHE_PREFIX = "shaders-pwa-";
-const CACHE_VERSION = "65d8239c4fa1";
+const CACHE_VERSION = "5ab447aa88fb";
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
+  "./docs.html",
+  "./privacy.html",
+  "./styles/site.css",
   "./manifest.webmanifest",
   "./src/audio-analysis.js",
   "./src/audio-capture.js",
   "./src/audio-gpu.js",
   "./src/camera-capture.js",
   "./src/camera-gpu.js",
+  "./src/avatar-engine.js",
+  "./src/avatar-settings.js",
+  "./src/custom-shader-panel.js",
   "./src/shaders/avatar-shaders.js",
+  "./src/shaders/custom-shader-validator.js",
+  "./src/llm/shader-prompt.js",
+  "./src/llm/shader-llm-client.js",
   "./src/pwa-register.js",
+  "./src/site-config.js",
+  "./src/site-ui.js",
+  "./src/docs-search.js",
   "./icons/icon-32.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -93,18 +105,17 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     const indexUrl = new URL("./index.html", scopeUrl).href;
+    const normalizedUrl = new URL(url.pathname, scopeUrl).href;
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
-        const cached =
-          (await cache.match(request, { ignoreSearch: true })) ||
-          (await cache.match(indexUrl));
-        if (cached) return cached;
+        const exactCached = await cache.match(request, { ignoreSearch: true });
+        if (exactCached) return exactCached;
 
         try {
           const response = await fetch(request);
           if (isCacheableResponse(response)) {
-            await cache.put(indexUrl, response.clone());
+            await cache.put(normalizedUrl, response.clone());
           }
           return response;
         } catch {

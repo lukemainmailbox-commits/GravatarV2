@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Complete documentation for Shader Avatar browser extension: installation, browser setup, avatar modes, Custom AI GLSL generation, call modes, camera privacy blur, permissions, and troubleshooting." />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Shader Avatar" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/icon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png" />
+  <link rel="stylesheet" href="./styles/site.css" />
+  <title>Documentation — Shader Avatar</title>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to documentation</a>
+  <div id="sr-announce" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <header class="site-header">
+    <a class="site-brand" href="./index.html">
+      <img src="./icons/icon-32.png" alt="" width="24" height="24" />
+      <span>Shader Avatar</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="./index.html#demo" data-nav-page="index">Live Demo</a>
+      <a href="./index.html#install">Install</a>
+      <a href="./docs.html" data-nav-page="docs">Docs</a>
+      <a href="./privacy.html" data-nav-page="privacy">Privacy</a>
+    </nav>
+    <div class="site-pwa-controls">
+      <span id="offline-badge" class="offline-badge" role="status" aria-live="polite" hidden>Offline</span>
+      <button id="install-btn" type="button" hidden title="Install this app for offline use">Install App</button>
+      <button id="update-btn" type="button" hidden title="Reload to apply cached app update">Reload to update</button>
+    </div>
+  </header>
+
+  <main id="main-content" class="site-main">
+    <div class="docs-layout">
+      <aside class="docs-sidebar" aria-label="Documentation navigation and search">
+        <div class="docs-search-box">
+          <label for="docs-search">Search docs</label>
+          <div class="docs-search-row">
+            <input id="docs-search" type="search" placeholder="Search features, Ollama, blur..." autocomplete="off" />
+            <button id="docs-search-clear" type="button" hidden>Clear</button>
+          </div>
+          <p id="docs-search-status" class="docs-search-status" role="status" aria-live="polite"></p>
+        </div>
+
+        <nav aria-label="Documentation sections">
+          <ul class="docs-toc">
+            <li><a href="#getting-started">Getting Started</a></li>
+            <li><a href="#browsers">Browser Setup</a></li>
+            <li><a href="#avatars">Avatar Modes</a></li>
+            <li><a href="#custom-ai">Custom AI (GLSL &amp; Ollama)</a></li>
+            <li><a href="#call-modes">Call &amp; Mic Modes</a></li>
+            <li><a href="#camera-privacy">Camera Layer &amp; Privacy Blur</a></li>
+            <li><a href="#profiles">Profiles &amp; Storage</a></li>
+            <li><a href="#permissions">Permissions Explained</a></li>
+            <li><a href="#shortcuts">Shortcuts &amp; Accessibility</a></li>
+            <li><a href="#troubleshooting">Troubleshooting</a></li>
+            <li><a href="#faq">FAQ</a></li>
+          </ul>
+        </nav>
+      </aside>
+
+      <div class="docs-content">
+        <div class="docs-hero">
+          <h1>Shader Avatar Documentation</h1>
+          <p>
+            Everything you need to install, configure, and troubleshoot the 100% client-side WebGL2 avatar extension
+            across Chrome, Edge, Brave, Arc, Firefox, and Safari.
+          </p>
+        </div>
+
+        <div id="docs-search-empty" class="docs-empty" hidden>
+          <p>No documentation sections matched your search query.</p>
+          <button id="docs-search-reset" type="button" class="btn btn-secondary">Reset Search</button>
+        </div>
+
+        <section id="getting-started" class="doc-section" data-doc-section data-keywords="quickstart install pin toolbar icon first call 60s webrtc gum test page">
+          <h2>Getting Started (First Call in 60 Seconds)</h2>
+          <ol>
+            <li>Install <strong>Shader Avatar</strong> for your browser (see <a href="#browsers">Browser Setup</a>).</li>
+            <li>Pin the <strong>Shader Avatar</strong> icon to your browser toolbar for quick access during calls.</li>
+            <li>Reload any already-open HTTPS video call tab so the virtual media bridge attaches at <code>document_start</code>.</li>
+            <li>Open the toolbar popup and choose <strong>Voice Orb</strong>, <strong>Singularity</strong>, <strong>Sonic Horizon</strong>, or <strong>Custom AI</strong>.</li>
+            <li>Test quickly on the standard <a href="https://webrtc.github.io/samples/src/content/getusermedia/gum/" target="_blank" rel="noopener noreferrer">WebRTC getUserMedia test page</a> by clicking <strong>Open camera</strong> before joining a meeting.</li>
+          </ol>
+          <p class="inline-note">
+            Want to try all 4 shader modes before installing? Use the <a href="./index.html#custom">interactive WebGL2 sandbox</a> on the home page and export <code>shader-avatar-profile.json</code> directly into the extension.
+          </p>
+        </section>
+
+        <section id="browsers" class="doc-section" data-doc-section data-keywords="chrome brave arc opera vivaldi edge firefox 140 safari 16.4 macos ios ipados site access">
+          <h2>Browser Setup</h2>
+          <h3>Chrome, Brave, Arc, Opera &amp; Vivaldi (Chromium 111+)</h3>
+          <p>Uses Manifest V3 with dual-world <code>content_scripts</code> and zero upfront host permissions. Once installed, reload open HTTPS call tabs and click the toolbar icon.</p>
+          <h3>Microsoft Edge (111+)</h3>
+          <p>Compatible with both the Chrome Web Store package and the native Microsoft Edge Add-ons listing once live.</p>
+          <h3>Firefox (140.0+)</h3>
+          <p>After installing, grant call site access in <code>about:addons</code> &rarr; <strong>Shader Avatar</strong> &rarr; <strong>Permissions</strong>, or click <strong>Setup &amp; Privacy &rarr; Grant Call Site Access</strong> in the extension options tab. Firefox uses inline two-step confirmation for <strong>Reset Defaults</strong> so the popup does not close unexpectedly.</p>
+          <h3>Safari (16.4+ macOS &amp; iOS/iPadOS)</h3>
+          <p>Enable <strong>Shader Avatar</strong> in <strong>Safari &rarr; Settings &rarr; Extensions</strong> and allow access on your video call sites. On macOS Safari 16.4&ndash;17.x, the extension automatically uses its fallback <code>page-bridge.js</code> injector when native <code>world: "MAIN"</code> is unavailable.</p>
+        </section>
+
+        <section id="avatars" class="doc-section" data-doc-section data-keywords="voice orb silence dimming singularity sonic horizon midnight moon resolution fps pause standalone preview">
+          <h2>Avatar Modes &amp; Live Controls</h2>
+          <ul>
+            <li><strong>Voice Orb:</strong> Calm, studio-lit 3D liquid glass sphere tuned for speech frequencies (<code>mid</code> + <code>rms</code> + waveform rings). Smoothly dims into a low-lit standby glow during silence when live audio is active.</li>
+            <li><strong>Singularity:</strong> Relativistic black hole with gravitational lensing, warped starfield, and Doppler-beamed accretion disk reacting to live FFT and waveform data.</li>
+            <li><strong>Sonic Horizon:</strong> Raymarched retro-futuristic wireframe canyon &amp; sliced sunset with 5 palettes including <strong>Midnight Moon (Night)</strong>, Speed/Peaks sliders, drag steering with idle spring-back, and altitude zoom.</li>
+            <li><strong>Custom AI:</strong> User-described WebGL2 GLSL ES 3.00 shaders in both the web live demo (<code>#custom</code>) and browser extension (see <a href="#custom-ai">Custom AI</a>).</li>
+          </ul>
+          <h3>Pause vs. Avatar Off</h3>
+          <p><strong>Pause / Resume</strong> freezes shader animation on the current frame while keeping the avatar active. <strong>Avatar Off</strong> switches cleanly to raw webcam/microphone passthrough (in Replace Default Camera mode) without refreshing your call tab.</p>
+          <h3>Resolution, FPS &amp; Standalone Preview</h3>
+          <p>Tune output resolution (<code>720p</code>, <code>480p</code>, <code>360p</code>) and frame rate (<code>24</code>, <code>30</code>, <code>60 FPS</code>). Click <strong>Fullscreen</strong> or <strong>Device / Tab</strong> (or <strong>Setup &amp; Privacy &rarr; Open Full-Tab Preview</strong>) to open <code>popup.html?standalone=1</code> so OS share pickers and fullscreen mode do not dismiss the action popup.</p>
+        </section>
+
+        <section id="custom-ai" class="doc-section" data-doc-section data-keywords="custom ai llm byok gemini openai anthropic claude ollama repair glsl editor revert validator">
+          <h2>Custom AI (BYOK / Local Ollama GLSL Generation)</h2>
+          <p>Describe any avatar in plain English (up to 500 characters) or pick a starter prompt chip in the <strong>Custom</strong> tab on the <a href="./index.html#custom">web live demo</a> or inside the extension popup to generate a real-time WebGL2 GLSL ES 3.00 fragment shader.</p>
+          <h3>Setup in the Web Demo vs. Extension</h3>
+          <ol>
+            <li><strong>Web Live Demo (<code>index.html#custom</code>):</strong> Expand <strong>LLM Setup (BYOK / Local Ollama)</strong> inside the Custom tab. API keys stay strictly in page memory for the current tab session and are cleared on <strong>Clear API Key</strong> or reload. Browser CORS headers apply (for local Ollama, configure <code>OLLAMA_ORIGINS</code>).</li>
+            <li><strong>Browser Extension:</strong> Open <strong>Setup &amp; Privacy</strong> (extension options tab), choose a provider (<strong>Google Gemini API</strong> default <code>gemini-3.5-flash-lite</code>, <strong>OpenAI</strong>, <strong>Anthropic Claude</strong>, or <strong>OpenAI-Compatible / Ollama / Custom Proxy</strong>), and click <strong>Save &amp; Grant Host Access</strong>.</li>
+          </ol>
+          <h3>Validation, Auto-Repair &amp; Editing</h3>
+          <ul>
+            <li><strong>Background Orchestration:</strong> Requests run in the extension background worker so closing and reopening the popup mid-generation preserves progress.</li>
+            <li><strong>Static Safety Validator:</strong> Strips markdown fences, enforces a 24 KB limit, requires <code>#version 300 es</code>, <code>precision</code>, <code>void main()</code>, and <code>out vec4 fragColor;</code>, and rejects <code>#extension</code> or unbounded loops (<code>while</code>, <code>do-while</code>, <code>for(;;)</code>).</li>
+            <li><strong>Preview-First Auto-Repair:</strong> Candidate shaders compile in the preview GPU canvas first. On compile errors, up to <strong>2 automatic repair retries</strong> send the WebGL2 info log back to your LLM before surfacing an error.</li>
+            <li><strong>View / Edit GLSL &amp; Revert:</strong> Use the collapsible code editor to tweak shaders manually, or click <strong>Revert</strong> to restore the previous working shader. Active calls hot-swap atomically and fall back to Voice Orb on GPU context loss.</li>
+          </ul>
+        </section>
+
+        <section id="call-modes" class="doc-section" data-doc-section data-keywords="replace default camera virtual device only clean passthrough studio voice mute standby device picker keep-alive">
+          <h2>Call Modes &amp; Outgoing Mic Modes</h2>
+          <h3>Two Call Modes</h3>
+          <ul>
+            <li><strong>Replace Default Camera:</strong> Intercepts <code>getUserMedia</code> automatically so your call receives the avatar stream with zero picker steps. Toggling <strong>Avatar On / Off</strong> switches live between the avatar and raw webcam/mic without refreshing the meeting tab.</li>
+            <li><strong>Virtual Device Only:</strong> Leaves your real webcam and mic untouched while exposing <em>Shader Avatar Camera</em> and <em>Shader Avatar Mic</em> in <code>enumerateDevices()</code> so you can opt in per call app.</li>
+          </ul>
+          <h3>Three Mic Modes</h3>
+          <ul>
+            <li><strong>Clean Passthrough:</strong> Sends your native microphone track to preserve browser/WebRTC echo cancellation (AEC) and zero extra latency while feeding a cloned track to the audio visualizer.</li>
+            <li><strong>Studio Voice:</strong> Applies gentle high-pass filtering and light compression for voice clarity.</li>
+            <li><strong>Mute / Standby:</strong> Mutes the outgoing avatar mic track. Internal ownership tracking ensures toggling Avatar Off never overrides a mute set inside Google Meet, Zoom, or Teams.</li>
+          </ul>
+          <p class="inline-note">
+            <strong>Background-Tab Keep-Alive:</strong> When a call tab loses focus and browsers throttle <code>requestAnimationFrame</code>, the engine automatically switches to a timer-paced fallback so your avatar keeps transmitting frames.
+          </p>
+        </section>
+
+        <section id="camera-privacy" class="doc-section" data-doc-section data-keywords="camera off default hardware blur texture3 privacy wash blend modes screen additive luma key normal overlay led teardown">
+          <h2>Camera Layer &amp; Hardware-Enforced Privacy Blur</h2>
+          <ul>
+            <li><strong>Off by Default:</strong> Your physical webcam is never opened until you explicitly toggle the Camera Layer on.</li>
+            <li><strong>Hardware-Enforced Blur (<code>TEXTURE3</code>):</strong> When <strong>Blur Camera</strong> is enabled, the camera feed is aspect-cropped, mirrored, and downsampled through a high-LOD mipmap + 2-ring Gaussian wash inside <code>CAMERA_PREP_FRAGMENT_SHADER</code> before built-in or custom shaders can sample <code>u_cameraTex</code>. Un-blurred pixels are inaccessible to custom shader code.</li>
+            <li><strong>5 Blend Modes:</strong> Screen (Glow), Additive, Luma Key, Normal (Alpha), and Overlay with adjustable <code>0%&ndash;100%</code> shader opacity and per-shader Camera opt-out toggles.</li>
+            <li><strong>Immediate Hardware Teardown:</strong> Turning off the camera layer or leaving a call stops all physical camera tracks immediately so the hardware LED turns off.</li>
+          </ul>
+        </section>
+
+        <section id="profiles" class="doc-section" data-doc-section data-keywords="export import json profiles storage sync local reset defaults api key security">
+          <h2>Portable Profiles &amp; Split Storage</h2>
+          <p>Export or import <code>shader-avatar-profile.json</code> from the <a href="./index.html#demo">web live demo</a>, the extension popup, or <strong>Setup &amp; Privacy</strong> options page. Profiles include your shader selection, palettes, sliders, audio/camera options (with camera off by default), and optional validated custom GLSL&mdash;<strong>never API keys</strong>.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Storage Key</th>
+                  <th>Area</th>
+                  <th>Contents</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>shaderAvatarSettings</code></td>
+                  <td><code>storage.sync</code> + <code>storage.local</code></td>
+                  <td>Compact preferences reconciled by monotonic <code>_updatedAt</code> timestamps.</td>
+                </tr>
+                <tr>
+                  <td><code>shaderAvatarCustomShader</code></td>
+                  <td><code>storage.local</code> only</td>
+                  <td>Compiled custom GLSL (capped at 24 KB), previous shader for Revert, and prompt metadata.</td>
+                </tr>
+                <tr>
+                  <td><code>shaderAvatarLlmConfig</code></td>
+                  <td><code>storage.local</code> only</td>
+                  <td>BYOK provider, endpoint URL, model, and API key. Never synced or exported.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p><strong>Reset Defaults</strong> uses an inline two-step confirmation (arms <em>Confirm Reset?</em> for 5 seconds) so accidental clicks are prevented across Chrome, Firefox, and Safari.</p>
+        </section>
+
+        <section id="permissions" class="doc-section" data-doc-section data-keywords="storage optional_host_permissions content scripts https permissions least privilege">
+          <h2>Permissions Explained (Plain English)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Permission</th>
+                  <th>Why It Is Needed</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>storage</code></td>
+                  <td>Persists avatar preferences across sessions and tabs, and keeps custom GLSL and optional API keys local on your device.</td>
+                </tr>
+                <tr>
+                  <td><code>optional_host_permissions</code></td>
+                  <td>Requested only when you configure an external or local Ollama LLM endpoint for Custom AI generation (or click <em>Grant Call Site Access</em> on Firefox).</td>
+                </tr>
+                <tr>
+                  <td><code>https://*/*</code> content scripts</td>
+                  <td>Attaches the virtual camera and mic bridge on any HTTPS WebRTC video call app. Never reads page text, cookies, or network traffic and makes zero outbound requests.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="shortcuts" class="doc-section" data-doc-section data-keywords="keyboard shortcuts accessibility wcag 2.2 aa focus visible reduced motion forced colors dragon speech">
+          <h2>Keyboard Shortcuts &amp; Accessibility (WCAG 2.2 AA)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Input</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>1</code>&ndash;<code>4</code></td>
+                  <td>Switch avatar shader mode (Sonic Horizon, Singularity, Voice Orb, Custom)</td>
+                </tr>
+                <tr>
+                  <td><code>P</code></td>
+                  <td>Pause or resume animation</td>
+                </tr>
+                <tr>
+                  <td><code>F</code></td>
+                  <td>Toggle fullscreen preview</td>
+                </tr>
+                <tr>
+                  <td>Arrow keys / <code>+</code> / <code>-</code> / <code>R</code> (canvas focused)</td>
+                  <td>Orbit or steer, zoom/altitude, and reset camera view</td>
+                </tr>
+                <tr>
+                  <td>Single-key shortcuts checkbox</td>
+                  <td>Disable single-character shortcuts for speech recognition users (Dragon)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>All pages and extension views support semantic landmarks, high-contrast <code>#fde047</code> <code>:focus-visible</code> outlines, fluid 400% zoom reflow, <code>@media (forced-colors: active)</code>, <code>prefers-reduced-motion: reduce</code>, and polite live status announcements. Shortcuts are automatically ignored while typing in search boxes or form inputs.</p>
+        </section>
+
+        <section id="troubleshooting" class="doc-section" data-doc-section data-keywords="troubleshooting call camera missing permission denied webgl2 audio silence safari firefox ollama error">
+          <h2>Troubleshooting</h2>
+          <ul>
+            <li><strong>Avatar not appearing in a call:</strong> Reload the call tab after installing or updating the extension. In Virtual Device Only mode, select <em>Shader Avatar Camera</em> inside the meeting app&rsquo;s video settings.</li>
+            <li><strong>Firefox call site access blocked:</strong> Open <code>about:addons</code> &rarr; <strong>Shader Avatar</strong> &rarr; <strong>Permissions</strong> (or <strong>Setup &amp; Privacy &rarr; Grant Call Site Access</strong>) and allow HTTPS call sites.</li>
+            <li><strong>Audio not reacting / Voice Orb stays dim:</strong> Check that your browser did not suspend the <code>AudioContext</code> (click once on the page), confirm the mic is not muted inside the call app, and verify the per-shader <strong>Sound</strong> toggle is checked.</li>
+            <li><strong>Mic or camera permission blocked:</strong> Confirm the call page uses HTTPS and that camera/microphone access is allowed in your browser&rsquo;s site settings.</li>
+            <li><strong>Custom AI shader fails to compile:</strong> Let the 2-retry auto-repair run first; if it still fails, inspect the message in <strong>View / Edit GLSL</strong> or click <strong>Revert</strong>. Verify Ollama allows your extension origin if running locally.</li>
+            <li><strong>WebGL2 initialization error:</strong> Enable hardware acceleration in your browser settings and make sure another process has not exhausted GPU contexts.</li>
+          </ul>
+        </section>
+
+        <section id="faq" class="doc-section" data-doc-section data-keywords="faq desktop zoom teams discord face time obs virtual camera free offline privacy">
+          <h2>Frequently Asked Questions</h2>
+          <h3>Does Shader Avatar work in desktop Zoom, Teams, Discord, or FaceTime?</h3>
+          <p>Browser extensions run inside web browsers (Google Meet, Zoom Web, Teams Web, Discord Web, Slack Huddles, Jitsi, Gather). For native desktop call apps, open the web demo in fullscreen and capture it with OBS Virtual Camera (zero admin drivers required for OBS Studio&rsquo;s built-in capture workflow).</p>
+          <h3>Is it free and does it track me?</h3>
+          <p>Yes, free on every supported marketplace with zero analytics, zero telemetry, and zero developer servers. Read the full <a href="./privacy.html">Privacy Policy</a>.</p>
+          <h3>Does the live demo and documentation work offline?</h3>
+          <p>Yes. Once the header badge reads <strong>Offline ready</strong>, install the site as a PWA and all three pages plus the WebGL2 shaders run offline.</p>
+          <h3>Where can I report a bug or request a feature?</h3>
+          <p>Open an issue on the <a href="https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues" target="_blank" rel="noopener noreferrer">GitHub Issues tracker</a>.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="hint" role="contentinfo">
+    <span>Shader Avatar &middot; v1.0.0 &middot; Offline-ready documentation</span>
+    <div class="footer-links">
+      <a href="./index.html">Home</a>
+      <a href="./index.html#demo">Live Demo</a>
+      <a href="./privacy.html">Privacy Policy</a>
+      <a href="https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues" target="_blank" rel="noopener noreferrer">Support</a>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { createDocsSearchController } from "./src/docs-search.js";
+    import { markActiveNavLink, wireSitePwaHeader } from "./src/site-ui.js";
+
+    const srAnnounce = document.getElementById("sr-announce");
+    function announce(message) {
+      if (!srAnnounce) return;
+      srAnnounce.textContent = "";
+      requestAnimationFrame(() => {
+        srAnnounce.textContent = message;
+      });
+    }
+
+    markActiveNavLink();
+    const pwa = wireSitePwaHeader({
+      offlineBadge: document.getElementById("offline-badge"),
+      installBtn: document.getElementById("install-btn"),
+      updateBtn: document.getElementById("update-btn"),
+      announce,
+    });
+    pwa.init();
+
+    const searchController = createDocsSearchController({
+      input: document.getElementById("docs-search"),
+      clearBtn: document.getElementById("docs-search-clear"),
+      resetBtn: document.getElementById("docs-search-reset"),
+      statusEl: document.getElementById("docs-search-status"),
+      emptyEl: document.getElementById("docs-search-empty"),
+      sections: document.querySelectorAll("[data-doc-section]"),
+      tocLinks: document.querySelectorAll(".docs-toc a"),
+    });
+
+    window.addEventListener("pagehide", () => {
+      searchController.destroy();
+      pwa.destroy();
+    });
+  </script>
+</body>
+</html>

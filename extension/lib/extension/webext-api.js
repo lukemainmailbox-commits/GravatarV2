@@ -11,16 +11,110 @@ import {
  */
 export const AVATAR_STORAGE_KEY = "shaderAvatarSettings";
 
+/**
+ * Local-only storage key holding the active custom GLSL shader record.
+ * @type {string}
+ */
 export const CUSTOM_SHADER_STORAGE_KEY = "shaderAvatarCustomShader";
+
+/**
+ * Local-only storage key holding BYOK / local LLM provider configuration.
+ * @type {string}
+ */
 export const LLM_CONFIG_STORAGE_KEY = "shaderAvatarLlmConfig";
+
+/**
+ * Session/local storage key tracking in-flight custom shader generation state.
+ * @type {string}
+ */
 export const CUSTOM_GEN_STATE_KEY = "shaderAvatarCustomGenState";
 
+/**
+ * Optional host permission patterns requested for call-site injection.
+ * @type {readonly string[]}
+ */
 export const CALL_SITE_ORIGINS = Object.freeze([
   "https://*/*",
   "http://localhost/*",
   "http://127.0.0.1/*",
 ]);
 
+/**
+ * Persistence status of a stored custom shader record.
+ * @typedef {"empty" | "ready" | "error"} CustomShaderStatus
+ */
+
+/**
+ * Sanitized custom GLSL shader record stored strictly in `storage.local`.
+ * @typedef {Object} CustomShaderRecord
+ * @property {string} glsl - Active GLSL source capped to {@link MAX_CUSTOM_GLSL_BYTES}.
+ * @property {string} previousGlsl - Previous GLSL source kept for rollback.
+ * @property {string} prompt - Prompt description associated with the shader.
+ * @property {string} title - Display title for the shader.
+ * @property {number} updatedAt - Non-negative integer millisecond timestamp.
+ * @property {CustomShaderStatus} status - Record availability status.
+ */
+
+/**
+ * Sanitized LLM provider configuration stored strictly in `storage.local`.
+ * @typedef {Object} StoredLlmConfig
+ * @property {"gemini" | "openai" | "anthropic" | "custom"} provider - Provider identifier.
+ * @property {string} endpointUrl - Custom endpoint override or empty string for default.
+ * @property {string} model - Custom model override or empty string for default.
+ * @property {string} apiKey - Stored API key or empty string.
+ */
+
+/**
+ * Lifecycle status of an in-flight or completed custom shader generation job.
+ * @typedef {"idle" | "generating" | "repairing" | "ready" | "error"} CustomGenStatus
+ */
+
+/**
+ * Sanitized generation job state persisted in `storage.session` (with local fallback).
+ * @typedef {Object} CustomGenState
+ * @property {CustomGenStatus} status - Current job status.
+ * @property {string} requestId - Unique identifier correlating popup and background work.
+ * @property {number} attempt - Current generation or repair attempt count (`0..10`).
+ * @property {string} error - Last user-facing error message, or empty string.
+ * @property {string} candidateGlsl - Most recent candidate GLSL output.
+ * @property {string} prompt - Prompt text associated with the job.
+ * @property {number} updatedAt - Non-negative integer millisecond timestamp.
+ */
+
+/**
+ * Result returned by {@link hasLlmHostPermission} and {@link requestLlmHostPermission}.
+ * @typedef {Object} LlmHostPermissionResult
+ * @property {boolean} ok - Whether the check or request succeeded.
+ * @property {boolean} granted - Whether host permission is granted.
+ * @property {string} [origin] - Normalized MV3 origin pattern.
+ * @property {boolean} [standalone] - `true` when running outside a WebExtension host.
+ * @property {string} [error] - Error message when denied or invalid.
+ */
+
+/**
+ * Result returned by {@link requestCallSiteHostPermissions}.
+ * @typedef {Object} CallSiteHostPermissionResult
+ * @property {boolean} ok - Whether the permission request succeeded.
+ * @property {boolean} granted - Whether call-site host permissions are granted.
+ * @property {string[]} origins - Requested origin match patterns.
+ * @property {boolean} standalone - `true` when running outside a WebExtension host.
+ * @property {string} [error] - Error message when denied or failed.
+ */
+
+/**
+ * Active tab bridge status snapshot returned by {@link queryActiveTabStatus}.
+ * @typedef {Object} ActiveTabStatusResult
+ * @property {boolean} available - Whether tab status querying succeeded.
+ * @property {boolean} injected - Whether the content script responded in the active tab.
+ * @property {string} reason - Result code (`"ok"`, `"standalone"`, `"no-tab"`, or `"not-injected"`).
+ * @property {any} status - Highest-ranked bridge status object, or `null`.
+ * @property {string} tabUrl - Active tab URL when available.
+ */
+
+/**
+ * Default empty {@link CustomShaderRecord} snapshot.
+ * @type {Readonly<CustomShaderRecord>}
+ */
 export const DEFAULT_CUSTOM_SHADER_RECORD = Object.freeze({
   glsl: "",
   previousGlsl: "",
@@ -30,6 +124,10 @@ export const DEFAULT_CUSTOM_SHADER_RECORD = Object.freeze({
   status: "empty",
 });
 
+/**
+ * Default {@link StoredLlmConfig} snapshot targeting Gemini.
+ * @type {Readonly<StoredLlmConfig>}
+ */
 export const DEFAULT_LLM_CONFIG = Object.freeze({
   provider: "gemini",
   endpointUrl: "",
@@ -37,6 +135,10 @@ export const DEFAULT_LLM_CONFIG = Object.freeze({
   apiKey: "",
 });
 
+/**
+ * Default idle {@link CustomGenState} snapshot.
+ * @type {Readonly<CustomGenState>}
+ */
 export const DEFAULT_CUSTOM_GEN_STATE = Object.freeze({
   status: "idle",
   requestId: "",
@@ -345,7 +447,7 @@ function scoreTabStatus(status) {
  * Distinguishes uninjected tabs (`injected: false`) from idle injected tabs.
  *
  * @param {any} [root=globalThis]
- * @returns {Promise<{ available: boolean, injected: boolean, reason: string, status: any, tabUrl: string }>}
+ * @returns {Promise<ActiveTabStatusResult>}
  */
 export async function queryActiveTabStatus(root = globalThis) {
   const api = getWebExtApi(root);
@@ -425,8 +527,10 @@ function sanitizeUpdatedAt(value) {
 }
 
 /**
+ * Sanitizes and bounds a persisted custom shader record.
+ *
  * @param {unknown} raw
- * @returns {{ glsl: string, previousGlsl: string, prompt: string, title: string, updatedAt: number, status: "empty" | "ready" | "error" }}
+ * @returns {CustomShaderRecord}
  */
 export function sanitizeCustomShaderRecord(raw) {
   const src = raw && typeof raw === "object" ? /** @type {Record<string, any>} */ (raw) : {};
@@ -446,8 +550,10 @@ export function sanitizeCustomShaderRecord(raw) {
 }
 
 /**
+ * Sanitizes and bounds stored LLM provider configuration fields.
+ *
  * @param {unknown} raw
- * @returns {{ provider: "gemini" | "openai" | "anthropic" | "custom", endpointUrl: string, model: string, apiKey: string }}
+ * @returns {StoredLlmConfig}
  */
 export function sanitizeLlmConfig(raw) {
   const src = raw && typeof raw === "object" ? /** @type {Record<string, any>} */ (raw) : {};
@@ -465,8 +571,10 @@ export function sanitizeLlmConfig(raw) {
 }
 
 /**
+ * Sanitizes and bounds persisted custom shader generation job state.
+ *
  * @param {unknown} raw
- * @returns {{ status: "idle" | "generating" | "repairing" | "ready" | "error", requestId: string, attempt: number, error: string, candidateGlsl: string, prompt: string, updatedAt: number }}
+ * @returns {CustomGenState}
  */
 export function sanitizeCustomGenState(raw) {
   const src = raw && typeof raw === "object" ? /** @type {Record<string, any>} */ (raw) : {};
@@ -525,6 +633,7 @@ async function writeLocalOnlyKey(key, payload, root = globalThis) {
 /**
  * Loads the stored custom GLSL shader record strictly from `storage.local` (never `storage.sync`).
  * @param {any} [root=globalThis]
+ * @returns {Promise<CustomShaderRecord>}
  */
 export async function loadCustomShaderRecord(root = globalThis) {
   const val = await readLocalOnlyKey(CUSTOM_SHADER_STORAGE_KEY, root);
@@ -535,6 +644,7 @@ export async function loadCustomShaderRecord(root = globalThis) {
  * Persists the custom GLSL shader record strictly to `storage.local` (never `storage.sync`).
  * @param {unknown} record
  * @param {any} [root=globalThis]
+ * @returns {Promise<CustomShaderRecord>}
  */
 export async function saveCustomShaderRecord(record, root = globalThis) {
   const clean = sanitizeCustomShaderRecord(record);
@@ -544,7 +654,7 @@ export async function saveCustomShaderRecord(record, root = globalThis) {
 
 /**
  * Subscribes to `storage.onChanged` updates for {@link CUSTOM_SHADER_STORAGE_KEY}.
- * @param {(record: ReturnType<typeof sanitizeCustomShaderRecord>) => void} onChange
+ * @param {(record: CustomShaderRecord) => void} onChange
  * @param {any} [root=globalThis]
  * @returns {() => void}
  */
@@ -572,6 +682,7 @@ export function subscribeCustomShaderChanges(onChange, root = globalThis) {
 /**
  * Loads LLM provider configuration strictly from `storage.local` (never `storage.sync`).
  * @param {any} [root=globalThis]
+ * @returns {Promise<StoredLlmConfig>}
  */
 export async function loadLlmConfig(root = globalThis) {
   const val = await readLocalOnlyKey(LLM_CONFIG_STORAGE_KEY, root);
@@ -582,6 +693,7 @@ export async function loadLlmConfig(root = globalThis) {
  * Persists LLM provider configuration strictly to `storage.local` (never `storage.sync`).
  * @param {unknown} config
  * @param {any} [root=globalThis]
+ * @returns {Promise<StoredLlmConfig>}
  */
 export async function saveLlmConfig(config, root = globalThis) {
   const clean = sanitizeLlmConfig(config);
@@ -592,6 +704,7 @@ export async function saveLlmConfig(config, root = globalThis) {
 /**
  * Clears the stored LLM API key in `storage.local` while preserving provider/endpoint/model.
  * @param {any} [root=globalThis]
+ * @returns {Promise<StoredLlmConfig>}
  */
 export async function clearLlmApiKey(root = globalThis) {
   const existing = await loadLlmConfig(root);
@@ -601,6 +714,7 @@ export async function clearLlmApiKey(root = globalThis) {
 /**
  * Loads in-flight custom shader generation state from `storage.session` (with `storage.local` fallback).
  * @param {any} [root=globalThis]
+ * @returns {Promise<CustomGenState>}
  */
 export async function loadCustomGenState(root = globalThis) {
   const api = getWebExtApi(root);
@@ -623,6 +737,7 @@ export async function loadCustomGenState(root = globalThis) {
  * Persists in-flight custom shader generation state to `storage.session` (with `storage.local` fallback).
  * @param {unknown} state
  * @param {any} [root=globalThis]
+ * @returns {Promise<CustomGenState>}
  */
 export async function saveCustomGenState(state, root = globalThis) {
   const clean = sanitizeCustomGenState({
@@ -647,7 +762,7 @@ export async function saveCustomGenState(state, root = globalThis) {
 
 /**
  * Subscribes to `storage.onChanged` updates for {@link CUSTOM_GEN_STATE_KEY}.
- * @param {(state: ReturnType<typeof sanitizeCustomGenState>) => void} onChange
+ * @param {(state: CustomGenState) => void} onChange
  * @param {any} [root=globalThis]
  * @returns {() => void}
  */
@@ -704,6 +819,7 @@ export function normalizeLlmOriginPattern(endpointUrl) {
  * Checks whether optional host permission is granted for an LLM endpoint.
  * @param {unknown} endpointUrl
  * @param {any} [root=globalThis]
+ * @returns {Promise<LlmHostPermissionResult>}
  */
 export async function hasLlmHostPermission(endpointUrl, root = globalThis) {
   const norm = normalizeLlmOriginPattern(endpointUrl);
@@ -724,6 +840,7 @@ export async function hasLlmHostPermission(endpointUrl, root = globalThis) {
  * Requests optional host permission for an LLM endpoint (must be triggered by a user gesture).
  * @param {unknown} endpointUrl
  * @param {any} [root=globalThis]
+ * @returns {Promise<LlmHostPermissionResult>}
  */
 export async function requestLlmHostPermission(endpointUrl, root = globalThis) {
   const norm = normalizeLlmOriginPattern(endpointUrl);
@@ -751,6 +868,7 @@ export async function requestLlmHostPermission(endpointUrl, root = globalThis) {
  * Requests optional call-site host permissions synchronously in the caller's
  * user gesture turn so Firefox MV3 accepts `permissions.request()`.
  * @param {any} [root=globalThis]
+ * @returns {Promise<CallSiteHostPermissionResult>}
  */
 export function requestCallSiteHostPermissions(root = globalThis) {
   const origins = [...CALL_SITE_ORIGINS];
