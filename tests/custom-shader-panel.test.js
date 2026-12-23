@@ -388,3 +388,106 @@ Deno.test("createCustomShaderPanel handles prompt counter, chips, validation, 2-
   assert.equal(env.elements.applyGlslBtn.listenerCount("click"), 0);
   assert.equal(env.elements.resetGlslBtn.listenerCount("click"), 0);
 });
+
+Deno.test("createDirectLlmRunner forwards onStageChange and refinedPrompt through retries and repairs", async () => {
+  const validGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}";
+  const brief = "Geometric cyan fox emblem with smooth breathing rim glow.";
+  const calls = [];
+  const ctorStages = [];
+  const callStages = [];
+
+  const runner = createDirectLlmRunner({
+    getConfig: () => ({ provider: "openai", apiKey: "sk-test" }),
+    onStageChange: (stage) => ctorStages.push(stage),
+    async generateShaderFn(params) {
+      calls.push(params);
+      if (calls.length === 1) {
+        params.onStageChange?.("refining");
+        params.onStageChange?.("generating");
+        return {
+          ok: false,
+          code: "INVALID_GLSL",
+          error: "Missing fragColor",
+          rawGlsl: "#version 300 es\nvoid main(){}",
+          refinedPrompt: brief,
+        };
+      }
+      return { ok: true, glsl: validGlsl, rawText: validGlsl, refinedPrompt: params.refinedPrompt };
+    },
+  });
+
+  const genRes = await runner.generate({
+    prompt: "Neon fox",
+    onStageChange: (stage) => callStages.push(stage),
+  });
+  assert.equal(genRes.ok, true);
+  assert.deepEqual(callStages, ["refining", "generating"]);
+  assert.deepEqual(ctorStages, []);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].refinedPrompt, brief);
+
+  await runner.repair({
+    prompt: "Neon fox",
+    brokenGlsl: "#version 300 es\nvoid main(){}",
+    compilerError: "syntax error",
+    attempt: 1,
+    refinedPrompt: brief,
+  });
+  assert.equal(calls[2].refinedPrompt, brief);
+  assert.equal(calls[2].repairContext.attempt, 1);
+
+  // Constructor-level onStageChange is used when call-level callback is omitted
+  const fallbackRunner = createDirectLlmRunner({
+    getConfig: () => ({ provider: "openai", apiKey: "sk-test" }),
+    onStageChange: (stage) => ctorStages.push(stage),
+    async generateShaderFn(params) {
+      params.onStageChange?.("refining");
+      return { ok: true, glsl: validGlsl, rawText: validGlsl, refinedPrompt: brief };
+    },
+  });
+  await fallbackRunner.generate({ prompt: "Neon fox" });
+  assert.deepEqual(ctorStages, ["refining"]);
+});
+
+Deno.test("createCustomShaderPanel treats refining as busy and forwards refinedPrompt into repair requests", async () => {
+  const brokenGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=badVar;}";
+  const fixedGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.4,0.8,0.9,1.0);}";
+  const brief = "Crisp fox silhouette with soft cyan breathing rim.";
+  const repairCalls = [];
+
+  const env = createPanelEnv({
+    initialRecord: { glsl: fixedGlsl, previousGlsl: fixedGlsl, prompt: "Fox", title: "Fox", updatedAt: 1, status: "ready" },
+    initialGenState: { status: "refining", requestId: "req-ref-1", attempt: 1, error: "", candidateGlsl: "", prompt: "Fox" },
+    compileShader(src) {
+      if (src.includes("badVar")) return { ok: false, error: "undeclared badVar" };
+      return { ok: true, error: null };
+    },
+    async requestGenerate() {
+      return { ok: true, glsl: brokenGlsl, refinedPrompt: brief };
+    },
+    async requestRepair(params) {
+      repairCalls.push(params);
+      if (params.attempt < 2) {
+        return { ok: true, glsl: brokenGlsl };
+      }
+      return { ok: true, glsl: fixedGlsl };
+    },
+  });
+
+  assert.equal(env.elements.generateBtn.disabled, true);
+  assert.equal(env.elements.generateBtn.textContent, "Refining...");
+  assert.equal(env.elements.cancelBtn.hidden, false);
+  assert.equal(env.elements.revertBtn.hidden, true);
+  assert.equal(env.elements.genStatusEl.textContent, "Refining avatar prompt for GLSL...");
+
+  // Transition back to idle and trigger generate -> 2 repair attempts forwarding refinedPrompt
+  env.panel.setGenState({ status: "idle", requestId: "", attempt: 0, error: "", candidateGlsl: "", prompt: "Fox" });
+  env.elements.promptEl.value = "Neon fox";
+  await env.elements.promptEl.dispatchEvent("input");
+  await env.elements.generateBtn.dispatchEvent("click");
+
+  assert.equal(repairCalls.length, 2);
+  assert.equal(repairCalls[0].refinedPrompt, brief);
+  assert.equal(repairCalls[1].refinedPrompt, brief);
+  env.panel.destroy();
+});

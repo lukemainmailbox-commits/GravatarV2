@@ -1,4 +1,10 @@
-import { buildGenerationMessages, buildRepairMessages } from "./shader-prompt.js";
+import {
+  buildGenerationMessages,
+  buildRefinementMessages,
+  buildRepairMessages,
+  sanitizePromptDescription,
+  sanitizeRefinedPrompt,
+} from "./shader-prompt.js";
 import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-shader-validator.js";
 
 /**
@@ -41,11 +47,32 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  */
 
 /**
+ * Parameters for {@link refineShaderPrompt}.
+ * @typedef {Object} RefineShaderPromptParams
+ * @property {unknown} config - Raw or sanitized LLM provider configuration.
+ * @property {string} prompt - User avatar description to refine.
+ * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
+ * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
+ * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
+ */
+
+/**
+ * Result returned by {@link refineShaderPrompt}.
+ * @typedef {
+ *   | { ok: true, refinedPrompt: string, rawText: string }
+ *   | { ok: false, code: string, error: string }
+ * } RefineShaderPromptResult
+ */
+
+/**
  * Parameters for {@link generateShader}.
  * @typedef {Object} GenerateShaderParams
  * @property {unknown} config - Raw or sanitized LLM provider configuration.
  * @property {string} prompt - User avatar description.
  * @property {ShaderRepairContext | null} [repairContext=null] - Optional error context for repair mode.
+ * @property {string} [refinedPrompt=""] - Optional pre-refined brief forwarded into repair mode.
+ * @property {boolean} [skipRefinement=false] - Skip Stage 1 prompt refinement when true.
+ * @property {((stage: "refining" | "generating") => void) | null} [onStageChange=null] - Optional stage transition callback.
  * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
@@ -54,8 +81,8 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
 /**
  * Result returned by {@link generateShader}.
  * @typedef {
- *   | { ok: true, glsl: string, rawText: string }
- *   | { ok: false, code: string, error: string, rawGlsl?: string }
+ *   | { ok: true, glsl: string, rawText: string, refinedPrompt: string }
+ *   | { ok: false, code: string, error: string, rawGlsl?: string, refinedPrompt?: string }
  * } GenerateShaderResult
  */
 
@@ -311,7 +338,15 @@ export function extractTextFromProviderResponse(provider, data) {
   return "";
 }
 
-async function executeLlmRequest({ config, messages, signal, fetchFn, timeoutMs, maxTokens }) {
+async function executeLlmRequest({
+  config,
+  messages,
+  signal,
+  fetchFn,
+  timeoutMs,
+  maxTokens,
+  temperature = undefined,
+}) {
   if (typeof fetchFn !== "function") {
     return { ok: false, code: "NETWORK", error: "fetch API is unavailable." };
   }
@@ -319,7 +354,7 @@ async function executeLlmRequest({ config, messages, signal, fetchFn, timeoutMs,
   const cleanConfig = sanitizeLlmConfig(config);
   let req;
   try {
-    req = buildProviderRequest(cleanConfig, messages, { maxTokens });
+    req = buildProviderRequest(cleanConfig, messages, { maxTokens, temperature });
   } catch (err) {
     const code = err && typeof err === "object" && "code" in err ? String(err.code) : "CONFIG_ERROR";
     const msg = err && typeof err === "object" && "message" in err ? String(err.message) : "Invalid LLM config.";
@@ -407,6 +442,50 @@ async function executeLlmRequest({ config, messages, signal, fetchFn, timeoutMs,
 }
 
 /**
+ * Refines a user avatar description into a plain-text, GLSL-achievable art-direction brief.
+ *
+ * @param {RefineShaderPromptParams} params
+ * @returns {Promise<RefineShaderPromptResult>}
+ */
+export async function refineShaderPrompt({
+  config,
+  prompt,
+  signal = null,
+  fetchFn = globalThis.fetch,
+  timeoutMs = 45000,
+}) {
+  const safePrompt = sanitizePromptDescription(prompt);
+  if (!safePrompt) {
+    return { ok: false, code: "CONFIG_ERROR", error: "Please enter a description for your avatar." };
+  }
+
+  const response = await executeLlmRequest({
+    config,
+    messages: buildRefinementMessages(safePrompt),
+    signal,
+    fetchFn,
+    timeoutMs,
+    maxTokens: 1024,
+    temperature: 0.65,
+  });
+
+  if (!response.ok) {
+    return response;
+  }
+
+  const refinedPrompt = sanitizeRefinedPrompt(response.rawText);
+  if (!refinedPrompt) {
+    return {
+      ok: false,
+      code: "INVALID_REFINED_PROMPT",
+      error: "Refined prompt was empty or contained raw GLSL.",
+    };
+  }
+
+  return { ok: true, refinedPrompt, rawText: response.rawText };
+}
+
+/**
  * Generates (or repairs) a WebGL2 GLSL ES 3.00 avatar shader via the configured LLM.
  *
  * @param {GenerateShaderParams} params
@@ -416,23 +495,57 @@ export async function generateShader({
   config,
   prompt,
   repairContext = null,
+  refinedPrompt = "",
+  skipRefinement = false,
+  onStageChange = null,
   signal = null,
   fetchFn = globalThis.fetch,
   timeoutMs = 45000,
 }) {
-  const trimmedPrompt = typeof prompt === "string" ? prompt.trim() : "";
-  if (!trimmedPrompt && !repairContext) {
+  const safePrompt = sanitizePromptDescription(prompt);
+  if (!safePrompt && !repairContext) {
     return { ok: false, code: "CONFIG_ERROR", error: "Please enter a description for your avatar." };
+  }
+
+  let effectiveRefinedPrompt = sanitizeRefinedPrompt(refinedPrompt);
+
+  if (!repairContext && !skipRefinement) {
+    onStageChange?.("refining");
+    const refineRes = await refineShaderPrompt({
+      config,
+      prompt: safePrompt,
+      signal,
+      fetchFn,
+      timeoutMs,
+    });
+
+    if (signal?.aborted) {
+      return { ok: false, code: "ABORTED", error: "Generation cancelled." };
+    }
+
+    if (refineRes.ok) {
+      effectiveRefinedPrompt = refineRes.refinedPrompt;
+    } else if (refineRes.code === "EMPTY_RESPONSE" || refineRes.code === "INVALID_REFINED_PROMPT") {
+      // Soft Stage 1 content failures fall back to Stage 2 with only the sanitized user prompt.
+      effectiveRefinedPrompt = "";
+    } else {
+      return refineRes;
+    }
+  }
+
+  if (!repairContext) {
+    onStageChange?.("generating");
   }
 
   const messages = repairContext
     ? buildRepairMessages({
-        description: trimmedPrompt || "Audio-reactive avatar",
+        description: safePrompt || "Audio-reactive avatar",
         brokenGlsl: repairContext.brokenGlsl,
         compilerError: repairContext.compilerError,
         attempt: repairContext.attempt ?? 1,
+        refinedDescription: effectiveRefinedPrompt,
       })
-    : buildGenerationMessages(trimmedPrompt);
+    : buildGenerationMessages(safePrompt, effectiveRefinedPrompt);
 
   const response = await executeLlmRequest({
     config,
@@ -454,10 +567,16 @@ export async function generateShader({
       code: "INVALID_GLSL",
       error: check.error,
       rawGlsl: extractGlslFromResponse(response.rawText),
+      refinedPrompt: effectiveRefinedPrompt,
     };
   }
 
-  return { ok: true, glsl: check.glsl, rawText: response.rawText };
+  return {
+    ok: true,
+    glsl: check.glsl,
+    rawText: response.rawText,
+    refinedPrompt: effectiveRefinedPrompt,
+  };
 }
 
 /**

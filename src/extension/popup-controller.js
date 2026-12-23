@@ -312,7 +312,7 @@ export function createPopupController(deps = {}) {
     loadLlmConfig: () => loadLlmConfig(root),
     requestGenerate: ({ requestId, prompt }) =>
       sendRuntimeMessage({ type: "GENERATE_CUSTOM_SHADER", requestId, prompt }),
-    requestRepair: ({ requestId, prompt, brokenGlsl, compilerError, attempt }) =>
+    requestRepair: ({ requestId, prompt, brokenGlsl, compilerError, attempt, refinedPrompt }) =>
       sendRuntimeMessage({
         type: "REPAIR_CUSTOM_SHADER",
         requestId,
@@ -320,6 +320,7 @@ export function createPopupController(deps = {}) {
         brokenGlsl,
         compilerError,
         attempt,
+        refinedPrompt,
       }),
     requestCancel: () => sendRuntimeMessage({ type: "CANCEL_CUSTOM_SHADER" }),
     saveRecord: (rec) => saveCustomShaderRecord(rec, root),
