@@ -1,9 +1,13 @@
 import { DEFAULT_CUSTOM_FRAGMENT_SHADER } from "./shaders/avatar-shaders.js";
 import { MAX_CUSTOM_PROMPT_LENGTH } from "./shaders/custom-shader-validator.js";
 import {
+  CUSTOM_MODEL_OPTION_VALUE,
   generateShader,
+  getModelOptionsForEndpoint,
+  getSessionLlmUsage,
   LLM_PROVIDERS,
   sanitizeLlmConfig,
+  suggestFallbackModels,
   testLlmConnection,
 } from "./llm/shader-llm-client.js";
 
@@ -61,7 +65,7 @@ import {
  * @property {(record: CustomShaderRecordState) => Promise<CustomShaderRecordState>} saveRecord
  * @property {(state: CustomGenStateSnapshot) => Promise<CustomGenStateSnapshot>} saveGenState
  * @property {(payload: { prompt: string, title: string, updatedAt: number, glsl: string, revertOnly?: boolean }) => Promise<any>} onShaderActivated
- * @property {() => void} [onSetupLlm]
+ * @property {(context?: { reason?: string, suggestedModel?: string | null }) => void} [onSetupLlm]
  * @property {(msg: string) => void} showError
  * @property {() => void} [onAfterSync]
  * @property {string} [configuredIdleText]
@@ -95,11 +99,17 @@ import {
  * @typedef {Object} LlmConfigFormOptions
  * @property {HTMLSelectElement | null} [providerEl]
  * @property {HTMLInputElement | null} [endpointEl]
+ * @property {HTMLSelectElement | null} [modelSelectEl]
+ * @property {HTMLElement | null} [modelCustomRowEl]
  * @property {HTMLInputElement | null} [modelEl]
  * @property {HTMLInputElement | null} [apiKeyEl]
+ * @property {HTMLElement | null} [guideEl]
+ * @property {HTMLElement | null} [usageEl]
+ * @property {HTMLElement | null} [limitBannerEl]
  * @property {HTMLButtonElement | null} [testBtn]
  * @property {HTMLButtonElement | null} [clearKeyBtn]
  * @property {HTMLElement | null} [statusEl]
+ * @property {((config: import("./llm/shader-llm-client.js").SanitizedLlmConfig) => void) | null} [onChange]
  * @property {(msg: string) => void} [onError]
  * @property {(config: import("./llm/shader-llm-client.js").SanitizedLlmConfig) => Promise<any>} [testConnectionFn]
  * @property {() => Promise<any> | any} [onClearKey]
@@ -114,6 +124,7 @@ import {
  * @property {(providerId: string) => void} syncPlaceholders
  * @property {() => import("./llm/shader-llm-client.js").SanitizedLlmConfig} readConfig
  * @property {(cfg: any) => void} syncForm
+ * @property {(usageSnapshot?: import("./llm/shader-llm-client.js").LlmSessionUsageSnapshot | null) => void} syncUsage
  * @property {() => void} clearApiKey
  * @property {() => void} destroy
  */
@@ -165,6 +176,59 @@ function formatNetworkError(errRes, config) {
   return { ...errRes, error: `${base}${hint}` };
 }
 
+function clearNode(node) {
+  if (!node) return;
+  if (typeof node.replaceChildren === "function") {
+    node.replaceChildren();
+  } else {
+    node.textContent = "";
+  }
+}
+
+function findModelUsageEntry(snapshot, provider, model) {
+  if (!snapshot || !Array.isArray(snapshot.byModel)) return null;
+  const normalized = provider === "gemini" && typeof model === "string"
+    ? model.replace(/^models\//i, "")
+    : model;
+  return snapshot.byModel.find((e) => e && e.provider === provider && e.model === normalized) ??
+    null;
+}
+
+function getEndpointDefaultModel(providerId, endpointUrl) {
+  const options = getModelOptionsForEndpoint(providerId, endpointUrl);
+  const meta = LLM_PROVIDERS[providerId] ?? LLM_PROVIDERS.gemini;
+  return options[0]?.id ?? meta.defaultModel;
+}
+
+function formatRateLimitPrompt(resp, config) {
+  const provider = resp?.provider || config?.provider || "gemini";
+  const model = resp?.model || config?.model || LLM_PROVIDERS[provider]?.defaultModel || "";
+  const endpointUrl = config?.endpointUrl || "";
+  const usage = resp?.sessionUsage ?? null;
+  const modelUsage = findModelUsageEntry(usage, provider, model);
+  const reqCount = modelUsage?.requests ?? 0;
+  const fallbacks = suggestFallbackModels(provider, model, endpointUrl, usage);
+  const suggestedModel = fallbacks.find((opt) => {
+    const entry = findModelUsageEntry(usage, provider, opt.id);
+    return (entry?.rateLimited ?? 0) === 0;
+  })?.id ?? null;
+
+  const parts = [`Rate or usage limit reached on ${model}`];
+  if (reqCount > 0) {
+    parts.push(`after ${reqCount} session ${reqCount === 1 ? "request" : "requests"}`);
+  }
+  let message = `${parts.join(" ")}.`;
+  if (typeof resp?.retryAfterSeconds === "number" && resp.retryAfterSeconds > 0) {
+    message += ` Retry after ${resp.retryAfterSeconds}s.`;
+  }
+  if (suggestedModel) {
+    message += ` Try switching to ${suggestedModel} in LLM Setup.`;
+  } else {
+    message += " Try switching provider (e.g., local Ollama) or entering a custom model.";
+  }
+  return { message, provider, model, suggestedModel };
+}
+
 /**
  * Derives a compact display title from a custom avatar prompt description.
  *
@@ -203,11 +267,17 @@ export function bindLlmConfigForm(options = {}) {
   const {
     providerEl = null,
     endpointEl = null,
+    modelSelectEl = null,
+    modelCustomRowEl = null,
     modelEl = null,
     apiKeyEl = null,
+    guideEl = null,
+    usageEl = null,
+    limitBannerEl = null,
     testBtn = null,
     clearKeyBtn = null,
     statusEl = null,
+    onChange = null,
     onError = null,
     testConnectionFn = null,
     onClearKey = null,
@@ -217,10 +287,15 @@ export function bindLlmConfigForm(options = {}) {
   } = options;
 
   let prevProviderId = "gemini";
+  let prevEndpointUrl = LLM_PROVIDERS.gemini.defaultEndpoint;
+  /** @type {import("./llm/shader-llm-client.js").LlmSessionUsageSnapshot | null} */
+  let latestUsageSnapshot = null;
   let testing = false;
   let destroyed = false;
   /** @type {Array<() => void>} */
   const cleanups = [];
+  /** @type {Array<() => void>} */
+  const bannerCleanups = [];
 
   function listen(el, type, fn) {
     if (!el || typeof el.addEventListener !== "function") return;
@@ -228,24 +303,228 @@ export function bindLlmConfigForm(options = {}) {
     cleanups.push(() => el.removeEventListener?.(type, fn));
   }
 
+  function clearBannerListeners() {
+    while (bannerCleanups.length > 0) {
+      const fn = bannerCleanups.pop();
+      fn?.();
+    }
+  }
+
+  function formatApiKeyPlaceholder(meta) {
+    if (!meta.requiresApiKey) return "Optional for local Ollama";
+    const shortLabel = meta.label.replace(/\s*\([^)]*\)\s*/g, "").replace(/\s+API$/i, "").trim();
+    return `Enter ${shortLabel} API key`;
+  }
+
+  function getDocFor(el) {
+    return el?.ownerDocument ?? (typeof document !== "undefined" ? document : null);
+  }
+
+  function renderGuide(providerId) {
+    if (!guideEl || typeof guideEl.appendChild !== "function") return;
+    const doc = getDocFor(guideEl);
+    if (!doc || typeof doc.createElement !== "function") return;
+
+    const meta = LLM_PROVIDERS[providerId] ?? LLM_PROVIDERS.gemini;
+    clearNode(guideEl);
+
+    if (Array.isArray(meta.setupSteps) && meta.setupSteps.length > 0) {
+      const list = doc.createElement("ol");
+      list.className = "llm-guide-steps";
+      for (const stepText of meta.setupSteps) {
+        const li = doc.createElement("li");
+        li.textContent = stepText;
+        list.appendChild(li);
+      }
+      guideEl.appendChild(list);
+    }
+
+    if (meta.keyUrl || meta.hintUrl) {
+      const linksRow = doc.createElement("p");
+      linksRow.className = "llm-guide-links";
+      if (meta.keyUrl) {
+        const keyLink = doc.createElement("a");
+        keyLink.className = "llm-guide-link";
+        keyLink.setAttribute("href", meta.keyUrl);
+        keyLink.setAttribute("target", "_blank");
+        keyLink.setAttribute("rel", "noopener noreferrer");
+        keyLink.textContent = meta.keyLinkLabel || meta.keyUrl;
+        linksRow.appendChild(keyLink);
+      }
+      if (meta.keyUrl && meta.hintUrl && typeof doc.createTextNode === "function") {
+        linksRow.appendChild(doc.createTextNode(" · "));
+      }
+      if (meta.hintUrl) {
+        const hintLink = doc.createElement("a");
+        hintLink.className = "llm-guide-link";
+        hintLink.setAttribute("href", meta.hintUrl);
+        hintLink.setAttribute("target", "_blank");
+        hintLink.setAttribute("rel", "noopener noreferrer");
+        hintLink.textContent = meta.hintLinkLabel || meta.hintUrl;
+        linksRow.appendChild(hintLink);
+      }
+      guideEl.appendChild(linksRow);
+    }
+
+    if (meta.hint) {
+      const hintEl = doc.createElement("p");
+      hintEl.className = "llm-guide-hint";
+      hintEl.textContent = meta.hint;
+      guideEl.appendChild(hintEl);
+    }
+  }
+
+  function renderModelOptions(providerId, endpointUrl, currentModel) {
+    const presetOptions = getModelOptionsForEndpoint(providerId, endpointUrl);
+    const defaultModel = presetOptions[0]?.id ??
+      (LLM_PROVIDERS[providerId] ?? LLM_PROVIDERS.gemini).defaultModel;
+    const rawCurrent = typeof currentModel === "string" ? currentModel.trim() : "";
+    const effectiveModel = rawCurrent || defaultModel;
+    const matchesPreset = presetOptions.some((opt) => opt.id === effectiveModel);
+
+    if (modelSelectEl && typeof modelSelectEl.appendChild === "function") {
+      const doc = getDocFor(modelSelectEl);
+      if (doc && typeof doc.createElement === "function") {
+        clearNode(modelSelectEl);
+        for (const preset of presetOptions) {
+          const opt = doc.createElement("option");
+          opt.value = preset.id;
+          opt.textContent = preset.label;
+          modelSelectEl.appendChild(opt);
+        }
+        const customOpt = doc.createElement("option");
+        customOpt.value = CUSTOM_MODEL_OPTION_VALUE;
+        customOpt.textContent = "Custom model…";
+        modelSelectEl.appendChild(customOpt);
+      }
+      modelSelectEl.value = matchesPreset ? effectiveModel : CUSTOM_MODEL_OPTION_VALUE;
+    }
+
+    if (modelCustomRowEl) {
+      modelCustomRowEl.hidden = matchesPreset;
+    }
+    if (modelEl) {
+      modelEl.placeholder = defaultModel;
+    }
+  }
+
+  function renderUsageAndBanner() {
+    clearBannerListeners();
+    const cfg = readConfig();
+    const total = Number(latestUsageSnapshot?.totalRequests) || 0;
+    const modelEntry = findModelUsageEntry(latestUsageSnapshot, cfg.provider, cfg.model);
+    const modelRequests = Number(modelEntry?.requests) || 0;
+
+    if (usageEl) {
+      if (total === 0) {
+        usageEl.textContent =
+          "Session requests: 0 (each avatar generation uses ~2–5 requests with refinement & auto-repair).";
+      } else {
+        usageEl.textContent =
+          `Session requests: ${modelRequests} on ${cfg.model} (${total} total this session).`;
+      }
+    }
+
+    if (!limitBannerEl) return;
+    if (!modelEntry || (Number(modelEntry.rateLimited) || 0) <= 0) {
+      limitBannerEl.hidden = true;
+      clearNode(limitBannerEl);
+      return;
+    }
+
+    const doc = getDocFor(limitBannerEl);
+    if (!doc || typeof doc.createElement !== "function") {
+      limitBannerEl.hidden = false;
+      return;
+    }
+
+    clearNode(limitBannerEl);
+    const reasonText = modelEntry.lastLimitReason || `Rate limit reached on ${cfg.model}.`;
+    const msgEl = doc.createElement("p");
+    msgEl.className = "llm-limit-banner-text";
+    let fullMsg = reasonText;
+    if (typeof modelEntry.retryAfterSeconds === "number" && modelEntry.retryAfterSeconds > 0) {
+      fullMsg += ` Retry after ${modelEntry.retryAfterSeconds}s.`;
+    }
+    fullMsg += ` (${modelRequests} session ${
+      modelRequests === 1 ? "request" : "requests"
+    } on ${cfg.model}.)`;
+    msgEl.textContent = fullMsg;
+    limitBannerEl.appendChild(msgEl);
+
+    const availableFallbacks = suggestFallbackModels(
+      cfg.provider,
+      cfg.model,
+      cfg.endpointUrl,
+      latestUsageSnapshot,
+    ).filter((opt) => {
+      const entry = findModelUsageEntry(latestUsageSnapshot, cfg.provider, opt.id);
+      return (Number(entry?.rateLimited) || 0) === 0;
+    }).slice(0, 2);
+
+    if (availableFallbacks.length > 0) {
+      const actionsRow = doc.createElement("div");
+      actionsRow.className = "llm-limit-banner-actions";
+      for (const fallback of availableFallbacks) {
+        const btn = doc.createElement("button");
+        btn.setAttribute("type", "button");
+        btn.className = "action-btn";
+        btn.textContent = `Switch to ${fallback.id}`;
+        const onClick = () => {
+          if (destroyed) return;
+          if (modelEl) modelEl.value = fallback.id;
+          if (modelSelectEl) modelSelectEl.value = fallback.id;
+          if (modelCustomRowEl) modelCustomRowEl.hidden = true;
+          renderUsageAndBanner();
+          notifyChange();
+        };
+        if (typeof btn.addEventListener === "function") {
+          btn.addEventListener("click", onClick);
+          bannerCleanups.push(() => btn.removeEventListener?.("click", onClick));
+        }
+        actionsRow.appendChild(btn);
+      }
+      limitBannerEl.appendChild(actionsRow);
+    } else {
+      const guidanceEl = doc.createElement("p");
+      guidanceEl.className = "llm-limit-banner-hint";
+      guidanceEl.textContent =
+        "All preset models on this provider are rate-limited. Switch to another provider (e.g., local Ollama) or enter a custom model.";
+      limitBannerEl.appendChild(guidanceEl);
+    }
+
+    limitBannerEl.hidden = false;
+  }
+
   function syncPlaceholders(providerId) {
     const meta = LLM_PROVIDERS[providerId] ?? LLM_PROVIDERS.gemini;
+    const endpointUrl = (endpointEl?.value ?? "").trim() || meta.defaultEndpoint;
     if (endpointEl) endpointEl.placeholder = meta.defaultEndpoint;
-    if (modelEl) modelEl.placeholder = meta.defaultModel;
+    if (modelEl) modelEl.placeholder = getEndpointDefaultModel(meta.id, endpointUrl);
     if (apiKeyEl) {
-      apiKeyEl.placeholder = meta.requiresApiKey
-        ? `Enter ${meta.label} API key`
-        : "Optional for local Ollama";
+      apiKeyEl.placeholder = formatApiKeyPlaceholder(meta);
     }
+    renderGuide(meta.id);
+  }
+
+  function notifyChange() {
+    if (destroyed || typeof onChange !== "function") return;
+    onChange(readConfig());
   }
 
   function readConfig() {
     const provider = providerEl?.value ?? "gemini";
     const meta = LLM_PROVIDERS[provider] ?? LLM_PROVIDERS.gemini;
+    const endpointUrl = (endpointEl?.value ?? "").trim() || meta.defaultEndpoint;
+    const typedModel = (modelEl?.value ?? "").trim();
+    const selectVal = modelSelectEl?.value && modelSelectEl.value !== CUSTOM_MODEL_OPTION_VALUE
+      ? String(modelSelectEl.value).trim()
+      : "";
+    const resolvedModel = typedModel || selectVal || getEndpointDefaultModel(meta.id, endpointUrl);
     return sanitizeLlmConfig({
       provider,
-      endpointUrl: (endpointEl?.value ?? "").trim() || meta.defaultEndpoint,
-      model: (modelEl?.value ?? "").trim() || meta.defaultModel,
+      endpointUrl,
+      model: resolvedModel,
       apiKey: (apiKeyEl?.value ?? "").trim(),
     });
   }
@@ -253,12 +532,22 @@ export function bindLlmConfigForm(options = {}) {
   function syncForm(cfg) {
     const safe = sanitizeLlmConfig(cfg);
     const meta = LLM_PROVIDERS[safe.provider] ?? LLM_PROVIDERS.gemini;
+    const endpointUrl = safe.endpointUrl || meta.defaultEndpoint;
+    const model = safe.model || getEndpointDefaultModel(meta.id, endpointUrl);
     prevProviderId = meta.id;
+    prevEndpointUrl = endpointUrl;
     if (providerEl) providerEl.value = meta.id;
-    if (endpointEl) endpointEl.value = safe.endpointUrl || meta.defaultEndpoint;
-    if (modelEl) modelEl.value = safe.model || meta.defaultModel;
+    if (endpointEl) endpointEl.value = endpointUrl;
+    if (modelEl) modelEl.value = model;
     if (apiKeyEl) apiKeyEl.value = safe.apiKey || "";
+    renderModelOptions(meta.id, endpointUrl, model);
     syncPlaceholders(meta.id);
+    renderUsageAndBanner();
+  }
+
+  function syncUsage(usageSnapshot = null) {
+    latestUsageSnapshot = usageSnapshot ?? null;
+    renderUsageAndBanner();
   }
 
   function clearApiKey() {
@@ -269,18 +558,85 @@ export function bindLlmConfigForm(options = {}) {
     const nextId = providerEl?.value ?? "gemini";
     const prevMeta = LLM_PROVIDERS[prevProviderId] ?? LLM_PROVIDERS.gemini;
     const nextMeta = LLM_PROVIDERS[nextId] ?? LLM_PROVIDERS.gemini;
+    const prevPresets = getModelOptionsForEndpoint(prevMeta.id, prevEndpointUrl);
+
     if (
       endpointEl &&
       (!endpointEl.value.trim() || endpointEl.value.trim() === prevMeta.defaultEndpoint)
     ) {
       endpointEl.value = nextMeta.defaultEndpoint;
     }
-    if (modelEl && (!modelEl.value.trim() || modelEl.value.trim() === prevMeta.defaultModel)) {
-      modelEl.value = nextMeta.defaultModel;
+
+    const nextEndpointUrl = (endpointEl?.value ?? "").trim() || nextMeta.defaultEndpoint;
+    const currentModel = (modelEl?.value ?? "").trim();
+    const isPrevPreset = !currentModel || prevPresets.some((opt) => opt.id === currentModel);
+    const nextModel = isPrevPreset
+      ? getEndpointDefaultModel(nextMeta.id, nextEndpointUrl)
+      : currentModel;
+    if (modelEl && isPrevPreset) {
+      modelEl.value = nextModel;
     }
+
     prevProviderId = nextMeta.id;
+    prevEndpointUrl = nextEndpointUrl;
+    renderModelOptions(nextMeta.id, nextEndpointUrl, nextModel);
     syncPlaceholders(nextMeta.id);
+    renderUsageAndBanner();
+    notifyChange();
   });
+
+  listen(modelSelectEl, "change", () => {
+    const val = modelSelectEl?.value ?? "";
+    if (val === CUSTOM_MODEL_OPTION_VALUE) {
+      if (modelCustomRowEl) modelCustomRowEl.hidden = false;
+      modelEl?.focus?.();
+    } else {
+      if (modelEl) modelEl.value = val;
+      if (modelCustomRowEl) modelCustomRowEl.hidden = true;
+    }
+    renderUsageAndBanner();
+    notifyChange();
+  });
+
+  const handleEndpointChange = () => {
+    const providerId = providerEl?.value ?? prevProviderId;
+    const meta = LLM_PROVIDERS[providerId] ?? LLM_PROVIDERS.gemini;
+    const nextEndpointUrl = (endpointEl?.value ?? "").trim() || meta.defaultEndpoint;
+    if (providerId === "custom" && nextEndpointUrl !== prevEndpointUrl) {
+      const prevPresets = getModelOptionsForEndpoint("custom", prevEndpointUrl);
+      const nextPresets = getModelOptionsForEndpoint("custom", nextEndpointUrl);
+      const currentModel = (modelEl?.value ?? "").trim();
+      const usingCustomOption = modelSelectEl?.value === CUSTOM_MODEL_OPTION_VALUE;
+      const isPrevPreset = !currentModel || prevPresets.some((opt) => opt.id === currentModel);
+      const changedPresetList = prevPresets[0]?.id !== nextPresets[0]?.id;
+      const nextModel = changedPresetList && isPrevPreset && !usingCustomOption
+        ? nextPresets[0].id
+        : currentModel || nextPresets[0].id;
+      if (modelEl && changedPresetList && isPrevPreset && !usingCustomOption) {
+        modelEl.value = nextModel;
+      }
+      renderModelOptions("custom", nextEndpointUrl, nextModel);
+      if (modelEl) modelEl.placeholder = nextPresets[0].id;
+      prevEndpointUrl = nextEndpointUrl;
+      renderUsageAndBanner();
+    } else {
+      prevEndpointUrl = nextEndpointUrl;
+    }
+    notifyChange();
+  };
+
+  listen(endpointEl, "input", handleEndpointChange);
+  listen(endpointEl, "change", handleEndpointChange);
+
+  const handleModelInput = () => {
+    renderUsageAndBanner();
+    notifyChange();
+  };
+  listen(modelEl, "input", handleModelInput);
+  listen(modelEl, "change", handleModelInput);
+
+  listen(apiKeyEl, "input", notifyChange);
+  listen(apiKeyEl, "change", notifyChange);
 
   if (testBtn && typeof testConnectionFn === "function") {
     listen(testBtn, "click", async () => {
@@ -289,9 +645,31 @@ export function bindLlmConfigForm(options = {}) {
       testBtn.disabled = true;
       onError?.("");
       if (statusEl) statusEl.textContent = "Testing connection...";
+      const attemptedCfg = readConfig();
       try {
-        const res = await testConnectionFn(readConfig());
+        const res = await testConnectionFn(attemptedCfg);
         if (destroyed) return;
+        if (res?.sessionUsage) {
+          syncUsage(res.sessionUsage);
+        } else if (res?.code === "RATE_LIMIT" || res?.limitReached) {
+          syncUsage({
+            totalRequests: 1,
+            byModel: [
+              {
+                provider: res.provider || attemptedCfg.provider,
+                model: res.model || attemptedCfg.model,
+                requests: 1,
+                succeeded: 0,
+                rateLimited: 1,
+                lastStatus: "rate_limited",
+                lastLimitReason: res.error || "Rate limit exceeded",
+                retryAfterSeconds: res.retryAfterSeconds ?? null,
+                lastRequestAt: Date.now(),
+              },
+            ],
+            lastRateLimited: null,
+          });
+        }
         if (res?.ok) {
           if (statusEl) statusEl.textContent = res.message || "Connection verified.";
         } else {
@@ -319,6 +697,7 @@ export function bindLlmConfigForm(options = {}) {
       clearApiKey();
       await onClearKey?.();
       if (destroyed) return;
+      notifyChange();
       if (statusEl) statusEl.textContent = clearStatusText;
     });
   }
@@ -326,12 +705,22 @@ export function bindLlmConfigForm(options = {}) {
   if (initialConfig) {
     syncForm(initialConfig);
   } else {
-    syncPlaceholders(providerEl?.value ?? "gemini");
+    const startProvider = providerEl?.value ?? "gemini";
+    const meta = LLM_PROVIDERS[startProvider] ?? LLM_PROVIDERS.gemini;
+    const startEndpoint = (endpointEl?.value ?? "").trim() || meta.defaultEndpoint;
+    const startModel = (modelEl?.value ?? "").trim() ||
+      getEndpointDefaultModel(meta.id, startEndpoint);
+    prevProviderId = meta.id;
+    prevEndpointUrl = startEndpoint;
+    renderModelOptions(meta.id, startEndpoint, startModel);
+    syncPlaceholders(meta.id);
+    renderUsageAndBanner();
   }
 
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    clearBannerListeners();
     while (cleanups.length > 0) {
       const fn = cleanups.pop();
       fn?.();
@@ -345,6 +734,7 @@ export function bindLlmConfigForm(options = {}) {
     syncPlaceholders,
     readConfig,
     syncForm,
+    syncUsage,
     clearApiKey,
     destroy,
   };
@@ -414,7 +804,7 @@ export function createDirectLlmRunner(options) {
         });
       }
 
-      return formatNetworkError(result, config);
+      return { ...formatNetworkError(result, config), sessionUsage: getSessionLlmUsage() };
     } finally {
       finishRequest(controller);
     }
@@ -435,7 +825,7 @@ export function createDirectLlmRunner(options) {
         },
         signal: controller.signal,
       });
-      return formatNetworkError(result, config);
+      return { ...formatNetworkError(result, config), sessionUsage: getSessionLlmUsage() };
     } finally {
       finishRequest(controller);
     }
@@ -444,7 +834,7 @@ export function createDirectLlmRunner(options) {
   async function testConnection(configOverride) {
     const config = sanitizeLlmConfig(configOverride ?? getConfig());
     const result = await testConnectionFn({ config });
-    return formatNetworkError(result, config);
+    return { ...formatNetworkError(result, config), sessionUsage: getSessionLlmUsage() };
   }
 
   function cancel() {
@@ -495,8 +885,9 @@ export function createCustomShaderPanel(options) {
     configuredIdleText =
       "Using starter crystal shader. Describe an avatar above and click Generate Avatar.",
     unconfiguredIdleText =
-      "Configure an LLM provider in Setup & Privacy to generate custom avatars.",
-    unconfiguredErrorText = "Configure an LLM provider and API key in Setup & Privacy first.",
+      "Start with a free Google Gemini API key (BYOK) or local Ollama in Setup & Privacy to generate custom avatars.",
+    unconfiguredErrorText =
+      "Configure an LLM provider first (free Google Gemini API key BYOK or local Ollama) in Setup & Privacy.",
     unavailableWorkerText = "LLM generation requires the extension background service worker.",
   } = options;
 
@@ -506,6 +897,9 @@ export function createCustomShaderPanel(options) {
   let genState = { ...EMPTY_GEN_STATE, ...(options.initialGenState ?? {}) };
   let llmConfig = options.initialLlmConfig ??
     { provider: "gemini", endpointUrl: "", model: "", apiKey: "" };
+  const defaultSetupBtnText = el.setupLlmBtn?.textContent ?? "";
+  /** @type {{ provider: string, model: string, suggestedModel: string | null } | null} */
+  let rateLimitContext = null;
   let promptDraft = record.prompt || "";
   let promotedRequestId = "";
   let destroyed = false;
@@ -554,7 +948,15 @@ export function createCustomShaderPanel(options) {
       el.revertBtn.hidden = !record.previousGlsl || busy;
     }
     if (el.setupLlmBtn) {
-      el.setupLlmBtn.hidden = isLlmConfigured(llmConfig);
+      if (rateLimitContext) {
+        el.setupLlmBtn.hidden = false;
+        el.setupLlmBtn.textContent = "Switch Model in LLM Setup";
+      } else {
+        el.setupLlmBtn.hidden = isLlmConfigured(llmConfig);
+        if (defaultSetupBtnText) {
+          el.setupLlmBtn.textContent = defaultSetupBtnText;
+        }
+      }
     }
     if (el.genStatusEl) {
       if (genState.status === "refining") {
@@ -600,6 +1002,7 @@ export function createCustomShaderPanel(options) {
     const compileRes = compileShader(candidateGlsl);
     if (compileRes.ok) {
       promotedRequestId = requestId;
+      rateLimitContext = null;
       const compiledGlsl = getCompiledShader() || candidateGlsl;
       const prevGlsl = record.glsl && record.glsl !== compiledGlsl
         ? record.glsl
@@ -666,7 +1069,19 @@ export function createCustomShaderPanel(options) {
           nextRefined,
         );
       }
-      const repairErr = repairResp?.error || compilerError;
+      const isRateLimit = repairResp?.code === "RATE_LIMIT" || repairResp?.limitReached === true;
+      let repairErr = repairResp?.error || compilerError;
+      if (isRateLimit) {
+        const promptInfo = formatRateLimitPrompt(repairResp, llmConfig);
+        rateLimitContext = {
+          provider: promptInfo.provider,
+          model: promptInfo.model,
+          suggestedModel: promptInfo.suggestedModel,
+        };
+        repairErr = promptInfo.message;
+      } else {
+        rateLimitContext = null;
+      }
       compileShader(record.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER);
       genState = await saveGenState({
         status: "error",
@@ -718,6 +1133,13 @@ export function createCustomShaderPanel(options) {
   });
 
   listen(el.setupLlmBtn, "click", () => {
+    if (rateLimitContext) {
+      onSetupLlm?.({
+        reason: "rate_limit",
+        suggestedModel: rateLimitContext.suggestedModel,
+      });
+      return;
+    }
     onSetupLlm?.();
   });
 
@@ -790,7 +1212,19 @@ export function createCustomShaderPanel(options) {
       return;
     }
 
-    const errMsg = resp.error || "Failed to generate custom shader.";
+    const isRateLimit = resp.code === "RATE_LIMIT" || resp.limitReached === true;
+    let errMsg = resp.error || "Failed to generate custom shader.";
+    if (isRateLimit) {
+      const promptInfo = formatRateLimitPrompt(resp, llmConfig);
+      rateLimitContext = {
+        provider: promptInfo.provider,
+        model: promptInfo.model,
+        suggestedModel: promptInfo.suggestedModel,
+      };
+      errMsg = promptInfo.message;
+    } else {
+      rateLimitContext = null;
+    }
     genState = { ...genState, status: "error", error: errMsg };
     showError(errMsg);
     notifySync();
@@ -902,7 +1336,15 @@ export function createCustomShaderPanel(options) {
     },
     getLlmConfig: () => llmConfig,
     setLlmConfig: (next) => {
+      const prevProvider = llmConfig?.provider;
+      const prevModel = llmConfig?.model;
       llmConfig = next ?? { provider: "gemini", endpointUrl: "", model: "", apiKey: "" };
+      if (
+        rateLimitContext &&
+        (llmConfig.provider !== prevProvider || llmConfig.model !== prevModel)
+      ) {
+        rateLimitContext = null;
+      }
     },
     getPromptDraft: () => promptDraft,
     setPromptDraft: (next) => {

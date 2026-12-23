@@ -1,5 +1,9 @@
 import { DEFAULT_AVATAR_SETTINGS } from "./lib/avatar-settings.js";
-import { generateShader, testLlmConnection } from "./lib/llm/shader-llm-client.js";
+import {
+  generateShader,
+  getSessionLlmUsage,
+  testLlmConnection,
+} from "./lib/llm/shader-llm-client.js";
 import {
   getWebExtApi,
   loadLlmConfig,
@@ -149,7 +153,13 @@ async function handleGenerateOrRepair(message, isRepair) {
         candidateGlsl: result.glsl,
         prompt,
       });
-      return { ok: true, glsl: result.glsl, refinedPrompt: effectiveRefinedPrompt, requestId };
+      return {
+        ok: true,
+        glsl: result.glsl,
+        refinedPrompt: effectiveRefinedPrompt,
+        requestId,
+        sessionUsage: getSessionLlmUsage(),
+      };
     }
 
     if (result.code === "ABORTED") {
@@ -163,7 +173,13 @@ async function handleGenerateOrRepair(message, isRepair) {
           prompt,
         });
       }
-      return { ok: false, code: "ABORTED", error: result.error, requestId };
+      return {
+        ok: false,
+        code: "ABORTED",
+        error: result.error,
+        requestId,
+        sessionUsage: getSessionLlmUsage(),
+      };
     }
 
     await saveCustomGenState({
@@ -174,7 +190,17 @@ async function handleGenerateOrRepair(message, isRepair) {
       candidateGlsl: "",
       prompt,
     });
-    return { ok: false, code: result.code, error: result.error, requestId };
+    return {
+      ok: false,
+      code: result.code,
+      error: result.error,
+      requestId,
+      limitReached: Boolean(result.limitReached),
+      retryAfterSeconds: result.retryAfterSeconds ?? null,
+      provider: result.provider,
+      model: result.model,
+      sessionUsage: getSessionLlmUsage(),
+    };
   } catch (err) {
     if (activeJob?.requestId === requestId) {
       activeJob = null;
@@ -242,10 +268,18 @@ if (ext?.runtime?.onMessage) {
     if (message.type === "TEST_LLM_CONNECTION") {
       void (async () => {
         const config = message.config ?? (await loadLlmConfig());
-        return await testLlmConnection({ config });
+        const res = await testLlmConnection({ config });
+        return { ...res, sessionUsage: getSessionLlmUsage() };
       })()
         .then((res) => sendResponse(res))
         .catch((err) => replyError(err, "Connection test failed."));
+      return true;
+    }
+
+    if (message.type === "GET_LLM_SESSION_USAGE") {
+      void Promise.resolve()
+        .then(() => sendResponse({ ok: true, sessionUsage: getSessionLlmUsage() }))
+        .catch((err) => replyError(err, "Failed to read session LLM usage."));
       return true;
     }
 

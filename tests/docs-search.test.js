@@ -200,3 +200,47 @@ Deno.test("createDocsSearchController handles regex characters, whitespace queri
   assert.equal(f.emptyEl.hidden, true);
   for (const sec of f.sections) assert.equal(sec.hidden, false);
 });
+
+Deno.test("docs.html #custom-ai keywords cover Gemini BYOK/Ollama/providers and external links use noopener noreferrer", async () => {
+  const docsHtml = await Deno.readTextFile(new URL("../docs.html", import.meta.url));
+  const sectionMatch = docsHtml.match(/<section\s+id="custom-ai"[^>]*data-keywords="([^"]+)"/);
+  assert.ok(sectionMatch, "docs.html missing #custom-ai section with data-keywords");
+  const keywords = sectionMatch[1].toLowerCase();
+  for (
+    const kw of [
+      "gemini",
+      "byok",
+      "free",
+      "ollama",
+      "qwen2.5-coder",
+      "qwen3-coder",
+      "deepseek-r1",
+      "openrouter",
+      "openai",
+      "gpt-5-nano",
+      "gpt-5-mini",
+      "gpt-6-sol",
+      "gpt-6-astra",
+      "anthropic",
+      "claude",
+      "claude-haiku",
+      "claude-opus",
+      "rate limit",
+      "usage",
+      "glsl",
+      "repair",
+    ]
+  ) {
+    assert.ok(keywords.includes(kw), `Expected #custom-ai data-keywords to include "${kw}"`);
+  }
+
+  for (const match of docsHtml.matchAll(/<a\b([^>]*href="https:\/\/[^"]+"[^>]*)>/g)) {
+    const attrs = match[1];
+    assert.match(attrs, /\btarget="_blank"/, `External link missing target="_blank": ${attrs}`);
+    assert.match(
+      attrs,
+      /\brel="noopener noreferrer"/,
+      `External link missing rel="noopener noreferrer": ${attrs}`,
+    );
+  }
+});

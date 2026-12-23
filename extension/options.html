@@ -76,10 +76,11 @@
       <p class="options-text">
         Optional: connect your own API key (or a local Ollama / OpenAI-compatible endpoint) to generate custom GLSL avatars from text descriptions. Only the text description and shader compile errors are sent to your chosen endpoint—your API key stays strictly in local browser storage (<code>storage.local</code>), never synced or exported, and no camera, microphone, or call data ever leaves your device.
       </p>
+      <div id="llm-provider-guide" class="llm-guide"></div>
       <div class="control-row">
         <label for="llm-provider">Provider</label>
         <select id="llm-provider">
-          <option value="gemini">Google Gemini API</option>
+          <option value="gemini">Google Gemini API (Recommended — Free Tier)</option>
           <option value="openai">OpenAI</option>
           <option value="anthropic">Anthropic Claude</option>
           <option value="custom">OpenAI-Compatible / Ollama / Proxy</option>
@@ -90,18 +91,24 @@
         <input id="llm-endpoint" type="url" placeholder="https://generativelanguage.googleapis.com/v1beta" />
       </div>
       <div class="control-row">
-        <label for="llm-model">Model</label>
-        <input id="llm-model" type="text" placeholder="gemini-3.5-flash-lite" />
+        <label for="llm-model-select">Model</label>
+        <select id="llm-model-select"></select>
+      </div>
+      <div id="llm-model-custom-row" class="control-row" hidden>
+        <label for="llm-model">Custom Model ID</label>
+        <input id="llm-model" type="text" placeholder="gemini-4-hydrogen" />
       </div>
       <div class="control-row">
         <label for="llm-api-key">API Key</label>
-        <input id="llm-api-key" type="password" autocomplete="off" placeholder="Optional for local Ollama" />
+        <input id="llm-api-key" type="password" autocomplete="off" placeholder="Enter Google Gemini API key" />
       </div>
       <div class="profile-actions">
         <button id="llm-save-btn" type="button" class="action-btn primary-btn">Save &amp; Grant Host Access</button>
         <button id="llm-test-btn" type="button" class="action-btn">Test Connection</button>
         <button id="llm-clear-key-btn" type="button" class="action-btn">Clear API Key</button>
       </div>
+      <div id="llm-usage-status" class="hint-line" role="status" aria-live="polite"></div>
+      <div id="llm-rate-limit-banner" class="llm-limit-banner" role="alert" hidden></div>
       <div id="llm-status" class="hint-line" role="status" aria-live="polite"></div>
     </section>
 
