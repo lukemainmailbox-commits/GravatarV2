@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 
 const ROOT_URL = new URL("../", import.meta.url);
-const WORKFLOW_URL = new URL(".github/workflows/deploy-pages.yml.disabled", ROOT_URL);
-const ACTIVE_WORKFLOW_URL = new URL(".github/workflows/deploy-pages.yml", ROOT_URL);
+const WORKFLOW_URL = new URL(".github/workflows/deploy-pages.yml", ROOT_URL);
+const DISABLED_WORKFLOW_URL = new URL(".github/workflows/deploy-pages.yml.disabled", ROOT_URL);
 const BUILD_PWA_SH_URL = new URL("build-pwa.sh", ROOT_URL);
 
 function extractSection(yaml, header) {
@@ -11,10 +11,10 @@ function extractSection(yaml, header) {
   return yaml.slice(start);
 }
 
-Deno.test("deploy-pages.yml is temporarily disabled as deploy-pages.yml.disabled", async () => {
-  const disabledStat = await Deno.stat(WORKFLOW_URL);
-  assert.equal(disabledStat.isFile, true);
-  await assert.rejects(() => Deno.stat(ACTIVE_WORKFLOW_URL), Deno.errors.NotFound);
+Deno.test("deploy-pages.yml is enabled and deploy-pages.yml.disabled does not exist", async () => {
+  const workflowStat = await Deno.stat(WORKFLOW_URL);
+  assert.equal(workflowStat.isFile, true);
+  await assert.rejects(() => Deno.stat(DISABLED_WORKFLOW_URL), Deno.errors.NotFound);
 });
 
 Deno.test("deploy-pages.yml triggers, permissions, and concurrency follow least-privilege Pages rules", async () => {
