@@ -348,8 +348,11 @@ export function createPopupController(deps = {}) {
       revertOnly
         ? applyPatch({ shader: "custom" })
         : applyPatch({ shader: "custom", custom: { prompt, title, updatedAt } }),
-    onSetupLlm: () => {
-      void openExtensionOptions("options.html#llm-setup", root);
+    onSetupLlm: (ctx) => {
+      const target = ctx?.reason === "rate_limit"
+        ? "options.html#llm-model-select"
+        : "options.html#llm-setup";
+      void openExtensionOptions(target, root);
     },
     showError: (msg) => showError(msg),
     onAfterSync: () => syncUI(),

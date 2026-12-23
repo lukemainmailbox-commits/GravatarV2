@@ -367,7 +367,11 @@
               <input id="llm-endpoint" type="url" placeholder="https://generativelanguage.googleapis.com/v1beta" />
             </div>
             <div class="llm-field-row">
-              <label for="llm-model">Model</label>
+              <label for="llm-model-select">Model</label>
+              <select id="llm-model-select"></select>
+            </div>
+            <div id="llm-model-custom-row" class="llm-field-row" hidden>
+              <label for="llm-model">Custom Model ID</label>
               <input id="llm-model" type="text" placeholder="gemini-4-hydrogen" />
             </div>
             <div class="llm-field-row">
@@ -378,6 +382,8 @@
               <button id="llm-test-btn" type="button">Test Connection</button>
               <button id="llm-clear-key-btn" type="button">Clear API Key</button>
             </div>
+            <div id="llm-usage-status" class="hint-line" role="status" aria-live="polite"></div>
+            <div id="llm-rate-limit-banner" class="llm-limit-banner" role="alert" hidden></div>
             <div id="llm-status" class="hint-line" role="status" aria-live="polite"></div>
           </div>
         </details>
@@ -554,6 +560,7 @@
       createCustomShaderPanel,
       createDirectLlmRunner,
     } from "./src/custom-shader-panel.js";
+    import { getSessionLlmUsage } from "./src/llm/shader-llm-client.js";
     import {
       markActiveNavLink,
       renderInstallCards,
@@ -1147,9 +1154,13 @@
     const llmForm = bindLlmConfigForm({
       providerEl: document.getElementById("llm-provider"),
       endpointEl: document.getElementById("llm-endpoint"),
+      modelSelectEl: document.getElementById("llm-model-select"),
+      modelCustomRowEl: document.getElementById("llm-model-custom-row"),
       modelEl: document.getElementById("llm-model"),
       apiKeyEl: document.getElementById("llm-api-key"),
       guideEl: document.getElementById("llm-provider-guide"),
+      usageEl: document.getElementById("llm-usage-status"),
+      limitBannerEl: document.getElementById("llm-rate-limit-banner"),
       testBtn: document.getElementById("llm-test-btn"),
       clearKeyBtn: document.getElementById("llm-clear-key-btn"),
       statusEl: document.getElementById("llm-status"),
@@ -1159,8 +1170,13 @@
         customPanel?.syncUI();
       },
       onError: showCustomError,
-      testConnectionFn: (cfg) => llmRunner.testConnection(cfg),
+      testConnectionFn: async (cfg) => {
+        const res = await llmRunner.testConnection(cfg);
+        llmForm.syncUsage(getSessionLlmUsage());
+        return res;
+      },
     });
+    llmForm.syncUsage(getSessionLlmUsage());
 
     let customRecord = {
       glsl: "",
@@ -1205,8 +1221,8 @@
       getCompiledShader: () => engine.getCustomShader(),
       getTitleFallback: () => customMeta.title,
       loadLlmConfig: async () => llmForm.readConfig(),
-      requestGenerate: ({ prompt }) =>
-        llmRunner.generate({
+      requestGenerate: async ({ prompt }) => {
+        const res = await llmRunner.generate({
           prompt,
           onStageChange: (stage) => {
             const current = customPanel.getGenState();
@@ -1216,9 +1232,21 @@
               customPanel.syncUI();
             }
           },
-        }),
-      requestRepair: ({ prompt, brokenGlsl, compilerError, attempt, refinedPrompt }) =>
-        llmRunner.repair({ prompt, brokenGlsl, compilerError, attempt, refinedPrompt }),
+        });
+        llmForm.syncUsage(getSessionLlmUsage());
+        return res;
+      },
+      requestRepair: async ({ prompt, brokenGlsl, compilerError, attempt, refinedPrompt }) => {
+        const res = await llmRunner.repair({
+          prompt,
+          brokenGlsl,
+          compilerError,
+          attempt,
+          refinedPrompt,
+        });
+        llmForm.syncUsage(getSessionLlmUsage());
+        return res;
+      },
       requestCancel: async () => {
         llmRunner.cancel();
       },
@@ -1236,9 +1264,14 @@
         }
         setShader("custom");
       },
-      onSetupLlm: () => {
+      onSetupLlm: (ctx) => {
         if (customLlmDetails) customLlmDetails.open = true;
-        document.getElementById("llm-api-key")?.focus();
+        llmForm.syncUsage(getSessionLlmUsage());
+        if (ctx?.reason === "rate_limit") {
+          document.getElementById("llm-model-select")?.focus();
+        } else {
+          document.getElementById("llm-api-key")?.focus();
+        }
       },
       showError: showCustomError,
     });

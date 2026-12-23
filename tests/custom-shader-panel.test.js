@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { DEFAULT_CUSTOM_FRAGMENT_SHADER } from "../src/shaders/avatar-shaders.js";
+import { CUSTOM_MODEL_OPTION_VALUE } from "../src/llm/shader-llm-client.js";
 import {
   bindLlmConfigForm,
   createCustomShaderPanel,
@@ -88,6 +89,10 @@ function createPanelEnv(overrides = {}) {
     applyGlslBtn: makeElement("custom-apply-glsl-btn", "button"),
     resetGlslBtn: makeElement("custom-reset-glsl-btn", "button"),
   };
+
+  if (typeof overrides.setupLlmBtnText === "string") {
+    elements.setupLlmBtn.textContent = overrides.setupLlmBtnText;
+  }
 
   let activeGlsl = overrides.initialRecord?.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER;
   let storedRecord = {
@@ -664,5 +669,440 @@ Deno.test("createCustomShaderPanel treats refining as busy and forwards refinedP
   assert.equal(repairCalls.length, 2);
   assert.equal(repairCalls[0].refinedPrompt, brief);
   assert.equal(repairCalls[1].refinedPrompt, brief);
+  env.panel.destroy();
+});
+
+Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, handles preset/custom/OpenRouter switching, usage readout, and rate-limit fallback buttons", async () => {
+  const mockDoc = makeDoc();
+  const providerEl = makeElement("llm-provider", "select", mockDoc);
+  const endpointEl = makeElement("llm-endpoint", "input", mockDoc);
+  const modelSelectEl = makeElement("llm-model-select", "select", mockDoc);
+  const modelCustomRowEl = makeElement("llm-model-custom-row", "div", mockDoc);
+  const modelEl = makeElement("llm-model", "input", mockDoc);
+  const apiKeyEl = makeElement("llm-api-key", "input", mockDoc);
+  const usageEl = makeElement("llm-usage-status", "div", mockDoc);
+  const limitBannerEl = makeElement("llm-rate-limit-banner", "div", mockDoc);
+
+  for (const guarded of [modelSelectEl, limitBannerEl]) {
+    Object.defineProperty(guarded, "innerHTML", {
+      configurable: true,
+      get() {
+        return "";
+      },
+      set() {
+        throw new Error(`${guarded.id} must never assign innerHTML`);
+      },
+    });
+  }
+
+  const changes = [];
+  const form = bindLlmConfigForm({
+    providerEl,
+    endpointEl,
+    modelSelectEl,
+    modelCustomRowEl,
+    modelEl,
+    apiKeyEl,
+    usageEl,
+    limitBannerEl,
+    onChange: (cfg) => changes.push(cfg),
+    initialConfig: { provider: "gemini", apiKey: "k" },
+  });
+
+  // Populates Gemini presets + final Custom model… option; custom row hidden
+  assert.equal(modelSelectEl.children.at(-1)?.value, CUSTOM_MODEL_OPTION_VALUE);
+  assert.equal(modelSelectEl.value, "gemini-4-hydrogen");
+  assert.equal(modelEl.value, "gemini-4-hydrogen");
+  assert.equal(modelCustomRowEl.hidden, true);
+  assert.equal(limitBannerEl.hidden, true);
+  assert.match(usageEl.textContent, /Session requests:\s*0/);
+
+  // Selecting another preset updates modelEl, keeps custom row hidden, and emits onChange
+  modelSelectEl.value = "gemini-3.8-flash";
+  await modelSelectEl.dispatchEvent("change");
+  assert.equal(modelEl.value, "gemini-3.8-flash");
+  assert.equal(modelCustomRowEl.hidden, true);
+  assert.equal(changes.at(-1)?.model, "gemini-3.8-flash");
+
+  // Switching provider while a non-default preset is active swaps cleanly to new default
+  providerEl.value = "openai";
+  await providerEl.dispatchEvent("change");
+  assert.equal(modelSelectEl.value, "gpt-6-luna");
+  assert.equal(modelEl.value, "gpt-6-luna");
+  assert.equal(modelCustomRowEl.hidden, true);
+
+  // Selecting Custom model… reveals custom row and focuses modelEl
+  modelSelectEl.value = CUSTOM_MODEL_OPTION_VALUE;
+  await modelSelectEl.dispatchEvent("change");
+  assert.equal(modelCustomRowEl.hidden, false);
+  assert.equal(modelEl.focused, true);
+
+  // Blank custom model falls back to endpoint default in readConfig()
+  modelEl.value = "   ";
+  assert.equal(form.readConfig().model, "gpt-6-luna");
+
+  // User-typed custom model survives provider switches
+  modelEl.value = "my-custom-model";
+  await modelEl.dispatchEvent("input");
+  providerEl.value = "custom";
+  await providerEl.dispatchEvent("change");
+  assert.equal(modelSelectEl.value, CUSTOM_MODEL_OPTION_VALUE);
+  assert.equal(modelCustomRowEl.hidden, false);
+  assert.equal(modelEl.value, "my-custom-model");
+
+  // syncForm matches saved non-preset model as Custom model…
+  form.syncForm({ provider: "openai", model: "gpt-4.1-mini", apiKey: "k" });
+  assert.equal(modelSelectEl.value, CUSTOM_MODEL_OPTION_VALUE);
+  assert.equal(modelCustomRowEl.hidden, false);
+  assert.equal(modelEl.value, "gpt-4.1-mini");
+
+  // OpenRouter endpoint detection swaps untouched preset cleanly without clobbering custom models
+  form.syncForm({ provider: "custom", endpointUrl: "http://localhost:11434/v1", apiKey: "" });
+  assert.equal(modelSelectEl.value, "qwen2.5-coder");
+  endpointEl.value = "https://openrouter.ai/api/v1";
+  await endpointEl.dispatchEvent("input");
+  assert.equal(modelSelectEl.value, "google/gemini-4-hydrogen");
+  assert.equal(modelEl.value, "google/gemini-4-hydrogen");
+  assert.equal(modelCustomRowEl.hidden, true);
+
+  modelSelectEl.value = CUSTOM_MODEL_OPTION_VALUE;
+  await modelSelectEl.dispatchEvent("change");
+  modelEl.value = "   ";
+  assert.equal(form.readConfig().model, "google/gemini-4-hydrogen");
+
+  modelEl.value = "openrouter/custom-model";
+  await modelEl.dispatchEvent("input");
+  endpointEl.value = "http://localhost:11434/v1";
+  await endpointEl.dispatchEvent("input");
+  assert.equal(modelSelectEl.value, CUSTOM_MODEL_OPTION_VALUE);
+  assert.equal(modelEl.value, "openrouter/custom-model");
+
+  // High session request count without canonical limit never shows limit banner
+  form.syncForm({ provider: "gemini", model: "gemini-4-hydrogen", apiKey: "k" });
+  form.syncUsage({
+    totalRequests: 25,
+    byModel: [
+      {
+        provider: "gemini",
+        model: "gemini-4-hydrogen",
+        requests: 25,
+        succeeded: 25,
+        rateLimited: 0,
+        lastStatus: "ok",
+        lastLimitReason: null,
+        retryAfterSeconds: null,
+        lastRequestAt: 1,
+      },
+    ],
+    lastRateLimited: null,
+  });
+  assert.match(usageEl.textContent, /25 on gemini-4-hydrogen/);
+  assert.equal(limitBannerEl.hidden, true);
+
+  // Canonical rate limit on currently selected model reveals banner with up to 2 fallback buttons
+  form.syncUsage({
+    totalRequests: 4,
+    byModel: [
+      {
+        provider: "gemini",
+        model: "gemini-4-hydrogen",
+        requests: 3,
+        succeeded: 2,
+        rateLimited: 1,
+        lastStatus: "rate_limited",
+        lastLimitReason: "Rate limit exceeded (429): quota",
+        retryAfterSeconds: 30,
+        lastRequestAt: 2,
+      },
+      {
+        provider: "openai",
+        model: "gpt-6-luna",
+        requests: 1,
+        succeeded: 1,
+        rateLimited: 0,
+        lastStatus: "ok",
+        lastLimitReason: null,
+        retryAfterSeconds: null,
+        lastRequestAt: 1,
+      },
+    ],
+    lastRateLimited: {
+      provider: "gemini",
+      model: "gemini-4-hydrogen",
+      reason: "Rate limit exceeded (429): quota",
+      retryAfterSeconds: 30,
+      at: 2,
+    },
+  });
+  assert.equal(limitBannerEl.hidden, false);
+  const actionsWrap = limitBannerEl.children.find((c) =>
+    c.className === "llm-limit-banner-actions"
+  );
+  assert.ok(actionsWrap);
+  const switchBtns = actionsWrap.children.filter((c) => c.tagName === "BUTTON");
+  assert.equal(switchBtns.length, 2);
+  assert.match(switchBtns[0].textContent, /gemini-3\.8-flash/);
+  assert.match(switchBtns[1].textContent, /gemini-3\.5-flash-lite/);
+
+  // Clicking a fallback button switches model, hides banner, and emits onChange
+  const countBeforeSwitch = changes.length;
+  await switchBtns[0].dispatchEvent("click");
+  assert.equal(modelSelectEl.value, "gemini-3.8-flash");
+  assert.equal(modelEl.value, "gemini-3.8-flash");
+  assert.equal(limitBannerEl.hidden, true);
+  assert.equal(changes.length, countBeforeSwitch + 1);
+  assert.equal(changes.at(-1)?.model, "gemini-3.8-flash");
+
+  // All presets rate-limited shows provider/custom-model guidance instead of broken buttons
+  form.syncUsage({
+    totalRequests: 10,
+    byModel: [
+      "gemini-4-hydrogen",
+      "gemini-3.8-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-4-neon",
+      "gemini-4-carbon",
+    ].map((model) => ({
+      provider: "gemini",
+      model,
+      requests: 2,
+      succeeded: 0,
+      rateLimited: 2,
+      lastStatus: "rate_limited",
+      lastLimitReason: "Rate limit exceeded (429)",
+      retryAfterSeconds: null,
+      lastRequestAt: 3,
+    })),
+    lastRateLimited: null,
+  });
+  assert.equal(limitBannerEl.hidden, false);
+  const allLimitedBtns = limitBannerEl.children
+    .flatMap((c) => c.children ?? [])
+    .filter((c) => c.tagName === "BUTTON");
+  assert.equal(allLimitedBtns.length, 0);
+  assert.match(
+    limitBannerEl.children.map((c) => c.textContent).join(" "),
+    /Ollama|another provider|custom model/i,
+  );
+
+  // destroy() removes listeners cleanly (re-render with active button first)
+  form.syncUsage({
+    totalRequests: 1,
+    byModel: [
+      {
+        provider: "gemini",
+        model: "gemini-3.8-flash",
+        requests: 1,
+        succeeded: 0,
+        rateLimited: 1,
+        lastStatus: "rate_limited",
+        lastLimitReason: "429",
+        retryAfterSeconds: null,
+        lastRequestAt: 4,
+      },
+    ],
+    lastRateLimited: null,
+  });
+  const liveBtn = limitBannerEl.children
+    .find((c) => c.className === "llm-limit-banner-actions")
+    ?.children.find((c) => c.tagName === "BUTTON");
+  assert.ok(liveBtn);
+  form.destroy();
+  assert.equal(modelSelectEl.listenerCount("change"), 0);
+  assert.equal(liveBtn.listenerCount("click"), 0);
+});
+
+Deno.test("bindLlmConfigForm tolerates null dropdown/usage/banner elements and minimal mocks without replaceChildren", () => {
+  const minimalSelect = {
+    value: "",
+    children: [],
+    ownerDocument: makeDoc(),
+    set textContent(v) {
+      if (v === "") this.children.length = 0;
+    },
+    appendChild(child) {
+      this.children.push(child);
+    },
+  };
+  const minimalBanner = {
+    hidden: true,
+    children: [],
+    ownerDocument: makeDoc(),
+    set textContent(v) {
+      if (v === "") this.children.length = 0;
+    },
+    appendChild(child) {
+      this.children.push(child);
+    },
+  };
+  const form = bindLlmConfigForm({
+    providerEl: makeElement("llm-provider", "select"),
+    modelSelectEl: /** @type {any} */ (minimalSelect),
+    modelCustomRowEl: null,
+    usageEl: null,
+    limitBannerEl: /** @type {any} */ (minimalBanner),
+  });
+  assert.ok(minimalSelect.children.length > 0);
+  form.syncUsage({
+    totalRequests: 1,
+    byModel: [
+      {
+        provider: "gemini",
+        model: "gemini-4-hydrogen",
+        requests: 1,
+        succeeded: 0,
+        rateLimited: 1,
+        lastStatus: "rate_limited",
+        lastLimitReason: "429",
+        retryAfterSeconds: null,
+        lastRequestAt: 1,
+      },
+    ],
+    lastRateLimited: null,
+  });
+  assert.equal(minimalBanner.hidden, false);
+  form.destroy();
+});
+
+Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes context to onSetupLlm, and clears on model switch or success", async () => {
+  const setupCalls = [];
+  let mode = "rate-limit-gen";
+  const brokenGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=badVar;}";
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.5,0.9,1.0);}";
+
+  const env = createPanelEnv({
+    setupLlmBtnText: "Configure LLM",
+    initialLlmConfig: {
+      provider: "gemini",
+      endpointUrl: "https://generativelanguage.googleapis.com/v1beta",
+      model: "gemini-4-hydrogen",
+      apiKey: "gem-key",
+    },
+    compileShader(src) {
+      if (src.includes("badVar")) return { ok: false, error: "badVar undeclared" };
+      return { ok: true, error: null };
+    },
+    onSetupLlm: (ctx) => setupCalls.push(ctx),
+    async requestGenerate() {
+      if (mode === "rate-limit-gen") {
+        return {
+          ok: false,
+          code: "RATE_LIMIT",
+          limitReached: true,
+          provider: "gemini",
+          model: "gemini-4-hydrogen",
+          error: "Rate limit exceeded (429): quota",
+          sessionUsage: {
+            totalRequests: 4,
+            byModel: [
+              {
+                provider: "gemini",
+                model: "gemini-4-hydrogen",
+                requests: 3,
+                succeeded: 2,
+                rateLimited: 1,
+                lastStatus: "rate_limited",
+                lastLimitReason: "429",
+                retryAfterSeconds: 20,
+                lastRequestAt: 1,
+              },
+            ],
+            lastRateLimited: null,
+          },
+        };
+      }
+      if (mode === "rate-limit-no-usage") {
+        return {
+          ok: false,
+          code: "RATE_LIMIT",
+          limitReached: true,
+          provider: "gemini",
+          model: "gemini-4-hydrogen",
+          error: "Rate limit exceeded (429)",
+        };
+      }
+      if (mode === "rate-limit-repair") {
+        return { ok: true, glsl: brokenGlsl };
+      }
+      if (mode === "http-error") {
+        return { ok: false, code: "HTTP_ERROR", error: "Server error 500" };
+      }
+      return { ok: true, glsl: validGlsl };
+    },
+    async requestRepair() {
+      return {
+        ok: false,
+        code: "RATE_LIMIT",
+        limitReached: true,
+        provider: "gemini",
+        model: "gemini-4-hydrogen",
+        error: "Rate limit exceeded (429): repair quota",
+      };
+    },
+  });
+
+  env.elements.promptEl.value = "Crystal owl";
+  await env.elements.promptEl.dispatchEvent("input");
+
+  // Rate limit during generate shows CTA even when configured
+  await env.elements.generateBtn.dispatchEvent("click");
+  assert.equal(env.elements.setupLlmBtn.hidden, false);
+  assert.equal(env.elements.setupLlmBtn.textContent, "Switch Model in LLM Setup");
+  assert.match(env.errors.at(-1), /gemini-4-hydrogen/);
+  assert.match(env.errors.at(-1), /3 session request/);
+  assert.match(env.errors.at(-1), /gemini-3\.8-flash/);
+
+  await env.elements.setupLlmBtn.dispatchEvent("click");
+  assert.deepEqual(setupCalls.at(-1), {
+    reason: "rate_limit",
+    suggestedModel: "gemini-3.8-flash",
+  });
+
+  // Switching model clears rate-limit CTA state
+  env.setLlmConfig({
+    provider: "gemini",
+    endpointUrl: "https://generativelanguage.googleapis.com/v1beta",
+    model: "gemini-3.8-flash",
+    apiKey: "gem-key",
+  });
+  env.panel.syncUI();
+  assert.equal(env.elements.setupLlmBtn.hidden, true);
+  assert.equal(env.elements.setupLlmBtn.textContent, "Configure LLM");
+
+  // Missing sessionUsage still produces clear prompt without throwing
+  mode = "rate-limit-no-usage";
+  env.setLlmConfig({
+    provider: "gemini",
+    endpointUrl: "https://generativelanguage.googleapis.com/v1beta",
+    model: "gemini-4-hydrogen",
+    apiKey: "gem-key",
+  });
+  await env.elements.generateBtn.dispatchEvent("click");
+  assert.equal(env.elements.setupLlmBtn.hidden, false);
+  assert.equal(env.elements.setupLlmBtn.textContent, "Switch Model in LLM Setup");
+  assert.match(env.errors.at(-1), /gemini-4-hydrogen/);
+
+  // Rate limit during repair also triggers Switch Model CTA
+  mode = "rate-limit-repair";
+  await env.elements.generateBtn.dispatchEvent("click");
+  assert.equal(env.elements.setupLlmBtn.hidden, false);
+  assert.equal(env.elements.setupLlmBtn.textContent, "Switch Model in LLM Setup");
+
+  // Ordinary HTTP_ERROR restores default setupLlmBtn state
+  mode = "http-error";
+  await env.elements.generateBtn.dispatchEvent("click");
+  assert.equal(env.elements.setupLlmBtn.hidden, true);
+  assert.equal(env.elements.setupLlmBtn.textContent, "Configure LLM");
+
+  // Successful generation also clears rate-limit CTA
+  mode = "rate-limit-gen";
+  await env.elements.generateBtn.dispatchEvent("click");
+  assert.equal(env.elements.setupLlmBtn.textContent, "Switch Model in LLM Setup");
+  mode = "ok";
+  await env.elements.generateBtn.dispatchEvent("click");
+  assert.equal(env.elements.setupLlmBtn.hidden, true);
+  assert.equal(env.elements.setupLlmBtn.textContent, "Configure LLM");
   env.panel.destroy();
 });

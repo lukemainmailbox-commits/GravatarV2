@@ -356,6 +356,10 @@ body.options-page {
   gap: 8px;
 }
 
+.control-row[hidden] {
+  display: none;
+}
+
 .control-row label {
   min-width: 84px;
   color: var(--text);
@@ -592,6 +596,34 @@ textarea {
   color: var(--muted);
 }
 
+.llm-limit-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid #f59e0b;
+  background: rgba(69, 26, 3, 0.7);
+  color: #fef3c7;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.llm-limit-banner[hidden] {
+  display: none;
+}
+
+.llm-limit-banner-text,
+.llm-limit-banner-hint {
+  margin: 0;
+}
+
+.llm-limit-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
@@ -608,6 +640,7 @@ textarea {
   .panel,
   .group-box,
   .llm-guide,
+  .llm-limit-banner,
   .preview-frame,
   .preview-paused-badge,
   .audio-meter,

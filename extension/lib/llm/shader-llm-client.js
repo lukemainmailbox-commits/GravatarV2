@@ -13,12 +13,56 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  */
 
 /**
+ * Cost and retry-friendliness tier for curated model presets.
+ * @typedef {"free" | "local" | "low-cost" | "balanced" | "flagship"} LlmModelTier
+ */
+
+/**
+ * Curated model preset option shown in endpoint-specific dropdowns.
+ * @typedef {Object} LlmModelOption
+ * @property {string} id - Provider model identifier.
+ * @property {string} label - User-facing option label.
+ * @property {LlmModelTier} tier - Relative cost and retry-friendliness tier.
+ */
+
+/**
+ * Per-model in-memory request tracking record for the current session.
+ * @typedef {Object} LlmModelSessionUsage
+ * @property {LlmProviderId} provider - Provider identifier.
+ * @property {string} model - Normalized model identifier.
+ * @property {number} requests - Total HTTP attempts recorded this session.
+ * @property {number} succeeded - Count of successful HTTP attempts.
+ * @property {number} rateLimited - Count of canonical rate/quota/overload responses.
+ * @property {"ok" | "rate_limited" | "error"} lastStatus - Outcome of the most recent attempt.
+ * @property {string | null} lastLimitReason - Most recent canonical limit message, if any.
+ * @property {number | null} retryAfterSeconds - Parsed Retry-After delay in seconds, if any.
+ * @property {number} lastRequestAt - Epoch timestamp (ms) of the most recent attempt.
+ */
+
+/**
+ * Aggregate in-memory LLM usage snapshot for the current session.
+ * @typedef {Object} LlmSessionUsageSnapshot
+ * @property {number} totalRequests - Sum of HTTP attempts across all models.
+ * @property {LlmModelSessionUsage[]} byModel - Per-model usage entries.
+ * @property {{ provider: LlmProviderId, model: string, reason: string, retryAfterSeconds: number | null, at: number } | null} lastRateLimited - Most recent canonical limit event, if any.
+ */
+
+/**
+ * In-memory session usage tracker handle.
+ * @typedef {Object} LlmSessionUsageTracker
+ * @property {(entry: { provider: LlmProviderId, model: string, status: "ok" | "rate_limited" | "error", reason?: string | null, retryAfterSeconds?: number | null }) => LlmSessionUsageSnapshot} record - Records one HTTP attempt.
+ * @property {() => LlmSessionUsageSnapshot} getSnapshot - Returns a cloned usage snapshot.
+ * @property {() => void} reset - Clears all tracked usage entries.
+ */
+
+/**
  * Default metadata and endpoint settings for a supported LLM provider.
  * @typedef {Object} LlmProviderMeta
  * @property {LlmProviderId} id - Provider key.
  * @property {string} label - Display label shown in settings UI.
  * @property {string} defaultEndpoint - Default API base URL.
  * @property {string} defaultModel - Default model identifier.
+ * @property {readonly Readonly<LlmModelOption>[]} models - Curated endpoint model presets.
  * @property {boolean} requiresApiKey - Whether requests require an API key.
  * @property {readonly string[]} setupSteps - Ordered onboarding steps shown in setup UI.
  * @property {string} keyUrl - Official API key portal or model library URL.
@@ -61,13 +105,14 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
+ * @property {LlmSessionUsageTracker} [usageTracker] - Optional usage tracker override.
  */
 
 /**
  * Result returned by {@link refineShaderPrompt}.
  * @typedef {
  *   | { ok: true, refinedPrompt: string, rawText: string }
- *   | { ok: false, code: string, error: string }
+ *   | { ok: false, code: string, error: string, limitReached?: boolean, retryAfterSeconds?: number | null, provider?: LlmProviderId, model?: string }
  * } RefineShaderPromptResult
  */
 
@@ -83,13 +128,14 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
+ * @property {LlmSessionUsageTracker} [usageTracker] - Optional usage tracker override.
  */
 
 /**
  * Result returned by {@link generateShader}.
  * @typedef {
  *   | { ok: true, glsl: string, rawText: string, refinedPrompt: string }
- *   | { ok: false, code: string, error: string, rawGlsl?: string, refinedPrompt?: string }
+ *   | { ok: false, code: string, error: string, rawGlsl?: string, refinedPrompt?: string, limitReached?: boolean, retryAfterSeconds?: number | null, provider?: LlmProviderId, model?: string }
  * } GenerateShaderResult
  */
 
@@ -100,12 +146,22 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=15000] - Request timeout in milliseconds.
+ * @property {LlmSessionUsageTracker} [usageTracker] - Optional usage tracker override.
  */
 
 /**
  * Result returned by {@link testLlmConnection}.
- * @typedef {{ ok: true, message: string } | { ok: false, code: string, error: string }} TestLlmConnectionResult
+ * @typedef {
+ *   | { ok: true, message: string }
+ *   | { ok: false, code: string, error: string, limitReached?: boolean, retryAfterSeconds?: number | null, provider?: LlmProviderId, model?: string }
+ * } TestLlmConnectionResult
  */
+
+/**
+ * Sentinel `<option>` value revealing the manual custom model input.
+ * @type {string}
+ */
+export const CUSTOM_MODEL_OPTION_VALUE = "__custom__";
 
 /**
  * Registry of supported LLM providers and their default endpoints/models.
@@ -117,6 +173,33 @@ export const LLM_PROVIDERS = Object.freeze({
     label: "Google Gemini API (Recommended — Free Tier)",
     defaultEndpoint: "https://generativelanguage.googleapis.com/v1beta",
     defaultModel: "gemini-4-hydrogen",
+    models: Object.freeze([
+      Object.freeze({
+        id: "gemini-4-hydrogen",
+        label: "gemini-4-hydrogen (Default — Free Tier)",
+        tier: "free",
+      }),
+      Object.freeze({
+        id: "gemini-3.8-flash",
+        label: "gemini-3.8-flash (Fast Coding — Free Tier)",
+        tier: "free",
+      }),
+      Object.freeze({
+        id: "gemini-3.5-flash-lite",
+        label: "gemini-3.5-flash-lite (Ultra-Fast Lite — Free Tier, High Quota)",
+        tier: "free",
+      }),
+      Object.freeze({
+        id: "gemini-4-neon",
+        label: "gemini-4-neon (High Intelligence)",
+        tier: "balanced",
+      }),
+      Object.freeze({
+        id: "gemini-4-carbon",
+        label: "gemini-4-carbon (Frontier Coding & Reasoning)",
+        tier: "flagship",
+      }),
+    ]),
     requiresApiKey: true,
     setupSteps: Object.freeze([
       "Create a free API key in Google AI Studio (no credit card required).",
@@ -135,6 +218,33 @@ export const LLM_PROVIDERS = Object.freeze({
     label: "OpenAI",
     defaultEndpoint: "https://api.openai.com/v1",
     defaultModel: "gpt-6-luna",
+    models: Object.freeze([
+      Object.freeze({
+        id: "gpt-6-luna",
+        label: "gpt-6-luna (Default — Low-Cost, Retry-Friendly)",
+        tier: "low-cost",
+      }),
+      Object.freeze({
+        id: "gpt-5-nano",
+        label: "gpt-5-nano (Ultra-Low-Cost Fallback)",
+        tier: "low-cost",
+      }),
+      Object.freeze({
+        id: "gpt-5-mini",
+        label: "gpt-5-mini (Low-Cost Balanced Coding)",
+        tier: "low-cost",
+      }),
+      Object.freeze({
+        id: "gpt-6-sol",
+        label: "gpt-6-sol (Balanced Coding Workhorse)",
+        tier: "balanced",
+      }),
+      Object.freeze({
+        id: "gpt-6-astra",
+        label: "gpt-6-astra (Flagship Reasoning & Coding)",
+        tier: "flagship",
+      }),
+    ]),
     requiresApiKey: true,
     setupSteps: Object.freeze([
       "Create an API key in the OpenAI dashboard.",
@@ -150,6 +260,23 @@ export const LLM_PROVIDERS = Object.freeze({
     label: "Anthropic Claude",
     defaultEndpoint: "https://api.anthropic.com/v1/messages",
     defaultModel: "claude-sonnet-5-6",
+    models: Object.freeze([
+      Object.freeze({
+        id: "claude-sonnet-5-6",
+        label: "claude-sonnet-5-6 (Default — Balanced Speed & Coding)",
+        tier: "balanced",
+      }),
+      Object.freeze({
+        id: "claude-haiku-5-5",
+        label: "claude-haiku-5-5 (Low-Cost — Fast & Retry-Friendly)",
+        tier: "low-cost",
+      }),
+      Object.freeze({
+        id: "claude-opus-5-6",
+        label: "claude-opus-5-6 (Heavy Coding & Reasoning)",
+        tier: "flagship",
+      }),
+    ]),
     requiresApiKey: true,
     setupSteps: Object.freeze([
       "Create an API key in the Anthropic Console.",
@@ -165,6 +292,33 @@ export const LLM_PROVIDERS = Object.freeze({
     label: "OpenAI-Compatible / Ollama / Proxy",
     defaultEndpoint: "http://localhost:11434/v1",
     defaultModel: "qwen2.5-coder",
+    models: Object.freeze([
+      Object.freeze({
+        id: "qwen2.5-coder",
+        label: "qwen2.5-coder (Default — Free Local Coding, 8–16 GB RAM)",
+        tier: "local",
+      }),
+      Object.freeze({
+        id: "qwen2.5-coder:14b",
+        label: "qwen2.5-coder:14b (Stronger Local Coding, 16–24 GB RAM)",
+        tier: "local",
+      }),
+      Object.freeze({
+        id: "qwen3-coder:30b",
+        label: "qwen3-coder:30b (Frontier Local Coding, 24–32 GB+ RAM)",
+        tier: "local",
+      }),
+      Object.freeze({
+        id: "deepseek-r1:8b",
+        label: "deepseek-r1:8b (Local Reasoning & Debugging)",
+        tier: "local",
+      }),
+      Object.freeze({
+        id: "llama3.1",
+        label: "llama3.1 (General-Purpose Local Fallback)",
+        tier: "local",
+      }),
+    ]),
     requiresApiKey: false,
     setupSteps: Object.freeze([
       "Install Ollama and pull the default coding model: ollama pull qwen2.5-coder",
@@ -177,6 +331,211 @@ export const LLM_PROVIDERS = Object.freeze({
       "Works with local Ollama (http://localhost:11434/v1) or any HTTPS OpenAI-compatible proxy.",
   }),
 });
+
+/** @type {readonly Readonly<LlmModelOption>[]} */
+const OPENROUTER_MODELS = Object.freeze([
+  Object.freeze({
+    id: "google/gemini-4-hydrogen",
+    label: "google/gemini-4-hydrogen (Gemini — Low-Cost / Balanced)",
+    tier: "low-cost",
+  }),
+  Object.freeze({
+    id: "openai/gpt-6-luna",
+    label: "openai/gpt-6-luna (OpenAI — Low-Cost, Retry-Friendly)",
+    tier: "low-cost",
+  }),
+  Object.freeze({
+    id: "anthropic/claude-haiku-5-5",
+    label: "anthropic/claude-haiku-5-5 (Claude — Low-Cost & Fast)",
+    tier: "low-cost",
+  }),
+  Object.freeze({
+    id: "qwen/qwen3-coder",
+    label: "qwen/qwen3-coder (Open-Weight Coding — Low-Cost)",
+    tier: "low-cost",
+  }),
+  Object.freeze({
+    id: "anthropic/claude-sonnet-5-6",
+    label: "anthropic/claude-sonnet-5-6 (Claude — Balanced Coding)",
+    tier: "balanced",
+  }),
+  Object.freeze({
+    id: "openai/gpt-6-sol",
+    label: "openai/gpt-6-sol (OpenAI — Balanced Coding)",
+    tier: "balanced",
+  }),
+]);
+
+/** @type {Readonly<Record<LlmModelTier, number>>} */
+const MODEL_TIER_RANK = Object.freeze({
+  free: 0,
+  local: 1,
+  "low-cost": 2,
+  balanced: 3,
+  flagship: 4,
+});
+
+function isOpenRouterEndpoint(endpointUrl) {
+  if (typeof endpointUrl !== "string" || !endpointUrl.trim()) return false;
+  try {
+    const hostname = new URL(endpointUrl.trim()).hostname.toLowerCase();
+    return hostname === "openrouter.ai" || hostname.endsWith(".openrouter.ai");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Returns the curated tiered model presets for a provider and endpoint URL.
+ *
+ * @param {string} providerId
+ * @param {string} [endpointUrl=""]
+ * @returns {readonly Readonly<LlmModelOption>[]}
+ */
+export function getModelOptionsForEndpoint(providerId, endpointUrl = "") {
+  const safeId = Object.hasOwn(LLM_PROVIDERS, providerId)
+    ? /** @type {LlmProviderId} */ (providerId)
+    : "gemini";
+  if (safeId === "custom" && isOpenRouterEndpoint(endpointUrl)) {
+    return OPENROUTER_MODELS;
+  }
+  return LLM_PROVIDERS[safeId].models;
+}
+
+/**
+ * Returns alternate preset models ranked by retry-friendliness (deprioritizing rate-limited models).
+ *
+ * @param {string} providerId
+ * @param {string} currentModel
+ * @param {string} [endpointUrl=""]
+ * @param {LlmSessionUsageSnapshot | null} [usageSnapshot=null]
+ * @returns {Readonly<LlmModelOption>[]}
+ */
+export function suggestFallbackModels(
+  providerId,
+  currentModel,
+  endpointUrl = "",
+  usageSnapshot = null,
+) {
+  const safeId = Object.hasOwn(LLM_PROVIDERS, providerId)
+    ? /** @type {LlmProviderId} */ (providerId)
+    : "gemini";
+  const rawCurrent = typeof currentModel === "string" ? currentModel.trim() : "";
+  const normalizedCurrent = safeId === "gemini" ? rawCurrent.replace(/^models\//i, "") : rawCurrent;
+  const rateLimitedByModel = new Map();
+  if (usageSnapshot && Array.isArray(usageSnapshot.byModel)) {
+    for (const entry of usageSnapshot.byModel) {
+      if (entry && entry.provider === safeId && typeof entry.model === "string") {
+        rateLimitedByModel.set(entry.model, Number(entry.rateLimited) || 0);
+      }
+    }
+  }
+
+  return getModelOptionsForEndpoint(safeId, endpointUrl)
+    .map((option, index) => ({ option, index }))
+    .filter(({ option }) => option.id !== normalizedCurrent)
+    .sort((a, b) => {
+      const aHits = (rateLimitedByModel.get(a.option.id) ?? 0) > 0 ? 1 : 0;
+      const bHits = (rateLimitedByModel.get(b.option.id) ?? 0) > 0 ? 1 : 0;
+      if (aHits !== bHits) return aHits - bHits;
+      const aTier = MODEL_TIER_RANK[a.option.tier] ?? 99;
+      const bTier = MODEL_TIER_RANK[b.option.tier] ?? 99;
+      if (aTier !== bTier) return aTier - bTier;
+      return a.index - b.index;
+    })
+    .map(({ option }) => option);
+}
+
+/**
+ * Creates an in-memory per-session LLM HTTP request usage tracker.
+ *
+ * @returns {LlmSessionUsageTracker}
+ */
+export function createLlmSessionUsageTracker() {
+  /** @type {Map<string, LlmModelSessionUsage>} */
+  const entries = new Map();
+  let totalRequests = 0;
+  /** @type {LlmSessionUsageSnapshot["lastRateLimited"]} */
+  let lastRateLimited = null;
+
+  function getSnapshot() {
+    return {
+      totalRequests,
+      byModel: Array.from(entries.values(), (entry) => ({ ...entry })),
+      lastRateLimited: lastRateLimited ? { ...lastRateLimited } : null,
+    };
+  }
+
+  function record({ provider, model, status, reason = null, retryAfterSeconds = null }) {
+    const key = `${provider}::${model}`;
+    const now = Date.now();
+    const current = entries.get(key) ?? {
+      provider,
+      model,
+      requests: 0,
+      succeeded: 0,
+      rateLimited: 0,
+      lastStatus: status,
+      lastLimitReason: null,
+      retryAfterSeconds: null,
+      lastRequestAt: now,
+    };
+    current.requests += 1;
+    totalRequests += 1;
+    current.lastStatus = status;
+    current.lastRequestAt = now;
+    if (status === "ok") {
+      current.succeeded += 1;
+    } else if (status === "rate_limited") {
+      current.rateLimited += 1;
+      const cleanReason = typeof reason === "string" && reason.trim()
+        ? reason.trim()
+        : "Rate limit exceeded";
+      const cleanRetry = typeof retryAfterSeconds === "number" && Number.isFinite(retryAfterSeconds)
+        ? retryAfterSeconds
+        : null;
+      current.lastLimitReason = cleanReason;
+      current.retryAfterSeconds = cleanRetry;
+      lastRateLimited = {
+        provider,
+        model,
+        reason: cleanReason,
+        retryAfterSeconds: cleanRetry,
+        at: now,
+      };
+    }
+    entries.set(key, current);
+    return getSnapshot();
+  }
+
+  function reset() {
+    entries.clear();
+    totalRequests = 0;
+    lastRateLimited = null;
+  }
+
+  return { record, getSnapshot, reset };
+}
+
+const defaultSessionUsageTracker = createLlmSessionUsageTracker();
+
+/**
+ * Returns a snapshot of in-memory LLM HTTP requests recorded in this session.
+ *
+ * @returns {LlmSessionUsageSnapshot}
+ */
+export function getSessionLlmUsage() {
+  return defaultSessionUsageTracker.getSnapshot();
+}
+
+/**
+ * Clears all in-memory LLM HTTP request counts recorded in this session.
+ *
+ * @returns {void}
+ */
+export function resetSessionLlmUsage() {
+  defaultSessionUsageTracker.reset();
+}
 
 const LEGACY_MODEL_MIGRATIONS = Object.freeze({
   gemini: Object.freeze({
@@ -430,6 +789,31 @@ export function extractTextFromProviderResponse(provider, data) {
   return "";
 }
 
+function parseRetryAfterSeconds(headers) {
+  const raw = headers && typeof headers.get === "function" ? headers.get("retry-after") : null;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!/^\d+(?:\.\d+)?$/.test(trimmed)) return null;
+  const secs = Math.ceil(Number(trimmed));
+  return Number.isFinite(secs) && secs >= 0 ? secs : null;
+}
+
+function isCanonicalRateLimitResponse(status, data) {
+  if (status === 429 || status === 529 || status === 402) return true;
+  const errObj = data && typeof data === "object" && data.error && typeof data.error === "object"
+    ? data.error
+    : null;
+  if (!errObj) return false;
+  return (
+    errObj.status === "RESOURCE_EXHAUSTED" ||
+    errObj.code === "rate_limit_exceeded" ||
+    errObj.code === "insufficient_quota" ||
+    errObj.type === "insufficient_quota" ||
+    errObj.type === "rate_limit_error" ||
+    errObj.type === "overloaded_error"
+  );
+}
+
 async function executeLlmRequest({
   config,
   messages,
@@ -439,12 +823,16 @@ async function executeLlmRequest({
   maxTokens,
   temperature = undefined,
   thinkingLevel = undefined,
+  usageTracker = defaultSessionUsageTracker,
 }) {
   if (typeof fetchFn !== "function") {
     return { ok: false, code: "NETWORK", error: "fetch API is unavailable." };
   }
 
   const cleanConfig = sanitizeLlmConfig(config);
+  const tracker = usageTracker && typeof usageTracker.record === "function"
+    ? usageTracker
+    : defaultSessionUsageTracker;
   let req;
   try {
     req = buildProviderRequest(cleanConfig, messages, { maxTokens, temperature, thinkingLevel });
@@ -502,6 +890,31 @@ async function executeLlmRequest({
         data?.message ||
         res.statusText ||
         `HTTP ${res.status}`;
+      if (isCanonicalRateLimitResponse(res.status, data)) {
+        const retryAfterSeconds = parseRetryAfterSeconds(res.headers);
+        const errorMsg = `Rate limit exceeded (${res.status}): ${apiMsg}`;
+        tracker.record({
+          provider: cleanConfig.provider,
+          model: cleanConfig.model,
+          status: "rate_limited",
+          reason: errorMsg,
+          retryAfterSeconds,
+        });
+        return {
+          ok: false,
+          code: "RATE_LIMIT",
+          limitReached: true,
+          retryAfterSeconds,
+          error: errorMsg,
+          provider: cleanConfig.provider,
+          model: cleanConfig.model,
+        };
+      }
+      tracker.record({
+        provider: cleanConfig.provider,
+        model: cleanConfig.model,
+        status: "error",
+      });
       if (res.status === 401 || res.status === 403) {
         return {
           ok: false,
@@ -509,18 +922,25 @@ async function executeLlmRequest({
           error: `Authentication failed (${res.status}): ${apiMsg}`,
         };
       }
-      if (res.status === 429) {
-        return { ok: false, code: "RATE_LIMIT", error: `Rate limit exceeded (429): ${apiMsg}` };
-      }
       return { ok: false, code: "HTTP_ERROR", error: `Provider error (${res.status}): ${apiMsg}` };
     }
 
     if (!data || typeof data !== "object") {
+      tracker.record({
+        provider: cleanConfig.provider,
+        model: cleanConfig.model,
+        status: "error",
+      });
       return { ok: false, code: "INVALID_RESPONSE", error: "Provider returned malformed JSON." };
     }
 
     const rawText = extractTextFromProviderResponse(cleanConfig.provider, data);
     if (!rawText) {
+      tracker.record({
+        provider: cleanConfig.provider,
+        model: cleanConfig.model,
+        status: "error",
+      });
       if (
         cleanConfig.provider === "gemini" &&
         data?.candidates?.[0]?.finishReason === "MAX_TOKENS"
@@ -535,8 +955,18 @@ async function executeLlmRequest({
       return { ok: false, code: "EMPTY_RESPONSE", error: "Provider returned an empty response." };
     }
 
+    tracker.record({
+      provider: cleanConfig.provider,
+      model: cleanConfig.model,
+      status: "ok",
+    });
     return { ok: true, rawText };
   } catch (err) {
+    tracker.record({
+      provider: cleanConfig.provider,
+      model: cleanConfig.model,
+      status: "error",
+    });
     if (externalAborted || (signal?.aborted && !timedOut)) {
       return { ok: false, code: "ABORTED", error: "Generation cancelled." };
     }
@@ -569,6 +999,7 @@ export async function refineShaderPrompt({
   signal = null,
   fetchFn = globalThis.fetch,
   timeoutMs = 45000,
+  usageTracker = defaultSessionUsageTracker,
 }) {
   const safePrompt = sanitizePromptDescription(prompt);
   if (!safePrompt) {
@@ -589,6 +1020,7 @@ export async function refineShaderPrompt({
     maxTokens: isGemini ? 2048 : 1024,
     temperature: 0.65,
     thinkingLevel: isGemini ? "LOW" : undefined,
+    usageTracker,
   });
 
   if (!response.ok) {
@@ -623,6 +1055,7 @@ export async function generateShader({
   signal = null,
   fetchFn = globalThis.fetch,
   timeoutMs = 45000,
+  usageTracker = defaultSessionUsageTracker,
 }) {
   const safePrompt = sanitizePromptDescription(prompt);
   if (!safePrompt && !repairContext) {
@@ -643,6 +1076,7 @@ export async function generateShader({
       signal,
       fetchFn,
       timeoutMs,
+      usageTracker,
     });
 
     if (signal?.aborted) {
@@ -682,6 +1116,7 @@ export async function generateShader({
     timeoutMs,
     maxTokens: 8192,
     thinkingLevel: isGemini ? "MEDIUM" : undefined,
+    usageTracker,
   });
 
   if (!response.ok) {
@@ -718,6 +1153,7 @@ export async function testLlmConnection({
   signal = null,
   fetchFn = globalThis.fetch,
   timeoutMs = 15000,
+  usageTracker = defaultSessionUsageTracker,
 }) {
   const isGemini = sanitizeLlmConfig(config).provider === "gemini";
   const res = await executeLlmRequest({
@@ -731,6 +1167,7 @@ export async function testLlmConnection({
     timeoutMs,
     maxTokens: 256,
     thinkingLevel: isGemini ? "LOW" : undefined,
+    usageTracker,
   });
   if (!res.ok) {
     return res;

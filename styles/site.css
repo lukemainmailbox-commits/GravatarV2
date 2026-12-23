@@ -832,6 +832,34 @@ textarea {
   display: none;
 }
 
+.llm-limit-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.llm-limit-banner[hidden] {
+  display: none;
+}
+
+.llm-limit-banner-text,
+.llm-limit-banner-hint {
+  margin: 0;
+}
+
+.llm-limit-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .glsl-details {
   border-top: 1px solid var(--border-subtle);
   padding-top: 8px;
@@ -1282,6 +1310,7 @@ footer.hint {
   .profile-bar,
   .glsl-details,
   .llm-guide,
+  .llm-limit-banner,
   .custom-error-banner,
   .hero,
   .install-card,

@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import {
   buildProviderRequest,
+  createLlmSessionUsageTracker,
+  CUSTOM_MODEL_OPTION_VALUE,
   extractTextFromProviderResponse,
   generateShader,
+  getModelOptionsForEndpoint,
+  getSessionLlmUsage,
   LLM_PROVIDERS,
   refineShaderPrompt,
+  resetSessionLlmUsage,
   sanitizeLlmConfig,
+  suggestFallbackModels,
   testLlmConnection,
 } from "../src/llm/shader-llm-client.js";
 import { PROMPT_REFINEMENT_SYSTEM_PROMPT, SHADER_SYSTEM_PROMPT } from "../src/llm/shader-prompt.js";
@@ -895,5 +901,330 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     assert.equal(bodies[0].temperature, 0.65);
     assert.equal(bodies[1].max_completion_tokens, 8192);
     assert.equal(bodies[1].temperature, 0.35);
+  }
+});
+
+Deno.test("LLM_PROVIDERS.models, CUSTOM_MODEL_OPTION_VALUE, and getModelOptionsForEndpoint expose curated tiered presets", () => {
+  assert.equal(CUSTOM_MODEL_OPTION_VALUE, "__custom__");
+
+  const expectedByProvider = {
+    gemini: [
+      ["gemini-4-hydrogen", "free"],
+      ["gemini-3.8-flash", "free"],
+      ["gemini-3.5-flash-lite", "free"],
+      ["gemini-4-neon", "balanced"],
+      ["gemini-4-carbon", "flagship"],
+    ],
+    openai: [
+      ["gpt-6-luna", "low-cost"],
+      ["gpt-5-nano", "low-cost"],
+      ["gpt-5-mini", "low-cost"],
+      ["gpt-6-sol", "balanced"],
+      ["gpt-6-astra", "flagship"],
+    ],
+    anthropic: [
+      ["claude-sonnet-5-6", "balanced"],
+      ["claude-haiku-5-5", "low-cost"],
+      ["claude-opus-5-6", "flagship"],
+    ],
+    custom: [
+      ["qwen2.5-coder", "local"],
+      ["qwen2.5-coder:14b", "local"],
+      ["qwen3-coder:30b", "local"],
+      ["deepseek-r1:8b", "local"],
+      ["llama3.1", "local"],
+    ],
+  };
+
+  for (const [providerId, expected] of Object.entries(expectedByProvider)) {
+    const meta = LLM_PROVIDERS[providerId];
+    assert.equal(meta.models[0].id, meta.defaultModel);
+    assert.deepEqual(
+      meta.models.map((m) => [m.id, m.tier]),
+      expected,
+    );
+    const resolved = getModelOptionsForEndpoint(providerId, meta.defaultEndpoint);
+    assert.deepEqual(
+      resolved.map((m) => [m.id, m.tier]),
+      expected,
+    );
+    assert.equal(resolved.some((m) => m.id === CUSTOM_MODEL_OPTION_VALUE), false);
+  }
+
+  for (const m of LLM_PROVIDERS.gemini.models) {
+    assert.match(m.id, /^gemini-(?:3|4|helium)/i);
+  }
+  for (const m of LLM_PROVIDERS.openai.models) {
+    assert.match(m.id, /^(?:o[134]|gpt-5|gpt-6)/i);
+  }
+
+  const expectedOpenRouter = [
+    ["google/gemini-4-hydrogen", "low-cost"],
+    ["openai/gpt-6-luna", "low-cost"],
+    ["anthropic/claude-haiku-5-5", "low-cost"],
+    ["qwen/qwen3-coder", "low-cost"],
+    ["anthropic/claude-sonnet-5-6", "balanced"],
+    ["openai/gpt-6-sol", "balanced"],
+  ];
+  for (const url of ["https://openrouter.ai/api/v1", "https://api.openrouter.ai/v1"]) {
+    const opts = getModelOptionsForEndpoint("custom", url);
+    assert.deepEqual(
+      opts.map((m) => [m.id, m.tier]),
+      expectedOpenRouter,
+    );
+    assert.equal(opts.some((m) => m.id === CUSTOM_MODEL_OPTION_VALUE), false);
+  }
+
+  // Malformed/empty/null endpointUrl and unknown provider fall back cleanly
+  assert.deepEqual(
+    getModelOptionsForEndpoint("custom", "not a url").map((m) => m.id),
+    LLM_PROVIDERS.custom.models.map((m) => m.id),
+  );
+  assert.deepEqual(
+    getModelOptionsForEndpoint("custom", "").map((m) => m.id),
+    LLM_PROVIDERS.custom.models.map((m) => m.id),
+  );
+  assert.deepEqual(
+    getModelOptionsForEndpoint("custom", /** @type {any} */ (null)).map((m) => m.id),
+    LLM_PROVIDERS.custom.models.map((m) => m.id),
+  );
+  assert.deepEqual(
+    getModelOptionsForEndpoint("unknown-provider", "https://example.com").map((m) => m.id),
+    LLM_PROVIDERS.gemini.models.map((m) => m.id),
+  );
+});
+
+Deno.test("suggestFallbackModels excludes current model, ranks by tier, and deprioritizes rate-limited models", () => {
+  const geminiSuggestions = suggestFallbackModels(
+    "gemini",
+    "gemini-4-hydrogen",
+    "",
+    null,
+  );
+  assert.equal(geminiSuggestions.some((m) => m.id === "gemini-4-hydrogen"), false);
+  assert.deepEqual(
+    geminiSuggestions.map((m) => m.id),
+    ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-neon", "gemini-4-carbon"],
+  );
+
+  // Leading models/ prefix is normalized
+  const prefixed = suggestFallbackModels("gemini", "models/gemini-4-hydrogen");
+  assert.equal(prefixed.some((m) => m.id === "gemini-4-hydrogen"), false);
+
+  // Anthropic puts low-cost haiku ahead of flagship opus when balanced sonnet is current
+  const anthSuggestions = suggestFallbackModels("anthropic", "claude-sonnet-5-6");
+  assert.deepEqual(
+    anthSuggestions.map((m) => m.id),
+    ["claude-haiku-5-5", "claude-opus-5-6"],
+  );
+
+  // Deprioritize models that already hit rate limits in the current session
+  const withLimits = suggestFallbackModels("gemini", "gemini-4-hydrogen", "", {
+    totalRequests: 5,
+    byModel: [
+      {
+        provider: "gemini",
+        model: "gemini-3.8-flash",
+        requests: 2,
+        succeeded: 0,
+        rateLimited: 2,
+        lastStatus: "rate_limited",
+        lastLimitReason: "Rate limit exceeded (429)",
+        retryAfterSeconds: 30,
+        lastRequestAt: 1,
+      },
+    ],
+    lastRateLimited: null,
+  });
+  assert.equal(withLimits[0].id, "gemini-3.5-flash-lite");
+  assert.equal(withLimits.at(-1)?.id, "gemini-3.8-flash");
+});
+
+Deno.test("createLlmSessionUsageTracker, getSessionLlmUsage, and resetSessionLlmUsage track attempts strictly in memory", async () => {
+  resetSessionLlmUsage();
+  assert.equal(getSessionLlmUsage().totalRequests, 0);
+  assert.deepEqual(getSessionLlmUsage().byModel, []);
+  assert.equal(getSessionLlmUsage().lastRateLimited, null);
+
+  // Default module tracker records testLlmConnection
+  const defaultOk = await testLlmConnection({
+    config: { provider: "openai", apiKey: "k", model: "gpt-6-luna" },
+    fetchFn: async () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: "OK" } }] }), { status: 200 }),
+  });
+  assert.equal(defaultOk.ok, true);
+  assert.equal(getSessionLlmUsage().totalRequests, 1);
+  assert.equal(getSessionLlmUsage().byModel[0].model, "gpt-6-luna");
+  assert.equal(getSessionLlmUsage().byModel[0].succeeded, 1);
+  resetSessionLlmUsage();
+  assert.equal(getSessionLlmUsage().totalRequests, 0);
+
+  // Injectable tracker isolates state from default module tracker
+  const tracker = createLlmSessionUsageTracker();
+  for (let i = 0; i < 12; i++) {
+    const res = await testLlmConnection({
+      config: { provider: "gemini", apiKey: "k", model: "gemini-4-hydrogen" },
+      usageTracker: tracker,
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: "OK" }] } }] }),
+          { status: 200 },
+        ),
+    });
+    assert.equal(res.ok, true);
+  }
+  const highSnap = tracker.getSnapshot();
+  assert.equal(highSnap.totalRequests, 12);
+  assert.equal(highSnap.byModel[0].requests, 12);
+  assert.equal(highSnap.byModel[0].succeeded, 12);
+  assert.equal(highSnap.byModel[0].rateLimited, 0);
+  assert.equal(highSnap.byModel[0].lastStatus, "ok");
+  assert.equal(highSnap.lastRateLimited, null);
+  assert.equal(getSessionLlmUsage().totalRequests, 0);
+
+  // Regular 401/500 errors increment requests with lastStatus "error" and rateLimited 0
+  await testLlmConnection({
+    config: { provider: "openai", apiKey: "k", model: "gpt-5-nano" },
+    usageTracker: tracker,
+    fetchFn: async () =>
+      new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 }),
+  });
+  await testLlmConnection({
+    config: { provider: "openai", apiKey: "k", model: "gpt-5-nano" },
+    usageTracker: tracker,
+    fetchFn: async () =>
+      new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 }),
+  });
+  const errEntry = tracker.getSnapshot().byModel.find((e) => e.model === "gpt-5-nano");
+  assert.ok(errEntry);
+  assert.equal(errEntry.requests, 2);
+  assert.equal(errEntry.succeeded, 0);
+  assert.equal(errEntry.rateLimited, 0);
+  assert.equal(errEntry.lastStatus, "error");
+  assert.equal(tracker.getSnapshot().lastRateLimited, null);
+
+  tracker.reset();
+  assert.equal(tracker.getSnapshot().totalRequests, 0);
+});
+
+Deno.test("executeLlmRequest detects canonical 429/529/402 and structured rate-limit payloads and parses Retry-After safely", async () => {
+  // HTTP 429 with numeric Retry-After
+  {
+    const tracker = createLlmSessionUsageTracker();
+    const res = await generateShader({
+      config: { provider: "gemini", apiKey: "k", model: "gemini-4-hydrogen" },
+      prompt: "Neon fox",
+      usageTracker: tracker,
+      fetchFn: async () =>
+        new Response(JSON.stringify({ error: { message: "Quota hit" } }), {
+          status: 429,
+          headers: { "Retry-After": "30" },
+        }),
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.code, "RATE_LIMIT");
+      assert.equal(res.limitReached, true);
+      assert.equal(res.retryAfterSeconds, 30);
+      assert.equal(res.provider, "gemini");
+      assert.equal(res.model, "gemini-4-hydrogen");
+    }
+    const snap = tracker.getSnapshot();
+    assert.equal(snap.lastRateLimited?.provider, "gemini");
+    assert.equal(snap.lastRateLimited?.model, "gemini-4-hydrogen");
+    assert.equal(snap.lastRateLimited?.retryAfterSeconds, 30);
+    assert.equal(snap.byModel[0].rateLimited, 1);
+    assert.equal(snap.byModel[0].lastStatus, "rate_limited");
+  }
+
+  const canonicalCases = [
+    {
+      label: "HTTP 529 Anthropic overloaded",
+      config: { provider: "anthropic", apiKey: "k", model: "claude-sonnet-5-6" },
+      status: 529,
+      body: { error: { message: "Overloaded" } },
+      retryAfter: "15",
+      expectedRetry: 15,
+    },
+    {
+      label: "HTTP 402 OpenRouter credit limit",
+      config: {
+        provider: "custom",
+        endpointUrl: "https://openrouter.ai/api/v1",
+        apiKey: "k",
+        model: "qwen/qwen3-coder",
+      },
+      status: 402,
+      body: { error: { message: "Insufficient credits" } },
+      retryAfter: null,
+      expectedRetry: null,
+    },
+    {
+      label: "Gemini RESOURCE_EXHAUSTED on non-429",
+      config: { provider: "gemini", apiKey: "k", model: "gemini-4-hydrogen" },
+      status: 403,
+      body: { error: { status: "RESOURCE_EXHAUSTED", message: "Quota exhausted" } },
+      retryAfter: "not-a-number",
+      expectedRetry: null,
+    },
+    {
+      label: "OpenAI rate_limit_exceeded code on non-429",
+      config: { provider: "openai", apiKey: "k", model: "gpt-6-luna" },
+      status: 500,
+      body: { error: { code: "rate_limit_exceeded", message: "Too fast" } },
+      retryAfter: "-5",
+      expectedRetry: null,
+    },
+    {
+      label: "OpenAI insufficient_quota code",
+      config: { provider: "openai", apiKey: "k", model: "gpt-6-luna" },
+      status: 400,
+      body: { error: { code: "insufficient_quota", message: "Quota exceeded" } },
+      retryAfter: "Wed, 21 Oct 2026 07:28:00 GMT",
+      expectedRetry: null,
+    },
+    {
+      label: "OpenAI insufficient_quota type",
+      config: { provider: "openai", apiKey: "k", model: "gpt-6-luna" },
+      status: 400,
+      body: { error: { type: "insufficient_quota", message: "Quota exceeded" } },
+      retryAfter: null,
+      expectedRetry: null,
+    },
+    {
+      label: "Anthropic rate_limit_error type",
+      config: { provider: "anthropic", apiKey: "k", model: "claude-sonnet-5-6" },
+      status: 400,
+      body: { error: { type: "rate_limit_error", message: "Rate limited" } },
+      retryAfter: null,
+      expectedRetry: null,
+    },
+    {
+      label: "Anthropic overloaded_error type",
+      config: { provider: "anthropic", apiKey: "k", model: "claude-sonnet-5-6" },
+      status: 503,
+      body: { error: { type: "overloaded_error", message: "Overloaded" } },
+      retryAfter: null,
+      expectedRetry: null,
+    },
+  ];
+
+  for (const tc of canonicalCases) {
+    const tracker = createLlmSessionUsageTracker();
+    const headers = tc.retryAfter ? { "Retry-After": tc.retryAfter } : undefined;
+    const res = await testLlmConnection({
+      config: tc.config,
+      usageTracker: tracker,
+      fetchFn: async () => new Response(JSON.stringify(tc.body), { status: tc.status, headers }),
+    });
+    assert.equal(res.ok, false, tc.label);
+    if (!res.ok) {
+      assert.equal(res.code, "RATE_LIMIT", tc.label);
+      assert.equal(res.limitReached, true, tc.label);
+      assert.equal(res.retryAfterSeconds, tc.expectedRetry, tc.label);
+      assert.equal(res.provider, tc.config.provider, tc.label);
+      assert.equal(res.model, tc.config.model, tc.label);
+    }
+    assert.equal(tracker.getSnapshot().byModel[0].rateLimited, 1, tc.label);
   }
 });

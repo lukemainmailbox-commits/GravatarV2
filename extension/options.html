@@ -91,7 +91,11 @@
         <input id="llm-endpoint" type="url" placeholder="https://generativelanguage.googleapis.com/v1beta" />
       </div>
       <div class="control-row">
-        <label for="llm-model">Model</label>
+        <label for="llm-model-select">Model</label>
+        <select id="llm-model-select"></select>
+      </div>
+      <div id="llm-model-custom-row" class="control-row" hidden>
+        <label for="llm-model">Custom Model ID</label>
         <input id="llm-model" type="text" placeholder="gemini-4-hydrogen" />
       </div>
       <div class="control-row">
@@ -103,6 +107,8 @@
         <button id="llm-test-btn" type="button" class="action-btn">Test Connection</button>
         <button id="llm-clear-key-btn" type="button" class="action-btn">Clear API Key</button>
       </div>
+      <div id="llm-usage-status" class="hint-line" role="status" aria-live="polite"></div>
+      <div id="llm-rate-limit-banner" class="llm-limit-banner" role="alert" hidden></div>
       <div id="llm-status" class="hint-line" role="status" aria-live="polite"></div>
     </section>
 
