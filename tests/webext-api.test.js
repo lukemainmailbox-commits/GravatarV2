@@ -21,6 +21,7 @@ import {
   saveCustomShaderRecord,
   saveLlmConfig,
   saveStoredAvatarSettings,
+  sanitizeCustomGenState,
   subscribeAvatarSettingsChanges,
   updateExtensionBadge,
 } from "../src/extension/webext-api.js";
@@ -410,6 +411,11 @@ Deno.test("custom GLSL and LLM credentials stay strictly in storage.local (never
   await saveCustomGenState({ status: "generating", requestId: "req-1", prompt: "Fox" }, root);
   assert.equal(sessionMem.get(CUSTOM_GEN_STATE_KEY).status, "generating");
   assert.equal((await loadCustomGenState(root)).requestId, "req-1");
+
+  const refining = sanitizeCustomGenState({ status: "refining", requestId: "req-2", prompt: "Fox" });
+  assert.equal(refining.status, "refining");
+  assert.equal(refining.requestId, "req-2");
+  assert.equal(sanitizeCustomGenState({ status: "unknown" }).status, "idle");
 });
 
 Deno.test("normalizeLlmOriginPattern, hasLlmHostPermission, and requestLlmHostPermission validate URLs and invoke permissions API", async () => {

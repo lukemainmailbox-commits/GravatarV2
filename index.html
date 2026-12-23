@@ -1197,9 +1197,20 @@
       getCompiledShader: () => engine.getCustomShader(),
       getTitleFallback: () => customMeta.title,
       loadLlmConfig: async () => llmForm.readConfig(),
-      requestGenerate: ({ prompt }) => llmRunner.generate({ prompt }),
-      requestRepair: ({ prompt, brokenGlsl, compilerError, attempt }) =>
-        llmRunner.repair({ prompt, brokenGlsl, compilerError, attempt }),
+      requestGenerate: ({ prompt }) =>
+        llmRunner.generate({
+          prompt,
+          onStageChange: (stage) => {
+            const current = customPanel.getGenState();
+            if (current.status === "refining" || current.status === "generating") {
+              customGenState = { ...current, status: stage };
+              customPanel.setGenState(customGenState);
+              customPanel.syncUI();
+            }
+          },
+        }),
+      requestRepair: ({ prompt, brokenGlsl, compilerError, attempt, refinedPrompt }) =>
+        llmRunner.repair({ prompt, brokenGlsl, compilerError, attempt, refinedPrompt }),
       requestCancel: async () => {
         llmRunner.cancel();
       },

@@ -126,6 +126,16 @@ Deno.test("extension/page-bridge.js does not bundle unused createAudioCaptureCon
     "extension/page-bridge.js must never bundle LLM prompt builders"
   );
   assert.equal(
+    bundle.includes("PROMPT_REFINEMENT_SYSTEM_PROMPT"),
+    false,
+    "extension/page-bridge.js must never bundle PROMPT_REFINEMENT_SYSTEM_PROMPT"
+  );
+  assert.equal(
+    bundle.includes("refineShaderPrompt"),
+    false,
+    "extension/page-bridge.js must never bundle refineShaderPrompt"
+  );
+  assert.equal(
     bundle.includes("createCustomShaderPanel"),
     false,
     "extension/page-bridge.js must never bundle createCustomShaderPanel"

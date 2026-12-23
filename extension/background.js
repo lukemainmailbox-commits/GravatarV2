@@ -49,13 +49,32 @@ async function handleGenerateOrRepair(message, isRepair) {
     : `gen-${Date.now()}`;
   const prompt = typeof message.prompt === "string" ? message.prompt : "";
   const attempt = typeof message.attempt === "number" ? message.attempt : 1;
+  const incomingRefinedPrompt = typeof message.refinedPrompt === "string" ? message.refinedPrompt : "";
   const controller = new AbortController();
   activeJob = { requestId, controller };
+  let stageSaveChain = Promise.resolve();
+
+  const persistStage = (stage) => {
+    if (controller.signal.aborted || activeJob?.requestId !== requestId) return;
+    stageSaveChain = stageSaveChain
+      .then(() => {
+        if (controller.signal.aborted || activeJob?.requestId !== requestId) return;
+        return saveCustomGenState({
+          status: stage,
+          requestId,
+          attempt,
+          error: "",
+          candidateGlsl: "",
+          prompt,
+        });
+      })
+      .catch(() => {});
+  };
 
   try {
     const config = await loadLlmConfig();
     await saveCustomGenState({
-      status: isRepair ? "repairing" : "generating",
+      status: isRepair ? "repairing" : "refining",
       requestId,
       attempt,
       error: "",
@@ -66,6 +85,8 @@ async function handleGenerateOrRepair(message, isRepair) {
     let result = await generateShader({
       config,
       prompt,
+      refinedPrompt: isRepair ? incomingRefinedPrompt : "",
+      onStageChange: isRepair ? null : persistStage,
       repairContext: isRepair
         ? {
             brokenGlsl: String(message.brokenGlsl ?? ""),
@@ -75,6 +96,13 @@ async function handleGenerateOrRepair(message, isRepair) {
         : null,
       signal: controller.signal,
     });
+
+    let effectiveRefinedPrompt =
+      typeof result.refinedPrompt === "string" && result.refinedPrompt
+        ? result.refinedPrompt
+        : incomingRefinedPrompt;
+
+    await stageSaveChain;
 
     if (
       !isRepair &&
@@ -94,6 +122,7 @@ async function handleGenerateOrRepair(message, isRepair) {
       result = await generateShader({
         config,
         prompt,
+        refinedPrompt: effectiveRefinedPrompt,
         repairContext: {
           brokenGlsl: result.rawGlsl,
           compilerError: result.error,
@@ -101,6 +130,9 @@ async function handleGenerateOrRepair(message, isRepair) {
         },
         signal: controller.signal,
       });
+      if (typeof result.refinedPrompt === "string" && result.refinedPrompt) {
+        effectiveRefinedPrompt = result.refinedPrompt;
+      }
     }
 
     if (activeJob?.requestId === requestId) {
@@ -116,7 +148,7 @@ async function handleGenerateOrRepair(message, isRepair) {
         candidateGlsl: result.glsl,
         prompt,
       });
-      return { ok: true, glsl: result.glsl, requestId };
+      return { ok: true, glsl: result.glsl, refinedPrompt: effectiveRefinedPrompt, requestId };
     }
 
     if (result.code === "ABORTED") {

@@ -56,7 +56,7 @@ import {
  * @property {() => string} [getTitleFallback]
  * @property {() => Promise<any>} loadLlmConfig
  * @property {(params: { requestId: string, prompt: string }) => Promise<any>} requestGenerate
- * @property {(params: { requestId: string, prompt: string, brokenGlsl: string, compilerError: string, attempt: number }) => Promise<any>} requestRepair
+ * @property {(params: { requestId: string, prompt: string, brokenGlsl: string, compilerError: string, attempt: number, refinedPrompt?: string }) => Promise<any>} requestRepair
  * @property {() => Promise<any>} requestCancel
  * @property {(record: CustomShaderRecordState) => Promise<CustomShaderRecordState>} saveRecord
  * @property {(state: CustomGenStateSnapshot) => Promise<CustomGenStateSnapshot>} saveGenState
@@ -86,7 +86,7 @@ import {
  * @property {(next: string) => void} setPromptDraft
  * @property {() => string} getPromotedRequestId
  * @property {() => void} syncUI
- * @property {(candidateGlsl: string, promptText: string, requestId: string, attempt?: number) => Promise<{ ok: boolean, error?: string }>} compileAndPromoteCandidate
+ * @property {(candidateGlsl: string, promptText: string, requestId: string, attempt?: number, refinedPrompt?: string) => Promise<{ ok: boolean, error?: string }>} compileAndPromoteCandidate
  * @property {() => void} destroy
  */
 
@@ -124,13 +124,14 @@ import {
  * @property {() => any} getConfig
  * @property {typeof generateShader} [generateShaderFn]
  * @property {typeof testLlmConnection} [testConnectionFn]
+ * @property {((stage: "refining" | "generating") => void) | null} [onStageChange]
  */
 
 /**
  * In-page LLM execution handle returned by {@link createDirectLlmRunner}.
  * @typedef {Object} DirectLlmRunner
- * @property {(params: { prompt: string }) => Promise<any>} generate
- * @property {(params: { prompt: string, brokenGlsl: string, compilerError: string, attempt: number }) => Promise<any>} repair
+ * @property {(params: { prompt: string, onStageChange?: ((stage: "refining" | "generating") => void) | null }) => Promise<any>} generate
+ * @property {(params: { prompt: string, brokenGlsl: string, compilerError: string, attempt: number, refinedPrompt?: string }) => Promise<any>} repair
  * @property {(configOverride?: any) => Promise<any>} testConnection
  * @property {() => void} cancel
  * @property {() => void} destroy
@@ -358,6 +359,7 @@ export function createDirectLlmRunner(options) {
     getConfig,
     generateShaderFn = generateShader,
     testConnectionFn = testLlmConnection,
+    onStageChange = null,
   } = options;
 
   /** @type {AbortController | null} */
@@ -379,13 +381,14 @@ export function createDirectLlmRunner(options) {
     }
   }
 
-  async function generate({ prompt }) {
+  async function generate({ prompt, onStageChange: callOnStageChange = null }) {
     const controller = beginRequest();
     const config = sanitizeLlmConfig(getConfig());
     try {
       let result = await generateShaderFn({
         config,
         prompt,
+        onStageChange: callOnStageChange ?? onStageChange,
         signal: controller.signal,
       });
 
@@ -398,6 +401,7 @@ export function createDirectLlmRunner(options) {
         result = await generateShaderFn({
           config,
           prompt,
+          refinedPrompt: typeof result.refinedPrompt === "string" ? result.refinedPrompt : "",
           repairContext: {
             brokenGlsl: result.rawGlsl,
             compilerError: result.error,
@@ -413,13 +417,14 @@ export function createDirectLlmRunner(options) {
     }
   }
 
-  async function repair({ prompt, brokenGlsl, compilerError, attempt }) {
+  async function repair({ prompt, brokenGlsl, compilerError, attempt, refinedPrompt = "" }) {
     const controller = beginRequest();
     const config = sanitizeLlmConfig(getConfig());
     try {
       const result = await generateShaderFn({
         config,
         prompt,
+        refinedPrompt,
         repairContext: {
           brokenGlsl: String(brokenGlsl ?? ""),
           compilerError: String(compilerError ?? ""),
@@ -508,7 +513,11 @@ export function createCustomShaderPanel(options) {
   }
 
   function isBusy() {
-    return genState.status === "generating" || genState.status === "repairing";
+    return (
+      genState.status === "refining" ||
+      genState.status === "generating" ||
+      genState.status === "repairing"
+    );
   }
 
   function syncUI() {
@@ -526,6 +535,8 @@ export function createCustomShaderPanel(options) {
       el.generateBtn.disabled = busy;
       el.generateBtn.textContent = genState.status === "repairing"
         ? "Repairing..."
+        : genState.status === "refining"
+        ? "Refining..."
         : genState.status === "generating"
         ? "Generating..."
         : "Generate Avatar";
@@ -540,7 +551,9 @@ export function createCustomShaderPanel(options) {
       el.setupLlmBtn.hidden = isLlmConfigured(llmConfig);
     }
     if (el.genStatusEl) {
-      if (genState.status === "generating") {
+      if (genState.status === "refining") {
+        el.genStatusEl.textContent = "Refining avatar prompt for GLSL...";
+      } else if (genState.status === "generating") {
         el.genStatusEl.textContent = "Generating GLSL shader via LLM...";
       } else if (genState.status === "repairing") {
         el.genStatusEl.textContent = "Repairing GLSL compile errors...";
@@ -567,7 +580,13 @@ export function createCustomShaderPanel(options) {
     }
   }
 
-  async function compileAndPromoteCandidate(candidateGlsl, promptText, requestId, attempt = 0) {
+  async function compileAndPromoteCandidate(
+    candidateGlsl,
+    promptText,
+    requestId,
+    attempt = 0,
+    refinedPrompt = ""
+  ) {
     if (!candidateGlsl) {
       return { ok: false, error: "WebGL2 preview engine is unavailable." };
     }
@@ -624,12 +643,22 @@ export function createCustomShaderPanel(options) {
         brokenGlsl: candidateGlsl,
         compilerError,
         attempt: attempt + 1,
+        refinedPrompt,
       });
       if (destroyed) {
         return { ok: false, error: compilerError };
       }
       if (repairResp?.ok && repairResp.glsl) {
-        return await compileAndPromoteCandidate(repairResp.glsl, promptText, requestId, attempt + 1);
+        const nextRefined = typeof repairResp.refinedPrompt === "string" && repairResp.refinedPrompt
+          ? repairResp.refinedPrompt
+          : refinedPrompt;
+        return await compileAndPromoteCandidate(
+          repairResp.glsl,
+          promptText,
+          requestId,
+          attempt + 1,
+          nextRefined
+        );
       }
       const repairErr = repairResp?.error || compilerError;
       compileShader(record.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER);
@@ -707,7 +736,7 @@ export function createCustomShaderPanel(options) {
 
     const requestId = `gen-${Date.now()}`;
     genState = {
-      status: "generating",
+      status: "refining",
       requestId,
       attempt: 1,
       error: "",
@@ -741,7 +770,8 @@ export function createCustomShaderPanel(options) {
     }
 
     if (resp.ok && resp.glsl) {
-      await compileAndPromoteCandidate(resp.glsl, promptText, requestId, 0);
+      const refinedPrompt = typeof resp.refinedPrompt === "string" ? resp.refinedPrompt : "";
+      await compileAndPromoteCandidate(resp.glsl, promptText, requestId, 0, refinedPrompt);
       return;
     }
 
