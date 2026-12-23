@@ -300,3 +300,15 @@ deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js
 # Inspect generated JSDoc API reference
 deno doc src/audio-analysis.js src/audio-capture.js src/audio-gpu.js src/camera-capture.js src/camera-gpu.js src/pwa-register.js src/avatar-engine.js src/avatar-media-bridge.js src/avatar-settings.js src/shaders/avatar-shaders.js src/shaders/custom-shader-validator.js src/llm/shader-prompt.js src/llm/shader-llm-client.js src/extension/webext-api.js src/extension/popup-controller.js
 ```
+
+### Local Git Hooks (Pre-Push)
+
+Enable the version-controlled `pre-push` hook once per clone so every push runs `./build.sh` followed by `./test.sh --check` and aborts if either exits non-zero:
+
+```bash
+./setup-hooks.sh             # Configure core.hooksPath=.githooks and ensure executable bit
+./setup-hooks.sh --status    # Check active core.hooksPath and pre-push hook status
+./setup-hooks.sh --uninstall # Unset local core.hooksPath
+```
+
+Delete-only pushes (all-zero local OIDs) skip the checks automatically.
