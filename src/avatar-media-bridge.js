@@ -48,6 +48,7 @@ export const VIRTUAL_GROUP_ID = "shader-avatar-group";
  * @typedef {Object} AvatarBridgeStatus
  * @property {boolean} installed
  * @property {boolean} enabled
+ * @property {boolean} paused
  * @property {string} shader
  * @property {number} activeVideoSessions
  * @property {number} activeAudioPipelines
@@ -494,6 +495,7 @@ export function createAvatarMediaBridge(options) {
     const activeShaderAudioEnabled = settings[settings.shader]?.audioReactive !== false;
     const audioReactiveRunning = Boolean(
       settings.enabled &&
+      !settings.paused &&
       hasLivePipeline &&
       settings.audio.reactive &&
       activeShaderAudioEnabled &&
@@ -504,6 +506,7 @@ export function createAvatarMediaBridge(options) {
     return {
       installed,
       enabled: settings.enabled,
+      paused: settings.paused,
       shader: settings.shader,
       activeVideoSessions: videoSessions.size,
       activeAudioPipelines: audioSessions.size,

@@ -1808,3 +1808,132 @@ Deno.test("VIRTUAL_CAMERA_LABEL uses concise display name, needsPhysicalCamera s
 
   await bridge.uninstall();
 });
+
+Deno.test("bridge.getStatus() exposes paused, gates audioReactiveRunning, propagates paused to all sessions, and keeps shared camera warm", async () => {
+  const camTracks = [];
+  let camAcquires = 0;
+  const createdEngines = [];
+  const mediaDevices = {
+    async enumerateDevices() {
+      return [];
+    },
+    async getUserMedia(constraints) {
+      const tracks = [];
+      if (constraints.video) {
+        camAcquires++;
+        const t = makeFakeTrack("video", `hw-cam-${camAcquires}`);
+        camTracks.push(t);
+        tracks.push(t);
+      }
+      if (constraints.audio) {
+        tracks.push(makeFakeTrack("audio", "hw-mic-1"));
+      }
+      return makeFakeStream(tracks);
+    },
+  };
+
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: {
+      enabled: true,
+      paused: false,
+      camera: { enabled: true },
+      audio: { reactive: true, mode: "passthrough" },
+    },
+    createCanvasElement: () => ({ width: 0, height: 0 }),
+    createVideoElement: () => ({
+      muted: false,
+      playsInline: false,
+      autoplay: false,
+      readyState: 4,
+      videoWidth: 640,
+      videoHeight: 480,
+      srcObject: null,
+      play: async () => {},
+      pause: () => {},
+    }),
+    MediaStreamClass: /** @type {any} */ (function (tracks) {
+      return makeFakeStream(tracks);
+    }),
+    createEngine(_canvas, opts) {
+      const outTrack = makeFakeTrack("video", `av-vid-pause-${createdEngines.length + 1}`);
+      const eng = {
+        settings: opts.initialSettings,
+        setSettings(next) {
+          eng.settings = next;
+        },
+        setAudioReader() {},
+        setCameraVideo() {},
+        start() {},
+        captureStream: () => makeFakeStream([outTrack]),
+        dispose() {},
+      };
+      createdEngines.push(eng);
+      return /** @type {any} */ (eng);
+    },
+    createAudioPipeline(stream, opts) {
+      const outTrack = makeFakeTrack("audio", "av-aud-pause");
+      return /** @type {any} */ ({
+        mode: opts.mode,
+        setMode: (m) => m,
+        setBypass() {},
+        isMuted: () => false,
+        isDisposed: () => false,
+        getContextState: () => "running",
+        readSamples: () => null,
+        getOutputTrack: () => outTrack,
+        async dispose() {
+          for (const t of stream.getTracks()) t.stop();
+        },
+      });
+    },
+  });
+
+  // Edge path: pausing with zero active video sessions still reports paused: true
+  assert.equal(bridge.getStatus().paused, false);
+  await bridge.updateSettings({ paused: true });
+  assert.equal(bridge.getStatus().paused, true);
+  assert.equal(bridge.getStatus().activeVideoSessions, 0);
+  await bridge.updateSettings({ paused: false });
+  assert.equal(bridge.getStatus().paused, false);
+
+  // Two active video sessions + live audio pipeline
+  await mediaDevices.getUserMedia({ video: true, audio: true });
+  await mediaDevices.getUserMedia({ video: true });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(createdEngines.length, 2);
+  assert.equal(camAcquires, 1);
+  assert.equal(bridge.getStatus().paused, false);
+  assert.equal(bridge.getStatus().audioReactiveRunning, true);
+
+  // Pause propagates to every session, gates audioReactiveRunning, and retains warm camera
+  await bridge.updateSettings({ paused: true });
+  assert.equal(bridge.getStatus().paused, true);
+  assert.equal(bridge.getStatus().audioReactiveRunning, false);
+  assert.equal(createdEngines[0].settings.paused, true);
+  assert.equal(createdEngines[1].settings.paused, true);
+  assert.equal(camTracks[0].stopped, false);
+  assert.equal(camAcquires, 1);
+
+  // Resume restores audioReactiveRunning without re-acquiring webcam
+  await bridge.updateSettings({ paused: false });
+  assert.equal(bridge.getStatus().paused, false);
+  assert.equal(bridge.getStatus().audioReactiveRunning, true);
+  assert.equal(createdEngines[0].settings.paused, false);
+  assert.equal(createdEngines[1].settings.paused, false);
+  assert.equal(camAcquires, 1);
+
+  // Edge path: pausing while enabled: false (passthrough) propagates without tearing down shared camera
+  await bridge.updateSettings({ enabled: false });
+  await bridge.updateSettings({ paused: true });
+  assert.equal(bridge.getStatus().paused, true);
+  assert.equal(bridge.getStatus().videoPassthroughActive, true);
+  assert.equal(bridge.getStatus().audioReactiveRunning, false);
+  assert.equal(createdEngines[0].settings.paused, true);
+  assert.equal(createdEngines[1].settings.paused, true);
+  assert.equal(camTracks[0].stopped, false);
+  assert.equal(camAcquires, 1);
+
+  await bridge.uninstall();
+});

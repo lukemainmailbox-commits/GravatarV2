@@ -3,6 +3,7 @@ import {
   CAMERA_BLEND_MODES,
   initCameraTexture,
   uploadCameraTexture,
+  ensureCameraTextureMipmaps,
   clearCameraTexture,
   createShaderLayerTarget,
   resizeShaderLayerTarget,
@@ -279,4 +280,33 @@ Deno.test("clearCameraTexture resets TEXTURE1 to a 1x1 black pixel and returns f
   assert.equal(imgCall.args[3], 1);
   assert.equal(imgCall.args[4], 1);
   assert.deepEqual(Array.from(imgCall.args[8]), [0, 0, 0, 255]);
+});
+
+Deno.test("ensureCameraTextureMipmaps generates mipmaps on TEXTURE1 without texImage2D and handles invalid inputs", () => {
+  const { gl, calls } = createMockGL();
+  const fakeTex = { id: "cam-tex" };
+
+  assert.equal(ensureCameraTextureMipmaps(gl, null), false);
+  assert.equal(ensureCameraTextureMipmaps(gl, undefined), false);
+  assert.equal(ensureCameraTextureMipmaps(null, fakeTex), false);
+  assert.equal(
+    ensureCameraTextureMipmaps({ ...gl, generateMipmap: undefined }, fakeTex),
+    false
+  );
+  assert.equal(calls.length, 0);
+
+  assert.equal(ensureCameraTextureMipmaps(gl, fakeTex), true);
+  assert.ok(calls.some((c) => c.fn === "activeTexture" && c.unit === gl.TEXTURE1));
+  assert.ok(calls.some((c) => c.fn === "bindTexture" && c.target === gl.TEXTURE_2D && c.tex === fakeTex));
+  assert.ok(
+    calls.some(
+      (c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER && c.param === gl.LINEAR_MIPMAP_LINEAR
+    )
+  );
+  assert.ok(calls.some((c) => c.fn === "generateMipmap" && c.target === gl.TEXTURE_2D));
+  assert.equal(
+    calls.some((c) => c.fn === "texImage2D"),
+    false,
+    "ensureCameraTextureMipmaps must not upload new pixels via texImage2D"
+  );
 });

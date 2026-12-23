@@ -366,6 +366,7 @@ function createPopupEnv(options = {}) {
             status: {
               installed: true,
               enabled: syncMem.get(AVATAR_STORAGE_KEY)?.enabled ?? true,
+              paused: syncMem.get(AVATAR_STORAGE_KEY)?.paused ?? false,
               shader: syncMem.get(AVATAR_STORAGE_KEY)?.shader ?? "voice",
               activeVideoSessions: options.activeVideoSessions ?? 0,
               activeAudioPipelines: options.activeAudioPipelines ?? 0,
@@ -1050,6 +1051,7 @@ Deno.test("toggling #enabled-btn sets .is-paused and PAUSED badge while keeping 
   assert.equal(env.ctrl.getSettings().enabled, false);
   assert.equal(frame.classList.contains("is-paused"), true);
   assert.equal(badge.hidden, false);
+  assert.equal(badge.textContent, "OFF");
   assert.equal(btn.textContent, "Avatar Off");
   assert.equal(btn.getAttribute("aria-pressed"), "false");
   assert.equal(
@@ -1310,14 +1312,22 @@ Deno.test("Pause button toggles settings.paused independently from #enabled-btn,
   assert.equal(pauseBtn.getAttribute("aria-pressed"), "true");
   assert.equal(pauseBtn.textContent, "Resume");
   assert.equal(env.elements.get("preview-paused-badge").hidden, false);
+  assert.equal(env.elements.get("preview-paused-badge").textContent, "FROZEN");
 
   // Beat dot hidden when no live audio
   env.runIntervals();
   assert.equal(beatDot.classList.contains("visible"), false);
 
-  // Start tab audio in standalone mode -> draws 24-bar meter & shows beat dot
+  // Start tab audio while paused -> beat dot stays suppressed
   await env.elements.get("test-tab-audio-btn").dispatchEvent("click");
   await new Promise((r) => setTimeout(r, 0));
+  env.runIntervals();
+  assert.equal(beatDot.classList.contains("visible"), false);
+
+  // Unpause during live tab audio -> draws 24-bar meter & shows beat dot
+  pauseBtn.dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().paused, false);
   env.runIntervals();
   assert.equal(beatDot.classList.contains("visible"), true);
   assert.ok(env.meterDrawCalls.clearRect >= 1);
@@ -1516,4 +1526,67 @@ Deno.test("popup error banner starts hidden, surfaces real errors, clears on rec
   assert.equal(failEnv.elements.get("popup-error").hidden, false);
   assert.match(failEnv.elements.get("popup-error-text").textContent, /WebGL2 preview unavailable: No WebGL2/);
   failEnv.win.dispatchEvent("pagehide");
+});
+
+Deno.test("popup distinguishes frozen live call status, frozen real camera passthrough, idle Avatar off, FROZEN vs OFF badge, and uninjected standalone pause", async () => {
+  // 1. Live avatar call frozen
+  {
+    const env = createPopupEnv({
+      initialStored: { ...DEFAULT_AVATAR_SETTINGS, enabled: true, paused: true, shader: "voice" },
+      activeVideoSessions: 1,
+      activeAudioPipelines: 1,
+    });
+    await env.ctrl.init();
+    assert.match(env.elements.get("popup-status").textContent, /Feed frozen in call/i);
+    assert.equal(env.elements.get("popup-status").textContent, "Feed frozen in call (Voice Orb) · 1 video · 1 audio");
+    assert.equal(env.elements.get("preview-paused-badge").hidden, false);
+    assert.equal(env.elements.get("preview-paused-badge").textContent, "FROZEN");
+    env.win.dispatchEvent("pagehide");
+  }
+
+  // 2. Real camera passthrough frozen
+  {
+    const env = createPopupEnv({
+      initialStored: { ...DEFAULT_AVATAR_SETTINGS, enabled: false, paused: true },
+      activeVideoSessions: 1,
+      videoPassthroughActive: true,
+    });
+    await env.ctrl.init();
+    assert.equal(env.elements.get("popup-status").textContent, "Live feed frozen (real camera)");
+    assert.equal(env.elements.get("preview-paused-badge").textContent, "FROZEN");
+    env.win.dispatchEvent("pagehide");
+  }
+
+  // 3. Idle disabled tab says "Avatar off on active tab" and shows "OFF" badge
+  {
+    const env = createPopupEnv({
+      initialStored: { ...DEFAULT_AVATAR_SETTINGS, enabled: false, paused: false },
+      activeVideoSessions: 0,
+      activeAudioPipelines: 0,
+    });
+    await env.ctrl.init();
+    assert.equal(env.elements.get("popup-status").textContent, "Avatar off on active tab");
+    assert.equal(env.elements.get("preview-paused-badge").hidden, false);
+    assert.equal(env.elements.get("preview-paused-badge").textContent, "OFF");
+    env.win.dispatchEvent("pagehide");
+  }
+
+  // 4. Uninjected standalone preview toggles paused without throwing or showing live-call frozen status
+  {
+    const env = createPopupEnv({
+      isActionPopup: false,
+      uninjectedTab: true,
+      initialStored: { ...DEFAULT_AVATAR_SETTINGS, enabled: true, paused: false },
+    });
+    await env.ctrl.init();
+    env.elements.get("pause-btn").dispatchEvent("click");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(env.ctrl.getSettings().paused, true);
+    assert.equal(env.elements.get("preview-paused-badge").textContent, "FROZEN");
+    assert.equal(
+      /Feed frozen in call|Live feed frozen/i.test(env.elements.get("popup-status").textContent),
+      false
+    );
+    env.win.dispatchEvent("pagehide");
+  }
 });
