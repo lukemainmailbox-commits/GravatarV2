@@ -188,7 +188,7 @@ export function resolveLlmEndpoint(config) {
   if (parsed.protocol !== "https:" && !isLocalHttp) {
     throw makeClientError(
       "CONFIG_ERROR",
-      "LLM endpoint must use https:// (or http://localhost / http://127.0.0.1)."
+      "LLM endpoint must use https:// (or http://localhost / http://127.0.0.1).",
     );
   }
   return parsed.toString();
@@ -210,7 +210,7 @@ export function buildProviderRequest(rawConfig, messages, opts = {}) {
   if (meta.requiresApiKey && !config.apiKey) {
     throw makeClientError(
       "CONFIG_ERROR",
-      `${meta.label} requires an API key. Configure it in Setup & Privacy.`
+      `${meta.label} requires an API key. Configure it in Setup & Privacy.`,
     );
   }
 
@@ -356,8 +356,12 @@ async function executeLlmRequest({
   try {
     req = buildProviderRequest(cleanConfig, messages, { maxTokens, temperature });
   } catch (err) {
-    const code = err && typeof err === "object" && "code" in err ? String(err.code) : "CONFIG_ERROR";
-    const msg = err && typeof err === "object" && "message" in err ? String(err.message) : "Invalid LLM config.";
+    const code = err && typeof err === "object" && "code" in err
+      ? String(err.code)
+      : "CONFIG_ERROR";
+    const msg = err && typeof err === "object" && "message" in err
+      ? String(err.message)
+      : "Invalid LLM config.";
     return { ok: false, code, error: msg };
   }
 
@@ -406,7 +410,11 @@ async function executeLlmRequest({
         res.statusText ||
         `HTTP ${res.status}`;
       if (res.status === 401 || res.status === 403) {
-        return { ok: false, code: "AUTH", error: `Authentication failed (${res.status}): ${apiMsg}` };
+        return {
+          ok: false,
+          code: "AUTH",
+          error: `Authentication failed (${res.status}): ${apiMsg}`,
+        };
       }
       if (res.status === 429) {
         return { ok: false, code: "RATE_LIMIT", error: `Rate limit exceeded (429): ${apiMsg}` };
@@ -428,10 +436,14 @@ async function executeLlmRequest({
     if (externalAborted || (signal?.aborted && !timedOut)) {
       return { ok: false, code: "ABORTED", error: "Generation cancelled." };
     }
-    if (timedOut || (err && typeof err === "object" && "name" in err && err.name === "AbortError")) {
+    if (
+      timedOut || (err && typeof err === "object" && "name" in err && err.name === "AbortError")
+    ) {
       return { ok: false, code: "TIMEOUT", error: "LLM request timed out. Please try again." };
     }
-    const msg = err && typeof err === "object" && "message" in err ? String(err.message) : "Network error.";
+    const msg = err && typeof err === "object" && "message" in err
+      ? String(err.message)
+      : "Network error.";
     return { ok: false, code: "NETWORK", error: `Network request failed: ${msg}` };
   } finally {
     clearTimeout(timerId);
@@ -456,7 +468,11 @@ export async function refineShaderPrompt({
 }) {
   const safePrompt = sanitizePromptDescription(prompt);
   if (!safePrompt) {
-    return { ok: false, code: "CONFIG_ERROR", error: "Please enter a description for your avatar." };
+    return {
+      ok: false,
+      code: "CONFIG_ERROR",
+      error: "Please enter a description for your avatar.",
+    };
   }
 
   const response = await executeLlmRequest({
@@ -504,7 +520,11 @@ export async function generateShader({
 }) {
   const safePrompt = sanitizePromptDescription(prompt);
   if (!safePrompt && !repairContext) {
-    return { ok: false, code: "CONFIG_ERROR", error: "Please enter a description for your avatar." };
+    return {
+      ok: false,
+      code: "CONFIG_ERROR",
+      error: "Please enter a description for your avatar.",
+    };
   }
 
   let effectiveRefinedPrompt = sanitizeRefinedPrompt(refinedPrompt);
@@ -539,12 +559,12 @@ export async function generateShader({
 
   const messages = repairContext
     ? buildRepairMessages({
-        description: safePrompt || "Audio-reactive avatar",
-        brokenGlsl: repairContext.brokenGlsl,
-        compilerError: repairContext.compilerError,
-        attempt: repairContext.attempt ?? 1,
-        refinedDescription: effectiveRefinedPrompt,
-      })
+      description: safePrompt || "Audio-reactive avatar",
+      brokenGlsl: repairContext.brokenGlsl,
+      compilerError: repairContext.compilerError,
+      attempt: repairContext.attempt ?? 1,
+      refinedDescription: effectiveRefinedPrompt,
+    })
     : buildGenerationMessages(safePrompt, effectiveRefinedPrompt);
 
   const response = await executeLlmRequest({

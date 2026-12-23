@@ -59,7 +59,8 @@ function detectStandalone(windowObj, navigatorObj) {
  */
 export function createPwaController(options = {}) {
   const windowObj = options.windowObj ?? (typeof window !== "undefined" ? window : null);
-  const navigatorObj = options.navigatorObj ?? (typeof navigator !== "undefined" ? navigator : null);
+  const navigatorObj = options.navigatorObj ??
+    (typeof navigator !== "undefined" ? navigator : null);
   const swUrl = options.swUrl ?? "./sw.js";
   const scope = options.scope ?? "./";
   const onStateChange = typeof options.onStateChange === "function" ? options.onStateChange : null;

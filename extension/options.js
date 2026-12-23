@@ -25,27 +25,42 @@ import { testLlmConnection } from "./lib/llm/shader-llm-client.js";
 
 const errorEl = /** @type {HTMLElement} */ (document.getElementById("options-error"));
 const statusEl = /** @type {HTMLElement} */ (document.getElementById("options-status"));
-const grantMicBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-mic-btn"));
-const grantCamBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-cam-btn"));
-const grantSiteAccessBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-site-access-btn"));
-const openPreviewBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("open-preview-btn"));
-const optEnabled = /** @type {HTMLInputElement | null} */ (document.getElementById("options-enabled"));
-const optPaused = /** @type {HTMLInputElement | null} */ (document.getElementById("options-paused"));
-const optCamEnabled = /** @type {HTMLInputElement | null} */ (document.getElementById("options-cam-enabled"));
-const optShader = /** @type {HTMLSelectElement | null} */ (document.getElementById("options-shader"));
-const optIntercept = /** @type {HTMLSelectElement | null} */ (document.getElementById("options-intercept-mode"));
-const optAudioMode = /** @type {HTMLSelectElement | null} */ (document.getElementById("options-audio-mode"));
+const grantMicBtn =
+  /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-mic-btn"));
+const grantCamBtn =
+  /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-cam-btn"));
+const grantSiteAccessBtn =
+  /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-site-access-btn"));
+const openPreviewBtn =
+  /** @type {HTMLButtonElement | null} */ (document.getElementById("open-preview-btn"));
+const optEnabled =
+  /** @type {HTMLInputElement | null} */ (document.getElementById("options-enabled"));
+const optPaused =
+  /** @type {HTMLInputElement | null} */ (document.getElementById("options-paused"));
+const optCamEnabled =
+  /** @type {HTMLInputElement | null} */ (document.getElementById("options-cam-enabled"));
+const optShader =
+  /** @type {HTMLSelectElement | null} */ (document.getElementById("options-shader"));
+const optIntercept =
+  /** @type {HTMLSelectElement | null} */ (document.getElementById("options-intercept-mode"));
+const optAudioMode =
+  /** @type {HTMLSelectElement | null} */ (document.getElementById("options-audio-mode"));
 const exportBtn = /** @type {HTMLButtonElement} */ (document.getElementById("options-export-btn"));
 const importBtn = /** @type {HTMLButtonElement} */ (document.getElementById("options-import-btn"));
 const importFile = /** @type {HTMLInputElement} */ (document.getElementById("options-import-file"));
 const resetBtn = /** @type {HTMLButtonElement} */ (document.getElementById("options-reset-btn"));
-const llmProviderEl = /** @type {HTMLSelectElement | null} */ (document.getElementById("llm-provider"));
-const llmEndpointEl = /** @type {HTMLInputElement | null} */ (document.getElementById("llm-endpoint"));
+const llmProviderEl =
+  /** @type {HTMLSelectElement | null} */ (document.getElementById("llm-provider"));
+const llmEndpointEl =
+  /** @type {HTMLInputElement | null} */ (document.getElementById("llm-endpoint"));
 const llmModelEl = /** @type {HTMLInputElement | null} */ (document.getElementById("llm-model"));
 const llmApiKeyEl = /** @type {HTMLInputElement | null} */ (document.getElementById("llm-api-key"));
-const llmSaveBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("llm-save-btn"));
-const llmTestBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("llm-test-btn"));
-const llmClearKeyBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("llm-clear-key-btn"));
+const llmSaveBtn =
+  /** @type {HTMLButtonElement | null} */ (document.getElementById("llm-save-btn"));
+const llmTestBtn =
+  /** @type {HTMLButtonElement | null} */ (document.getElementById("llm-test-btn"));
+const llmClearKeyBtn =
+  /** @type {HTMLButtonElement | null} */ (document.getElementById("llm-clear-key-btn"));
 const llmStatusEl = /** @type {HTMLElement | null} */ (document.getElementById("llm-status"));
 
 let settings = sanitizeAvatarSettings(DEFAULT_AVATAR_SETTINGS);
@@ -94,7 +109,9 @@ async function requestMediaPermission(constraints, label) {
     }
     statusEl.textContent = `${label} permission granted for extension previews.`;
   } catch (err) {
-    const msg = err && typeof err === "object" && "message" in err ? String(err.message) : `${label} permission denied.`;
+    const msg = err && typeof err === "object" && "message" in err
+      ? String(err.message)
+      : `${label} permission denied.`;
     showError(`${label} access failed: ${msg}`);
   }
 }
@@ -203,7 +220,10 @@ importFile.addEventListener("change", async () => {
 });
 
 resetBtn.addEventListener("click", async () => {
-  if (typeof window.confirm === "function" && !window.confirm("Reset all Shader Avatar settings to defaults?")) {
+  if (
+    typeof window.confirm === "function" &&
+    !window.confirm("Reset all Shader Avatar settings to defaults?")
+  ) {
     return;
   }
   showError("");
@@ -224,7 +244,9 @@ llmSaveBtn?.addEventListener("click", async () => {
   await saveLlmConfig(rawConfig);
   if (!perm.ok) {
     showError(perm.error || "Host permission denied.");
-    if (llmStatusEl) llmStatusEl.textContent = "Saved config locally, but host access was not granted.";
+    if (llmStatusEl) {
+      llmStatusEl.textContent = "Saved config locally, but host access was not granted.";
+    }
     return;
   }
   if (llmStatusEl) {
@@ -289,10 +311,12 @@ async function initOptions() {
     statusEl.textContent = "Select a .json profile using Import JSON below.";
   } else if (window.location.hash === "#permissions") {
     grantMicBtn?.focus();
-    statusEl.textContent = "Grant microphone or camera permission below, then reopen the toolbar popup.";
+    statusEl.textContent =
+      "Grant microphone or camera permission below, then reopen the toolbar popup.";
   } else if (window.location.hash === "#llm-setup") {
     llmProviderEl?.focus();
-    statusEl.textContent = "Configure your LLM provider and grant host access below to generate Custom AI avatars.";
+    statusEl.textContent =
+      "Configure your LLM provider and grant host access below to generate Custom AI avatars.";
   }
 }
 

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import {
-  VIRTUAL_CAMERA_ID,
-  VIRTUAL_CAMERA_LABEL,
-  VIRTUAL_MIC_ID,
-  VIRTUAL_MIC_LABEL,
   createAvatarMediaBridge,
   extractRequestedDeviceId,
   shouldInterceptAudio,
   shouldInterceptVideo,
   stripVirtualDeviceId,
+  VIRTUAL_CAMERA_ID,
+  VIRTUAL_CAMERA_LABEL,
+  VIRTUAL_MIC_ID,
+  VIRTUAL_MIC_LABEL,
 } from "../src/avatar-media-bridge.js";
 import { DEFAULT_AVATAR_SETTINGS } from "../src/avatar-settings.js";
 
@@ -33,61 +33,70 @@ function makeFakeStream(tracks) {
 
 Deno.test("deviceId extraction, stripping, and interception predicates handle replace vs virtual-device modes", () => {
   assert.equal(extractRequestedDeviceId({ deviceId: "cam-1" }), "cam-1");
-  assert.equal(extractRequestedDeviceId({ deviceId: { exact: VIRTUAL_CAMERA_ID } }), VIRTUAL_CAMERA_ID);
+  assert.equal(
+    extractRequestedDeviceId({ deviceId: { exact: VIRTUAL_CAMERA_ID } }),
+    VIRTUAL_CAMERA_ID,
+  );
   assert.equal(extractRequestedDeviceId({ deviceId: { ideal: [VIRTUAL_MIC_ID] } }), VIRTUAL_MIC_ID);
   assert.equal(extractRequestedDeviceId(true), null);
 
   assert.equal(stripVirtualDeviceId({ deviceId: VIRTUAL_CAMERA_ID }, VIRTUAL_CAMERA_ID), true);
   assert.deepEqual(
-    stripVirtualDeviceId({ deviceId: { exact: VIRTUAL_CAMERA_ID }, width: 1280 }, VIRTUAL_CAMERA_ID),
-    { width: 1280 }
+    stripVirtualDeviceId(
+      { deviceId: { exact: VIRTUAL_CAMERA_ID }, width: 1280 },
+      VIRTUAL_CAMERA_ID,
+    ),
+    { width: 1280 },
   );
 
   assert.equal(shouldInterceptVideo({ video: true }, DEFAULT_AVATAR_SETTINGS), true);
   assert.equal(
     shouldInterceptVideo(
       { video: true },
-      { ...DEFAULT_AVATAR_SETTINGS, interceptMode: "virtual-device" }
+      { ...DEFAULT_AVATAR_SETTINGS, interceptMode: "virtual-device" },
     ),
-    false
+    false,
   );
   // CTL-4: when settings.enabled === false, virtual devices must NOT be intercepted
   assert.equal(
     shouldInterceptVideo(
       { video: { deviceId: { exact: VIRTUAL_CAMERA_ID } } },
-      { ...DEFAULT_AVATAR_SETTINGS, enabled: false, interceptMode: "virtual-device" }
+      { ...DEFAULT_AVATAR_SETTINGS, enabled: false, interceptMode: "virtual-device" },
     ),
-    false
+    false,
   );
   assert.equal(
     shouldInterceptVideo(
       { video: { deviceId: { exact: VIRTUAL_CAMERA_ID } } },
-      { ...DEFAULT_AVATAR_SETTINGS, enabled: true, interceptMode: "virtual-device" }
+      { ...DEFAULT_AVATAR_SETTINGS, enabled: true, interceptMode: "virtual-device" },
     ),
-    true
+    true,
   );
 
   assert.equal(shouldInterceptAudio({ audio: true }, DEFAULT_AVATAR_SETTINGS), true);
   assert.equal(
     shouldInterceptAudio(
       { audio: true },
-      { ...DEFAULT_AVATAR_SETTINGS, audio: { ...DEFAULT_AVATAR_SETTINGS.audio, reactive: false, mode: "passthrough" } }
+      {
+        ...DEFAULT_AVATAR_SETTINGS,
+        audio: { ...DEFAULT_AVATAR_SETTINGS.audio, reactive: false, mode: "passthrough" },
+      },
     ),
-    false
+    false,
   );
   assert.equal(
     shouldInterceptAudio(
       { audio: { deviceId: VIRTUAL_MIC_ID } },
-      { ...DEFAULT_AVATAR_SETTINGS, enabled: false }
+      { ...DEFAULT_AVATAR_SETTINGS, enabled: false },
     ),
-    false
+    false,
   );
   assert.equal(
     shouldInterceptAudio(
       { audio: { deviceId: VIRTUAL_MIC_ID } },
-      { ...DEFAULT_AVATAR_SETTINGS, enabled: true, interceptMode: "virtual-device" }
+      { ...DEFAULT_AVATAR_SETTINGS, enabled: true, interceptMode: "virtual-device" },
     ),
-    true
+    true,
   );
 });
 
@@ -166,7 +175,12 @@ Deno.test("createAvatarMediaBridge wraps enumerateDevices, shares audio bus acro
     },
     createAudioPipeline(_stream, opts) {
       const outAudioTrack = makeFakeTrack("audio", `avatar-aud-${createdPipelines.length + 1}`);
-      const reader = () => ({ freqData: new Uint8Array(512), timeData: new Uint8Array(1024), sampleRate: 48000, fftSize: 1024 });
+      const reader = () => ({
+        freqData: new Uint8Array(512),
+        timeData: new Uint8Array(1024),
+        sampleRate: 48000,
+        fftSize: 1024,
+      });
       const pipe = {
         mode: opts.mode,
         disposed: false,
@@ -189,7 +203,9 @@ Deno.test("createAvatarMediaBridge wraps enumerateDevices, shares audio bus acro
 
   // 1. enumerateDevices appends virtual camera & mic
   const devices = await mediaDevices.enumerateDevices();
-  assert.ok(devices.some((d) => d.deviceId === VIRTUAL_CAMERA_ID && d.label === VIRTUAL_CAMERA_LABEL));
+  assert.ok(
+    devices.some((d) => d.deviceId === VIRTUAL_CAMERA_ID && d.label === VIRTUAL_CAMERA_LABEL),
+  );
   assert.ok(devices.some((d) => d.deviceId === VIRTUAL_MIC_ID && d.label === VIRTUAL_MIC_LABEL));
 
   // 2. Separate video-only getUserMedia starts avatar WITHOUT opening real webcam (camera.enabled === false)
@@ -207,7 +223,11 @@ Deno.test("createAvatarMediaBridge wraps enumerateDevices, shares audio bus acro
   assert.equal(createdEngines[0].audioReader, createdPipelines[0].readSamples);
 
   // 4. Mid-call updateSettings lazily starts real webcam when camera.enabled -> true, and stops it when false
-  await bridge.updateSettings({ shader: "singularity", camera: { enabled: true }, audio: { mode: "studio" } });
+  await bridge.updateSettings({
+    shader: "singularity",
+    camera: { enabled: true },
+    audio: { mode: "studio" },
+  });
   assert.equal(camHardwareTracks.length, 1);
   assert.equal(camHardwareTracks[0].stopped, false);
   assert.ok(createdEngines[0].cameraVideo !== null);
@@ -268,7 +288,11 @@ Deno.test("shouldInterceptAudio respects interceptMode === 'virtual-device'", ()
     ...DEFAULT_AVATAR_SETTINGS,
     enabled: true,
     interceptMode: /** @type {const} */ ("virtual-device"),
-    audio: { ...DEFAULT_AVATAR_SETTINGS.audio, reactive: true, mode: /** @type {const} */ ("studio") },
+    audio: {
+      ...DEFAULT_AVATAR_SETTINGS.audio,
+      reactive: true,
+      mode: /** @type {const} */ ("studio"),
+    },
   };
   assert.equal(shouldInterceptAudio({ audio: true }, vdSettings), false);
   assert.equal(shouldInterceptAudio({ audio: { deviceId: "hw-mic" } }, vdSettings), false);
@@ -279,42 +303,42 @@ Deno.test("extractRequestedDeviceId and stripVirtualDeviceId handle groupId, sou
   assert.equal(extractRequestedDeviceId({ sourceId: VIRTUAL_CAMERA_ID }), VIRTUAL_CAMERA_ID);
   assert.equal(
     extractRequestedDeviceId({ advanced: [{ width: 1280 }, { deviceId: VIRTUAL_MIC_ID }] }),
-    VIRTUAL_MIC_ID
+    VIRTUAL_MIC_ID,
   );
   assert.equal(
     extractRequestedDeviceId({ mandatory: { sourceId: VIRTUAL_CAMERA_ID, minWidth: 1280 } }),
-    VIRTUAL_CAMERA_ID
+    VIRTUAL_CAMERA_ID,
   );
   assert.equal(
     extractRequestedDeviceId({ optional: [{ sourceId: VIRTUAL_MIC_ID }] }),
-    VIRTUAL_MIC_ID
+    VIRTUAL_MIC_ID,
   );
 
   assert.equal(
     stripVirtualDeviceId({ groupId: { exact: "shader-avatar-group" } }, VIRTUAL_CAMERA_ID),
-    true
+    true,
   );
   assert.equal(
     stripVirtualDeviceId({ sourceId: VIRTUAL_CAMERA_ID }, VIRTUAL_CAMERA_ID),
-    true
+    true,
   );
   assert.deepEqual(
     stripVirtualDeviceId(
       { advanced: [{ deviceId: VIRTUAL_MIC_ID }, { echoCancellation: true }] },
-      VIRTUAL_MIC_ID
+      VIRTUAL_MIC_ID,
     ),
-    { advanced: [{ echoCancellation: true }] }
+    { advanced: [{ echoCancellation: true }] },
   );
   assert.deepEqual(
     stripVirtualDeviceId(
       { mandatory: { sourceId: VIRTUAL_CAMERA_ID, minWidth: 1280 } },
-      VIRTUAL_CAMERA_ID
+      VIRTUAL_CAMERA_ID,
     ),
-    { mandatory: { minWidth: 1280 } }
+    { mandatory: { minWidth: 1280 } },
   );
   assert.equal(
     stripVirtualDeviceId({ optional: [{ sourceId: VIRTUAL_MIC_ID }] }, VIRTUAL_MIC_ID),
-    true
+    true,
   );
 });
 
@@ -457,8 +481,15 @@ Deno.test("createAudioSession stops micStream tracks when getAudioTracks is empt
         throw new Error("AudioContext init failed");
       },
     });
-    await assert.rejects(() => mediaDevices.getUserMedia({ audio: true }), /AudioContext init failed/);
-    assert.equal(micTrack.stopped, true, "micStream tracks must be stopped when pipelineFactory throws");
+    await assert.rejects(
+      () => mediaDevices.getUserMedia({ audio: true }),
+      /AudioContext init failed/,
+    );
+    assert.equal(
+      micTrack.stopped,
+      true,
+      "micStream tracks must be stopped when pipelineFactory throws",
+    );
     assert.match(bridge.getStatus().lastAudioError ?? "", /AudioContext init failed/);
     await bridge.uninstall();
   }
@@ -528,7 +559,11 @@ Deno.test("getUserMedia preserves combined { audio, video } acquisition when phy
   const combined = await mediaDevices.getUserMedia({ audio: true, video: true });
   assert.equal(combined.getAudioTracks().length, 1);
   assert.equal(combined.getVideoTracks().length, 1);
-  assert.equal(rawCalls.length, 1, "Combined { audio, video } should not split into two separate prompts");
+  assert.equal(
+    rawCalls.length,
+    1,
+    "Combined { audio, video } should not split into two separate prompts",
+  );
   assert.ok(rawCalls[0].audio && rawCalls[0].video);
 
   await bridge.uninstall();
@@ -712,7 +747,12 @@ Deno.test("primaryAudioPipeline fails over to next live session when temporary m
     createAudioPipeline(stream, opts) {
       const idx = createdPipelines.length + 1;
       const outTrack = makeFakeTrack("audio", `av-aud-${idx}`);
-      const reader = () => ({ freqData: new Uint8Array(512), timeData: new Uint8Array(1024), sampleRate: 48000, fftSize: 1024 });
+      const reader = () => ({
+        freqData: new Uint8Array(512),
+        timeData: new Uint8Array(1024),
+        sampleRate: 48000,
+        fftSize: 1024,
+      });
       const pipe = {
         id: idx,
         mode: opts.mode,
@@ -743,7 +783,7 @@ Deno.test("primaryAudioPipeline fails over to next live session when temporary m
   assert.strictEqual(
     createdEngines[0].audioReader,
     createdPipelines[0].readSamples,
-    "Temporary mic probe must not hijack primaryAudioPipeline"
+    "Temporary mic probe must not hijack primaryAudioPipeline",
   );
 
   // When main call stream stops, primaryAudioPipeline fails over to remaining live session
@@ -801,7 +841,12 @@ Deno.test("Mute (Standby) surfaces audioWarning when audioSessions is empty and 
     },
     createAudioPipeline(stream, opts) {
       const outTrack = makeFakeTrack("audio", "av-aud");
-      const reader = () => ({ freqData: new Uint8Array(512), timeData: new Uint8Array(1024), sampleRate: 48000, fftSize: 1024 });
+      const reader = () => ({
+        freqData: new Uint8Array(512),
+        timeData: new Uint8Array(1024),
+        sampleRate: 48000,
+        fftSize: 1024,
+      });
       const pipe = {
         disposed: false,
         setMode: (m) => m,
@@ -913,7 +958,10 @@ Deno.test("mountHiddenElement places hiddenHost within viewport bounds and re-at
   // Simulate SPA clearing document.body so firstHost becomes disconnected
   firstHost.isConnected = false;
   await mediaDevices.getUserMedia({ video: true });
-  assert.ok(hosts.some((h) => h.isConnected === true), "Disconnected hiddenHost must be recreated/re-attached");
+  assert.ok(
+    hosts.some((h) => h.isConnected === true),
+    "Disconnected hiddenHost must be recreated/re-attached",
+  );
 
   await bridge.uninstall();
 });
@@ -979,7 +1027,11 @@ Deno.test("concurrent VideoSessions share one physical camera stream and release
   const s2 = await mediaDevices.getUserMedia({ video: true });
   await new Promise((r) => setTimeout(r, 10));
 
-  assert.equal(camOpenCount, 1, "Concurrent VideoSessions must share a single physical camera stream");
+  assert.equal(
+    camOpenCount,
+    1,
+    "Concurrent VideoSessions must share a single physical camera stream",
+  );
   assert.ok(createdEngines[0].cameraVideo !== null);
   assert.strictEqual(createdEngines[0].cameraVideo, createdEngines[1].cameraVideo);
 
@@ -1158,7 +1210,9 @@ Deno.test("createVideoSession does not block getUserMedia resolution on slow vid
   // getUserMedia must resolve immediately without waiting for slow videoEl.play()
   const stream = await Promise.race([
     mediaDevices.getUserMedia({ video: true }),
-    new Promise((_, reject) => setTimeout(() => reject(new Error("getUserMedia hung on play()")), 30)),
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("getUserMedia hung on play()")), 30)
+    ),
   ]);
   assert.equal(stream.getVideoTracks().length, 1);
 
@@ -1340,7 +1394,14 @@ Deno.test("getStatus exposes audioContextState, accurate audioReactiveRunning, a
         isMuted: () => currentMode === "mute",
         isDisposed: () => false,
         getContextState: () => ctxState,
-        readSamples: () => (ctxState === "running" ? { freqData: new Uint8Array(512), timeData: new Uint8Array(1024), sampleRate: 48000, fftSize: 1024 } : null),
+        readSamples: () => (ctxState === "running"
+          ? {
+            freqData: new Uint8Array(512),
+            timeData: new Uint8Array(1024),
+            sampleRate: 48000,
+            fftSize: 1024,
+          }
+          : null),
         getOutputTrack: () => outTrack,
         async dispose() {
           for (const t of stream.getTracks()) t.stop();
@@ -1390,7 +1451,8 @@ Deno.test("updateCustomShader hot-swaps active video sessions and exposes lastSh
     doc: null,
     createCanvasElement: () => ({ width: 0, height: 0 }),
     initialSettings: { shader: "custom", camera: { enabled: false }, audio: { reactive: false } },
-    initialCustomShader: "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.0);}",
+    initialCustomShader:
+      "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.0);}",
     createEngine(_canvas, opts) {
       capturedOnContextLost = opts.onContextLost;
       const outTrack = makeFakeTrack("video", "custom-vid");
@@ -1400,7 +1462,9 @@ Deno.test("updateCustomShader hot-swaps active video sessions and exposes lastSh
         setCameraVideo() {},
         setCustomShader(src) {
           swappedSources.push(src);
-          return failSwap ? { ok: false, error: "Compile error line 3" } : { ok: true, error: null };
+          return failSwap
+            ? { ok: false, error: "Compile error line 3" }
+            : { ok: true, error: null };
         },
         start() {},
         captureStream: () => makeFakeStream([outTrack]),
@@ -1410,13 +1474,17 @@ Deno.test("updateCustomShader hot-swaps active video sessions and exposes lastSh
   });
 
   await mediaDevices.getUserMedia({ video: true });
-  const okRes = bridge.updateCustomShader("#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}");
+  const okRes = bridge.updateCustomShader(
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}",
+  );
   assert.equal(okRes.ok, true);
   assert.equal(bridge.getStatus().lastShaderError, null);
   assert.equal(swappedSources.length, 1);
 
   failSwap = true;
-  const badRes = bridge.updateCustomShader("#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(2.0);}");
+  const badRes = bridge.updateCustomShader(
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(2.0);}",
+  );
   assert.equal(badRes.ok, false);
   assert.equal(bridge.getStatus().lastShaderError, "Compile error line 3");
 
@@ -1428,13 +1496,21 @@ Deno.test("updateCustomShader hot-swaps active video sessions and exposes lastSh
 });
 
 Deno.test("shouldInterceptVideo and shouldInterceptAudio allow switchable sessions in replace mode when disabled while staying non-intercepting in virtual-device mode", () => {
-  const replaceOff = { ...DEFAULT_AVATAR_SETTINGS, enabled: false, interceptMode: /** @type {const} */ ("replace") };
+  const replaceOff = {
+    ...DEFAULT_AVATAR_SETTINGS,
+    enabled: false,
+    interceptMode: /** @type {const} */ ("replace"),
+  };
   assert.equal(shouldInterceptVideo({ video: true }, replaceOff), true);
   assert.equal(shouldInterceptAudio({ audio: true }, replaceOff), true);
   assert.equal(shouldInterceptVideo({ video: { deviceId: VIRTUAL_CAMERA_ID } }, replaceOff), false);
   assert.equal(shouldInterceptAudio({ audio: { deviceId: VIRTUAL_MIC_ID } }, replaceOff), false);
 
-  const vdOff = { ...DEFAULT_AVATAR_SETTINGS, enabled: false, interceptMode: /** @type {const} */ ("virtual-device") };
+  const vdOff = {
+    ...DEFAULT_AVATAR_SETTINGS,
+    enabled: false,
+    interceptMode: /** @type {const} */ ("virtual-device"),
+  };
   assert.equal(shouldInterceptVideo({ video: true }, vdOff), false);
   assert.equal(shouldInterceptAudio({ audio: true }, vdOff), false);
   assert.equal(shouldInterceptVideo({ video: { deviceId: VIRTUAL_CAMERA_ID } }, vdOff), false);
@@ -1463,7 +1539,11 @@ Deno.test("OFF -> ON mid-call in replace mode acquires combined stream once, sta
   const bridge = createAvatarMediaBridge({
     mediaDevices: /** @type {any} */ (mediaDevices),
     doc: null,
-    initialSettings: { enabled: false, camera: { enabled: false }, audio: { reactive: true, mode: "passthrough" } },
+    initialSettings: {
+      enabled: false,
+      camera: { enabled: false },
+      audio: { reactive: true, mode: "passthrough" },
+    },
     createCanvasElement: () => ({ width: 0, height: 0 }),
     createVideoElement: () => ({
       muted: false,
@@ -1504,7 +1584,12 @@ Deno.test("OFF -> ON mid-call in replace mode acquires combined stream once, sta
     createAudioPipeline(stream, opts) {
       pipelineOpts.push(opts);
       const outTrack = makeFakeTrack("audio", "av-aud-off");
-      const reader = () => ({ freqData: new Uint8Array(512), timeData: new Uint8Array(1024), sampleRate: 48000, fftSize: 1024 });
+      const reader = () => ({
+        freqData: new Uint8Array(512),
+        timeData: new Uint8Array(1024),
+        sampleRate: 48000,
+        fftSize: 1024,
+      });
       const pipe = {
         bypassed: Boolean(opts.bypassed),
         setMode: (m) => m,
@@ -1561,7 +1646,12 @@ Deno.test("updateSettings dispatches devicechange event only when enabled toggle
     },
   };
 
-  for (const interceptMode of [/** @type {const} */ ("replace"), /** @type {const} */ ("virtual-device")]) {
+  for (
+    const interceptMode of [
+      /** @type {const} */ ("replace"),
+      /** @type {const} */ ("virtual-device"),
+    ]
+  ) {
     dispatched.length = 0;
     const bridge = createAvatarMediaBridge({
       mediaDevices: /** @type {any} */ (mediaDevices),
@@ -1598,7 +1688,6 @@ Deno.test("rapid ON -> OFF -> ON stops late pending camera track and NotAllowedE
   // 1. Rapid ON -> OFF -> ON while acquirePhysicalCameraStream is pending
   {
     let resolveCam;
-    let camTrack;
     const mediaDevices = {
       async getUserMedia(c) {
         if (c.video) {
@@ -1648,12 +1737,16 @@ Deno.test("rapid ON -> OFF -> ON stops late pending camera track and NotAllowedE
     await new Promise((r) => setTimeout(r, 0));
     const pOn = bridge.updateSettings({ enabled: true });
 
-    camTrack = makeFakeTrack("video", "late-hw-cam");
+    const camTrack = makeFakeTrack("video", "late-hw-cam");
     resolveCam(makeFakeStream([camTrack]));
     await Promise.all([pOff, pOn]);
     await new Promise((r) => setTimeout(r, 10));
 
-    assert.equal(camTrack.stopped, true, "Late hardware camera track must be stopped when already back ON");
+    assert.equal(
+      camTrack.stopped,
+      true,
+      "Late hardware camera track must be stopped when already back ON",
+    );
     assert.equal(bridge.getStatus().cameraLayerRunning, false);
 
     await bridge.uninstall();

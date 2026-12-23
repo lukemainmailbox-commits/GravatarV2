@@ -41,7 +41,7 @@ export function bootPageBridge(win = globalThis) {
           type,
           payload,
         },
-        "*"
+        "*",
       );
     } catch {
       // Ignore postMessage serialization errors

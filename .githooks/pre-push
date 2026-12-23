@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ ! -t 0 ]]; then
+  ref_count=0
+  has_non_delete=0
+  while read -r local_ref local_oid remote_ref remote_oid || [[ -n "${local_ref:-}" ]]; do
+    if [[ -z "${local_ref:-}" && -z "${local_oid:-}" ]]; then
+      continue
+    fi
+    ref_count=$((ref_count + 1))
+    if [[ ! "${local_oid:-}" =~ ^0+$ ]]; then
+      has_non_delete=1
+    fi
+  done
+
+  if [[ "$ref_count" -gt 0 && "$has_non_delete" -eq 0 ]]; then
+    echo "Skipping pre-push checks: delete-only push."
+    exit 0
+  fi
+fi
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+# GUI Git clients often omit shell-configured PATH entries where deno is installed.
+if ! command -v deno >/dev/null 2>&1; then
+  for dir in "${HOME:+$HOME/.deno/bin}" "/opt/homebrew/bin" "/usr/local/bin"; do
+    if [[ -n "$dir" && -d "$dir" ]]; then
+      PATH="$PATH:$dir"
+    fi
+  done
+  export PATH
+fi
+
+if ! command -v deno >/dev/null 2>&1; then
+  echo "Error: 'deno' is required (install from https://deno.com/)." >&2
+  exit 1
+fi
+
+if [[ ! -x "$ROOT_DIR/build.sh" ]]; then
+  echo "Error: '$ROOT_DIR/build.sh' is missing or not executable." >&2
+  exit 1
+fi
+
+if [[ ! -x "$ROOT_DIR/test.sh" ]]; then
+  echo "Error: '$ROOT_DIR/test.sh' is missing or not executable." >&2
+  exit 1
+fi
+
+echo "==> [pre-push] Running deno fmt --check..."
+status=0
+deno fmt --check || status=$?
+if [[ "$status" -ne 0 ]]; then
+  echo "Error: pre-push format check failed (exit $status). Run 'deno fmt' to fix formatting. Push aborted." >&2
+  exit "$status"
+fi
+
+echo "==> [pre-push] Running deno lint..."
+status=0
+deno lint || status=$?
+if [[ "$status" -ne 0 ]]; then
+  echo "Error: pre-push lint failed (exit $status). Push aborted." >&2
+  exit "$status"
+fi
+
+echo "==> [pre-push] Running ./build.sh..."
+status=0
+"$ROOT_DIR/build.sh" || status=$?
+if [[ "$status" -ne 0 ]]; then
+  echo "Error: pre-push build failed (exit $status). Push aborted." >&2
+  exit "$status"
+fi
+
+echo "==> [pre-push] Running ./test.sh --check..."
+status=0
+"$ROOT_DIR/test.sh" --check || status=$?
+if [[ "$status" -ne 0 ]]; then
+  echo "Error: pre-push tests failed (exit $status). Push aborted." >&2
+  exit "$status"
+fi
+
+echo "==> [pre-push] All format, lint, build, and test checks passed."

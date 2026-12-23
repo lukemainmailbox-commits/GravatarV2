@@ -303,13 +303,21 @@ Deno.test("tickRaf continues scheduling requestAnimationFrame even if uploadCame
     // Throw on camera upload during next RAF tick -> must NOT halt RAF loop
     setThrowOnCameraTexImage(true);
     rafQueue.shift()(performance.now() + 50);
-    assert.equal(rafQueue.length, 1, "RAF loop must continue scheduling after uploadCameraTexture throws");
+    assert.equal(
+      rafQueue.length,
+      1,
+      "RAF loop must continue scheduling after uploadCameraTexture throws",
+    );
 
     // Throw on audio upload during next RAF tick -> must NOT halt RAF loop
     setThrowOnCameraTexImage(false);
     setThrowOnAudioTexSubImage(true);
     rafQueue.shift()(performance.now() + 100);
-    assert.equal(rafQueue.length, 1, "RAF loop must continue scheduling after uploadAudioTexture throws");
+    assert.equal(
+      rafQueue.length,
+      1,
+      "RAF loop must continue scheduling after uploadAudioTexture throws",
+    );
 
     engine.dispose();
   } finally {
@@ -330,7 +338,10 @@ Deno.test("reducedMotion scales visual simulation dt (0.22x) without slowing aud
   });
 
   const engNormal = createAvatarEngine(/** @type {any} */ (envNormal.canvas), {
-    initialSettings: { reducedMotion: false, audio: { reactive: true, gain: 1.0, reactivity: 1.0 } },
+    initialSettings: {
+      reducedMotion: false,
+      audio: { reactive: true, gain: 1.0, reactivity: 1.0 },
+    },
     audioReader: loudSamples,
     doc: null,
   });
@@ -349,14 +360,17 @@ Deno.test("reducedMotion scales visual simulation dt (0.22x) without slowing aud
 
   const normalTime = envNormal.uniformValues.get("u_time");
   const reducedTime = envReduced.uniformValues.get("u_time");
-  assert.ok(reducedTime < normalTime * 0.3, "Visual u_time must be scaled by 0.22x under reducedMotion");
+  assert.ok(
+    reducedTime < normalTime * 0.3,
+    "Visual u_time must be scaled by 0.22x under reducedMotion",
+  );
 
   const normalAudio = envNormal.uniformValues.get("u_audio");
   const reducedAudio = envReduced.uniformValues.get("u_audio");
   assert.deepEqual(
     reducedAudio,
     normalAudio,
-    "Audio envelope DSP must advance with rawDt so reducedMotion does not sluggishly damp audio reactivity"
+    "Audio envelope DSP must advance with rawDt so reducedMotion does not sluggishly damp audio reactivity",
   );
 
   engNormal.dispose();
@@ -391,7 +405,11 @@ Deno.test("when settings.audio.reactive === false, engine skips audioReader() an
   engine.setSettings({ audio: { reactive: false } });
   const callsBeforeOff = readerCalls;
   engine.renderFrame(1100);
-  assert.equal(readerCalls, callsBeforeOff, "audioReader must not be called when audio.reactive === false");
+  assert.equal(
+    readerCalls,
+    callsBeforeOff,
+    "audioReader must not be called when audio.reactive === false",
+  );
   assert.equal(uniformValues.get("u_audioActive"), 0);
 
   // Re-enable with silent reader returning null -> analyzer was reset (no stale baseline)
@@ -423,7 +441,7 @@ Deno.test("mid-call fps increase updates captureStream track constraints or requ
   const manualRequestFrame = track.initialFps === 0 && track.requestFrameCalls >= 2;
   assert.ok(
     updatedConstraints || manualRequestFrame,
-    "Mid-call FPS increase must apply new frameRate constraint or drive requestFrame() pacing"
+    "Mid-call FPS increase must apply new frameRate constraint or drive requestFrame() pacing",
   );
 
   engine.dispose();
@@ -440,11 +458,16 @@ Deno.test("setCustomShader swaps custom programs atomically, preserves active pr
     },
   });
 
-  const validGlsl = "#version 300 es\nprecision highp float;\nuniform float u_time;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(sin(u_time),0.0,1.0,1.0);}";
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nuniform float u_time;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(sin(u_time),0.0,1.0,1.0);}";
   const okRes = engine.setCustomShader(validGlsl);
   assert.equal(okRes.ok, true);
   assert.equal(engine.getCustomShader(), validGlsl);
-  assert.equal(env.deletedPrograms.length, 1, "Previous custom program should be deleted after successful swap");
+  assert.equal(
+    env.deletedPrograms.length,
+    1,
+    "Previous custom program should be deleted after successful swap",
+  );
 
   engine.renderFrame(1000);
   const workingProgram = env.getCurrentProgram();
@@ -509,7 +532,9 @@ void main() {
 
   engine.renderFrame(1000);
 
-  const cameraPrepProg = env.createdPrograms.find((p) => p.fsSource === CAMERA_PREP_FRAGMENT_SHADER);
+  const cameraPrepProg = env.createdPrograms.find((p) =>
+    p.fsSource === CAMERA_PREP_FRAGMENT_SHADER
+  );
   const compositeProg = env.createdPrograms.find((p) => p.fsSource.includes("u_shaderTex"));
   const customProg = env.createdPrograms.find((p) => p.fsSource === cameraAwareGlsl);
   assert.ok(cameraPrepProg);
@@ -553,7 +578,9 @@ void main() {
 
   engine.renderFrame(1000);
 
-  const cameraPrepProg = env.createdPrograms.find((p) => p.fsSource === CAMERA_PREP_FRAGMENT_SHADER);
+  const cameraPrepProg = env.createdPrograms.find((p) =>
+    p.fsSource === CAMERA_PREP_FRAGMENT_SHADER
+  );
   const compositeProg = env.createdPrograms.find((p) => p.fsSource.includes("u_shaderTex"));
   const customProg = env.createdPrograms.find((p) => p.fsSource === proceduralGlsl);
   assert.ok(cameraPrepProg);
@@ -591,7 +618,9 @@ void main() {
   });
 
   engine.renderFrame(1000);
-  const cameraPrepProg = env.createdPrograms.find((p) => p.fsSource === CAMERA_PREP_FRAGMENT_SHADER);
+  const cameraPrepProg = env.createdPrograms.find((p) =>
+    p.fsSource === CAMERA_PREP_FRAGMENT_SHADER
+  );
   const customProg = env.createdPrograms.find((p) => p.fsSource === cameraAwareGlsl);
   assert.equal(cameraPrepProg.drawCount, 1);
   assert.equal(customProg.uniformValues.get("u_cameraActive"), 1);
@@ -608,7 +637,11 @@ void main() {
   const clearUploads = env.texImageCalls
     .slice(uploadsBeforeDisable)
     .filter((args) => args[3] === 1 && args[4] === 1 && args[8] instanceof Uint8Array);
-  assert.equal(clearUploads.length, 1, "stale camera texture should be cleared back to 1x1 black pixel");
+  assert.equal(
+    clearUploads.length,
+    1,
+    "stale camera texture should be cleared back to 1x1 black pixel",
+  );
   assert.deepEqual(Array.from(clearUploads[0][8]), [0, 0, 0, 255]);
 
   engine.dispose();
@@ -641,7 +674,9 @@ Deno.test("enabled: false renders raw unmirrored/unblurred camera passthrough di
 
   engine.renderFrame(1000);
 
-  const cameraPrepProg = env.createdPrograms.find((p) => p.fsSource === CAMERA_PREP_FRAGMENT_SHADER);
+  const cameraPrepProg = env.createdPrograms.find((p) =>
+    p.fsSource === CAMERA_PREP_FRAGMENT_SHADER
+  );
   const compositeProg = env.createdPrograms.find((p) => p.fsSource.includes("u_shaderTex"));
   assert.ok(cameraPrepProg && compositeProg);
 
@@ -726,7 +761,11 @@ Deno.test("enabled: false without ready camera clears default framebuffer, purge
     const callsBeforeErr = env.capturedTracks[0].requestFrameCalls;
     env.setThrowOnCameraTexImage(true);
     rafQueue.shift()(performance.now() + 50);
-    assert.equal(rafQueue.length, 1, "RAF loop must continue when uploadCameraTexture throws while disabled");
+    assert.equal(
+      rafQueue.length,
+      1,
+      "RAF loop must continue when uploadCameraTexture throws while disabled",
+    );
     if (env.capturedTracks[0].initialFps === 0) {
       assert.equal(env.capturedTracks[0].requestFrameCalls, callsBeforeErr + 1);
     }
@@ -739,7 +778,10 @@ Deno.test("enabled: false without ready camera clears default framebuffer, purge
 });
 
 Deno.test("captureStream uses captureStream(0) when tracks expose requestFrame(), and falls back to captureStream(fps) when requestFrame is missing or tracks are empty", () => {
-  const prevTrackCtor = Object.getOwnPropertyDescriptor(globalThis, "CanvasCaptureMediaStreamTrack");
+  const prevTrackCtor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "CanvasCaptureMediaStreamTrack",
+  );
   Object.defineProperty(globalThis, "CanvasCaptureMediaStreamTrack", {
     value: { prototype: { requestFrame() {} } },
     configurable: true,
@@ -773,7 +815,11 @@ Deno.test("captureStream uses captureStream(0) when tracks expose requestFrame()
       });
       const stream = engine.captureStream(30);
       assert.deepEqual(env.captureStreamCalls, [0, 30]);
-      assert.equal(env.capturedTracks[0].stopped, true, "Zero-fps track without requestFrame must be stopped");
+      assert.equal(
+        env.capturedTracks[0].stopped,
+        true,
+        "Zero-fps track without requestFrame must be stopped",
+      );
       assert.equal(env.capturedTracks[1].stopped, false);
       assert.strictEqual(stream.getVideoTracks()[0], env.capturedTracks[1]);
       engine.dispose();
@@ -833,7 +879,10 @@ Deno.test("Horizon program compiles, binds all 12 uHorizon uniforms, handles ste
     "u_palette",
   ];
   for (const name of expectedUniforms) {
-    assert.ok(horizonProg.uniformValues.has(name), `Missing uniform binding for ${name} on programs.horizon`);
+    assert.ok(
+      horizonProg.uniformValues.has(name),
+      `Missing uniform binding for ${name} on programs.horizon`,
+    );
   }
   assert.equal(horizonProg.uniformValues.get("u_speed"), 1.4);
   assert.equal(horizonProg.uniformValues.get("u_peaks"), 1.6);
@@ -845,8 +894,14 @@ Deno.test("Horizon program compiles, binds all 12 uHorizon uniforms, handles ste
   engine.orbitBy(5000, -5000);
   for (let i = 0; i < 40; i++) engine.renderFrame(1050 + i * 50);
   const steeredHigh = horizonProg.uniformValues.get("u_steer");
-  assert.ok(steeredHigh[0] <= 1.0 && steeredHigh[0] > 0.9, `Expected clamped x ~1.0, got ${steeredHigh[0]}`);
-  assert.ok(steeredHigh[1] <= 0.65 && steeredHigh[1] > 0.55, `Expected clamped y ~0.65, got ${steeredHigh[1]}`);
+  assert.ok(
+    steeredHigh[0] <= 1.0 && steeredHigh[0] > 0.9,
+    `Expected clamped x ~1.0, got ${steeredHigh[0]}`,
+  );
+  assert.ok(
+    steeredHigh[1] <= 0.65 && steeredHigh[1] > 0.55,
+    `Expected clamped y ~0.65, got ${steeredHigh[1]}`,
+  );
 
   // Non-finite inputs do not corrupt horizon steering or altitude
   engine.orbitBy(NaN, Infinity);
@@ -875,14 +930,19 @@ Deno.test("Horizon program compiles, binds all 12 uHorizon uniforms, handles ste
   // resetCamera restores DEFAULT_HORIZON_CAMERA
   engine.resetCamera();
   for (let i = 0; i < 40; i++) engine.renderFrame(10400 + i * 50);
-  assert.ok(Math.abs(horizonProg.uniformValues.get("u_altitude") - DEFAULT_HORIZON_CAMERA.altitude) < 0.05);
+  assert.ok(
+    Math.abs(horizonProg.uniformValues.get("u_altitude") - DEFAULT_HORIZON_CAMERA.altitude) < 0.05,
+  );
 
   engine.dispose();
   assert.ok(env.deletedPrograms.includes(horizonProg), "dispose() must delete programs.horizon");
 });
 
 Deno.test("settings.paused freezes u_time, orbit angles, u_audio, and u_beatPulse while skipping audio polling/uploads and keeping WebRTC pumping", () => {
-  const prevTrackCtor = Object.getOwnPropertyDescriptor(globalThis, "CanvasCaptureMediaStreamTrack");
+  const prevTrackCtor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "CanvasCaptureMediaStreamTrack",
+  );
   Object.defineProperty(globalThis, "CanvasCaptureMediaStreamTrack", {
     value: { prototype: { requestFrame() {} } },
     configurable: true,
@@ -937,8 +997,16 @@ Deno.test("settings.paused freezes u_time, orbit angles, u_audio, and u_beatPuls
     assert.equal(env.uniformValues.get("u_beatPulse"), frozenBeat);
     assert.equal(engine.getStats().beatPulse, frozenBeat);
     assert.equal(readerCalls, readerBeforePause, "audioReader must not be called while paused");
-    assert.equal(env.texSubImageCalls.length, audioUploadsBeforePause, "audio texture must not upload while paused");
-    assert.equal(env.drawCalls.length, drawsBeforePause + 2, "must continue redrawing for preserveDrawingBuffer: false");
+    assert.equal(
+      env.texSubImageCalls.length,
+      audioUploadsBeforePause,
+      "audio texture must not upload while paused",
+    );
+    assert.equal(
+      env.drawCalls.length,
+      drawsBeforePause + 2,
+      "must continue redrawing for preserveDrawingBuffer: false",
+    );
     assert.equal(env.capturedTracks[0].requestFrameCalls, framesBeforePause + 2);
 
     engine.dispose();
@@ -995,7 +1063,11 @@ Deno.test("settings.paused freezes camera texture uploads in composite and custo
     engine.renderFrame(1100);
     engine.renderFrame(6100);
 
-    assert.equal(env.texImageCalls.length, camUploadsBefore, "must not upload camera frames while paused");
+    assert.equal(
+      env.texImageCalls.length,
+      camUploadsBefore,
+      "must not upload camera frames while paused",
+    );
     assert.equal(compositeProg.drawCount, 4, "must keep compositing frozen camera texture");
     assert.deepEqual(compositeProg.uniformValues.get("u_cameraResolution"), [1280, 720]);
 
@@ -1055,7 +1127,10 @@ void main() {
 });
 
 Deno.test("enabled: false with settings.paused freezes webcam passthrough uploads while keeping cameraPrep and requestFrame pumping", () => {
-  const prevTrackCtor = Object.getOwnPropertyDescriptor(globalThis, "CanvasCaptureMediaStreamTrack");
+  const prevTrackCtor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "CanvasCaptureMediaStreamTrack",
+  );
   Object.defineProperty(globalThis, "CanvasCaptureMediaStreamTrack", {
     value: { prototype: { requestFrame() {} } },
     configurable: true,
@@ -1070,7 +1145,9 @@ Deno.test("enabled: false with settings.paused freezes webcam passthrough upload
       cameraVideo: camVideo,
       doc: null,
     });
-    const cameraPrepProg = env.createdPrograms.find((p) => p.fsSource === CAMERA_PREP_FRAGMENT_SHADER);
+    const cameraPrepProg = env.createdPrograms.find((p) =>
+      p.fsSource === CAMERA_PREP_FRAGMENT_SHADER
+    );
     assert.ok(cameraPrepProg);
 
     engine.captureStream(30);
@@ -1086,8 +1163,16 @@ Deno.test("enabled: false with settings.paused freezes webcam passthrough upload
     engine.renderFrame(1033);
     engine.renderFrame(1066);
 
-    assert.equal(env.texImageCalls.length, uploadsBefore, "passthrough must not upload new camera frames while paused");
-    assert.equal(cameraPrepProg.drawCount, 3, "passthrough must keep redrawing frozen camera texture");
+    assert.equal(
+      env.texImageCalls.length,
+      uploadsBefore,
+      "passthrough must not upload new camera frames while paused",
+    );
+    assert.equal(
+      cameraPrepProg.drawCount,
+      3,
+      "passthrough must keep redrawing frozen camera texture",
+    );
     assert.deepEqual(cameraPrepProg.uniformValues.get("u_cameraResolution"), [1920, 1080]);
     assert.equal(env.capturedTracks[0].requestFrameCalls, framesBefore + 2);
 
@@ -1164,7 +1249,11 @@ Deno.test("paused privacy invariants: camera clear, on-demand blur mipmaps witho
     engine.renderFrame(1033);
     engine.renderFrame(1066);
 
-    assert.equal(env.texImageCalls.length, uploadsBefore, "blurring frozen frame must not call texImage2D");
+    assert.equal(
+      env.texImageCalls.length,
+      uploadsBefore,
+      "blurring frozen frame must not call texImage2D",
+    );
     assert.deepEqual(env.generateMipmapCalls, [env.gl.TEXTURE_2D], "must generate mipmaps once");
     engine.dispose();
   }
@@ -1177,7 +1266,9 @@ Deno.test("paused privacy invariants: camera clear, on-demand blur mipmaps witho
       cameraVideo: { readyState: 4, videoWidth: 1280, videoHeight: 720 },
       doc: null,
     });
-    const compositeProg = envEnabled.createdPrograms.find((p) => p.fsSource.includes("u_shaderTex"));
+    const compositeProg = envEnabled.createdPrograms.find((p) =>
+      p.fsSource.includes("u_shaderTex")
+    );
     const uploadsBefore = envEnabled.texImageCalls.length;
     engEnabled.renderFrame(1000);
     assert.equal(envEnabled.texImageCalls.length, uploadsBefore);
@@ -1200,10 +1291,12 @@ Deno.test("paused privacy invariants: camera clear, on-demand blur mipmaps witho
   }
 
   // 5. Disabling audio.reactive or per-shader audioReactive while paused clears frozen audio and uploads silence once
-  for (const patch of [
-    { audio: { reactive: false } },
-    { voice: { audioReactive: false } },
-  ]) {
+  for (
+    const patch of [
+      { audio: { reactive: false } },
+      { voice: { audioReactive: false } },
+    ]
+  ) {
     const env = createFakeWebGL2Canvas();
     const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
       initialSettings: {
@@ -1238,7 +1331,11 @@ Deno.test("paused privacy invariants: camera clear, on-demand blur mipmaps witho
     assert.equal(env.texSubImageCalls.length, uploadsBeforeDisable + 1);
 
     engine.renderFrame(1200);
-    assert.equal(env.texSubImageCalls.length, uploadsBeforeDisable + 1, "silence upload must not repeat");
+    assert.equal(
+      env.texSubImageCalls.length,
+      uploadsBeforeDisable + 1,
+      "silence upload must not repeat",
+    );
 
     engine.dispose();
   }
@@ -1274,9 +1371,17 @@ Deno.test("per-shader audioReactive and cameraEnabled gate polling, compositing,
 
   // Horizon has both audioReactive: false and cameraEnabled: false
   engine.renderFrame(1000);
-  assert.equal(readerCalls, 0, "audioReader must not be polled when active shader sets audioReactive: false");
+  assert.equal(
+    readerCalls,
+    0,
+    "audioReader must not be polled when active shader sets audioReactive: false",
+  );
   assert.equal(env.uniformValues.get("u_audioActive"), 0);
-  assert.equal(compositeProg.drawCount, 0, "composite pass must be skipped when active shader sets cameraEnabled: false");
+  assert.equal(
+    compositeProg.drawCount,
+    0,
+    "composite pass must be skipped when active shader sets cameraEnabled: false",
+  );
 
   // Switching to voice (both true) enables audio polling & camera compositing
   engine.setSettings({ shader: "voice" });

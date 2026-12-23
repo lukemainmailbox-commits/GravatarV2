@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {
-  DEFAULT_GECKO_ID,
-  MIN_FIREFOX_VERSION,
   auditExtensionForFirefox,
   createFirefoxManifest,
+  DEFAULT_GECKO_ID,
+  MIN_FIREFOX_VERSION,
 } from "../scripts/build-firefox.js";
 
 const ROOT = new URL("../", import.meta.url);
@@ -32,7 +32,11 @@ function readZipCentralDirectoryNames(zip) {
   const names = [];
 
   for (let i = 0; i < entryCount; i++) {
-    assert.equal(view.getUint32(offset, true), 0x02014b50, `Invalid central directory signature at ${offset}`);
+    assert.equal(
+      view.getUint32(offset, true),
+      0x02014b50,
+      `Invalid central directory signature at ${offset}`,
+    );
     const nameLen = view.getUint16(offset + 28, true);
     const extraLen = view.getUint16(offset + 30, true);
     const commentLen = view.getUint16(offset + 32, true);
@@ -209,12 +213,14 @@ async function loadOptionsHarness({
   });
 
   const restore = () => {
-    for (const [name, desc] of [
-      ["document", prevDoc],
-      ["window", prevWin],
-      ["browser", prevBrowser],
-      ["chrome", prevChrome],
-    ]) {
+    for (
+      const [name, desc] of [
+        ["document", prevDoc],
+        ["window", prevWin],
+        ["browser", prevBrowser],
+        ["chrome", prevChrome],
+      ]
+    ) {
       if (desc) Object.defineProperty(globalThis, name, desc);
       else delete /** @type {any} */ (globalThis)[name];
     }
@@ -299,7 +305,11 @@ Deno.test("options.js sad paths: denied Save saves config locally, denied Test s
       const testClick = h.elements.get("llm-test-btn").dispatchEvent("click");
       await Promise.all(testClick);
       await flushMicrotasks();
-      assert.equal(h.sentMessages.length, 0, "TEST_LLM_CONNECTION must not be sent when permission is denied");
+      assert.equal(
+        h.sentMessages.length,
+        0,
+        "TEST_LLM_CONNECTION must not be sent when permission is denied",
+      );
     } finally {
       h.restore();
     }
@@ -452,11 +462,13 @@ async function loadBackgroundHarness({
   }
 
   const restore = () => {
-    for (const [name, desc] of [
-      ["browser", prevBrowser],
-      ["chrome", prevChrome],
-      ["fetch", prevFetch],
-    ]) {
+    for (
+      const [name, desc] of [
+        ["browser", prevBrowser],
+        ["chrome", prevChrome],
+        ["fetch", prevFetch],
+      ]
+    ) {
       if (desc) Object.defineProperty(globalThis, name, desc);
       else delete /** @type {any} */ (globalThis)[name];
     }
@@ -465,7 +477,10 @@ async function loadBackgroundHarness({
   try {
     const url = new URL(`../extension/background.js?t=${++importCounter}`, import.meta.url).href;
     await import(url);
-    assert.ok(typeof messageListener === "function", "background.js must register runtime.onMessage listener");
+    assert.ok(
+      typeof messageListener === "function",
+      "background.js must register runtime.onMessage listener",
+    );
     return {
       send(message) {
         return new Promise((resolve) => {
@@ -482,7 +497,8 @@ async function loadBackgroundHarness({
 }
 
 Deno.test("background.js handles async messages safely and always invokes sendResponse on unexpected rejections", async () => {
-  const validGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.7,0.9,1.0);}";
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.7,0.9,1.0);}";
 
   // Happy paths
   {
@@ -490,14 +506,18 @@ Deno.test("background.js handles async messages safely and always invokes sendRe
       fetchImpl: async () =>
         new Response(
           JSON.stringify({ choices: [{ message: { content: validGlsl } }] }),
-          { status: 200, headers: { "Content-Type": "application/json" } }
+          { status: 200, headers: { "Content-Type": "application/json" } },
         ),
     });
     try {
       const unknown = await bg.send({ type: "UNKNOWN_TYPE" });
       assert.equal(unknown.handled, false);
 
-      const gen = await bg.send({ type: "GENERATE_CUSTOM_SHADER", requestId: "r-gen", prompt: "Orb" });
+      const gen = await bg.send({
+        type: "GENERATE_CUSTOM_SHADER",
+        requestId: "r-gen",
+        prompt: "Orb",
+      });
       assert.equal(gen.handled, true);
       assert.equal(gen.resp.ok, true);
       assert.equal(gen.resp.glsl, validGlsl);
@@ -571,7 +591,11 @@ Deno.test("background.js handles async messages safely and always invokes sendRe
       globalThis.browser.storage.local.get = async () => {
         throw new Error("Disk read error");
       };
-      const gen = await bg.send({ type: "GENERATE_CUSTOM_SHADER", requestId: "r-err", prompt: "Orb" });
+      const gen = await bg.send({
+        type: "GENERATE_CUSTOM_SHADER",
+        requestId: "r-err",
+        prompt: "Orb",
+      });
       assert.equal(gen.handled, true);
       assert.equal(gen.resp.ok, false);
     } finally {
@@ -592,8 +616,20 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
     web_accessible_resources: [{ resources: ["page-bridge.js"], matches: ["https://*/*"] }],
     background: { service_worker: "background.js", type: "module" },
     content_scripts: [
-      { matches: ["https://*/*"], js: ["page-bridge.js"], world: "MAIN", run_at: "document_start", all_frames: true },
-      { matches: ["https://*/*"], js: ["content-script.js"], world: "ISOLATED", run_at: "document_start", all_frames: true },
+      {
+        matches: ["https://*/*"],
+        js: ["page-bridge.js"],
+        world: "MAIN",
+        run_at: "document_start",
+        all_frames: true,
+      },
+      {
+        matches: ["https://*/*"],
+        js: ["content-script.js"],
+        world: "ISOLATED",
+        run_at: "document_start",
+        all_frames: true,
+      },
     ],
   };
   const snapshot = structuredClone(chromeManifest);
@@ -613,12 +649,15 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
   assert.deepEqual(firefox.permissions, ["storage"]);
   assert.deepEqual(firefox.optional_host_permissions, chromeManifest.optional_host_permissions);
   assert.equal(firefox.content_scripts.find((c) => c.world === "MAIN")?.js[0], "page-bridge.js");
-  assert.equal(firefox.content_scripts.find((c) => c.world === "ISOLATED")?.js[0], "content-script.js");
+  assert.equal(
+    firefox.content_scripts.find((c) => c.world === "ISOLATED")?.js[0],
+    "content-script.js",
+  );
 });
 
 Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/security violations", async () => {
   const releaseManifest = JSON.parse(
-    await Deno.readTextFile(new URL("dist/firefox/release-manifest.json", ROOT))
+    await Deno.readTextFile(new URL("dist/firefox/release-manifest.json", ROOT)),
   );
   const relFiles = releaseManifest.entries.map((e) => e.path);
   const audited = await auditExtensionForFirefox(relFiles);
@@ -651,7 +690,7 @@ Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/
     };
     await assert.rejects(
       () => auditExtensionForFirefox(Object.keys(files), undefined, async (rel) => files[rel]),
-      pattern
+      pattern,
     );
   }
 
@@ -659,49 +698,87 @@ Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/
   await expectAuditFailure(
     { ...validBase, background: { service_worker: "background.js", scripts: ["background.js"] } },
     {},
-    /service_worker/
-  );
-  await expectAuditFailure({ ...validBase, background: { type: "module" } }, {}, /background\.scripts/);
-  await expectAuditFailure(
-    { ...validBase, browser_specific_settings: { gecko: { ...validBase.browser_specific_settings.gecko, id: "bad-id" } } },
-    {},
-    /gecko\.id/
+    /service_worker/,
   );
   await expectAuditFailure(
-    { ...validBase, browser_specific_settings: { gecko: { ...validBase.browser_specific_settings.gecko, strict_min_version: "128.0" } } },
+    { ...validBase, background: { type: "module" } },
     {},
-    />= 140\.0/
+    /background\.scripts/,
   );
   await expectAuditFailure(
-    { ...validBase, browser_specific_settings: { gecko: { id: "shader-avatar@shaderavatar.app", strict_min_version: "140.0" } } },
+    {
+      ...validBase,
+      browser_specific_settings: {
+        gecko: { ...validBase.browser_specific_settings.gecko, id: "bad-id" },
+      },
+    },
     {},
-    /data_collection_permissions/
+    /gecko\.id/,
+  );
+  await expectAuditFailure(
+    {
+      ...validBase,
+      browser_specific_settings: {
+        gecko: { ...validBase.browser_specific_settings.gecko, strict_min_version: "128.0" },
+      },
+    },
+    {},
+    />= 140\.0/,
+  );
+  await expectAuditFailure(
+    {
+      ...validBase,
+      browser_specific_settings: {
+        gecko: { id: "shader-avatar@shaderavatar.app", strict_min_version: "140.0" },
+      },
+    },
+    {},
+    /data_collection_permissions/,
   );
   await expectAuditFailure(
     { ...validBase, action: { default_popup: "missing.html" } },
     {},
-    /missing file/
+    /missing file/,
   );
   await expectAuditFailure(
-    { ...validBase, content_scripts: [{ matches: ["http://example.com/*"], js: ["content-script.js"] }] },
+    {
+      ...validBase,
+      content_scripts: [{ matches: ["http://example.com/*"], js: ["content-script.js"] }],
+    },
     {},
-    /insecure content_scripts/
+    /insecure content_scripts/,
   );
   await expectAuditFailure(validBase, { "background.js": "eval('1');" }, /eval\(\)/);
-  await expectAuditFailure(validBase, { "background.js": "new Function('return 1');" }, /new Function\(\)/);
-  await expectAuditFailure(validBase, { "background.js": "document.write('x');" }, /document\.write\(\)/);
-  await expectAuditFailure(validBase, { "background.js": "el.innerHTML = '';" }, /innerHTML assignment/);
-  await expectAuditFailure(validBase, { "popup.html": "<html><script>alert(1)</script></html>" }, /inline <script>/);
+  await expectAuditFailure(
+    validBase,
+    { "background.js": "new Function('return 1');" },
+    /new Function\(\)/,
+  );
+  await expectAuditFailure(
+    validBase,
+    { "background.js": "document.write('x');" },
+    /document\.write\(\)/,
+  );
+  await expectAuditFailure(
+    validBase,
+    { "background.js": "el.innerHTML = '';" },
+    /innerHTML assignment/,
+  );
+  await expectAuditFailure(
+    validBase,
+    { "popup.html": "<html><script>alert(1)</script></html>" },
+    /inline <script>/,
+  );
   await expectAuditFailure(
     validBase,
     { "popup.html": '<html><script src="https://evil.example/x.js"></script></html>' },
-    /remote script/
+    /remote script/,
   );
 });
 
 Deno.test("dist/firefox/ release-manifest, .xpi archive, and JS files pass integrity and innerHTML checks", async () => {
   const releaseManifest = JSON.parse(
-    await Deno.readTextFile(new URL("dist/firefox/release-manifest.json", ROOT))
+    await Deno.readTextFile(new URL("dist/firefox/release-manifest.json", ROOT)),
   );
   const xpiBytes = await Deno.readFile(new URL(releaseManifest.xpiFile, ROOT));
 
@@ -711,14 +788,26 @@ Deno.test("dist/firefox/ release-manifest, .xpi archive, and JS files pass integ
 
   const zipNames = readZipCentralDirectoryNames(xpiBytes);
   assert.equal(zipNames.length, releaseManifest.entryCount);
-  for (const required of ["manifest.json", "background.js", "content-script.js", "page-bridge.js", "popup.html", "options.html"]) {
+  for (
+    const required of [
+      "manifest.json",
+      "background.js",
+      "content-script.js",
+      "page-bridge.js",
+      "popup.html",
+      "options.html",
+    ]
+  ) {
     assert.ok(zipNames.includes(required), `.xpi must contain ${required} at root`);
   }
   for (const name of zipNames) {
     assert.ok(!name.startsWith("extension/"), `Unexpected extension/ prefix in XPI: ${name}`);
     assert.ok(!name.includes(".DS_Store"), `Unexpected .DS_Store in XPI: ${name}`);
     assert.ok(!name.startsWith("tests/"), `Unexpected tests/ directory in XPI: ${name}`);
-    assert.ok(!name.split("/").some((seg) => seg.startsWith(".")), `Hidden file found in XPI: ${name}`);
+    assert.ok(
+      !name.split("/").some((seg) => seg.startsWith(".")),
+      `Hidden file found in XPI: ${name}`,
+    );
   }
 
   for (const entry of releaseManifest.entries) {
@@ -727,7 +816,11 @@ Deno.test("dist/firefox/ release-manifest, .xpi archive, and JS files pass integ
     assert.equal(await sha256Hex(data), entry.sha256, `SHA-256 mismatch for ${entry.path}`);
     if (entry.path.endsWith(".js")) {
       const text = new TextDecoder().decode(data);
-      assert.equal(text.includes(".innerHTML"), false, `Packaged JS must not reference .innerHTML: ${entry.path}`);
+      assert.equal(
+        text.includes(".innerHTML"),
+        false,
+        `Packaged JS must not reference .innerHTML: ${entry.path}`,
+      );
     }
   }
 });

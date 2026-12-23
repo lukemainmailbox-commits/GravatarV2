@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "shaders-pwa-";
-const CACHE_VERSION = "1eb2cf2fabff";
+const CACHE_VERSION = "bb4863185614";
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const PRECACHE_ASSETS = [
@@ -51,13 +51,13 @@ self.addEventListener("install", (event) => {
     (async () => {
       const cache = await caches.open(CACHE_NAME);
       const requests = PRECACHE_ASSETS.map(
-        (asset) => new Request(new URL(asset, scopeUrl).href, { cache: "reload" })
+        (asset) => new Request(new URL(asset, scopeUrl).href, { cache: "reload" }),
       );
       await cache.addAll(requests);
       if (!self.registration?.active) {
         await self.skipWaiting();
       }
-    })()
+    })(),
   );
 });
 
@@ -69,10 +69,10 @@ self.addEventListener("activate", (event) => {
       await Promise.all(
         keys
           .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
+          .map((key) => caches.delete(key)),
       );
       await self.clients.claim();
-    })()
+    })(),
   );
 });
 
@@ -124,7 +124,7 @@ self.addEventListener("fetch", (event) => {
             new Response("Offline", { status: 503, statusText: "Service Unavailable" })
           );
         }
-      })()
+      })(),
     );
     return;
   }
@@ -140,6 +140,6 @@ self.addEventListener("fetch", (event) => {
         await cache.put(request, response.clone());
       }
       return response;
-    })()
+    })(),
   );
 });

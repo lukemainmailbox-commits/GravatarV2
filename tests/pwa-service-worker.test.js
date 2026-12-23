@@ -185,7 +185,10 @@ Deno.test("sw install precaches all assets against subpath scope with cache relo
 
   assert.ok(h.mockCaches.addedRequests.length >= 16, "Expected full precache asset list");
   for (const req of h.mockCaches.addedRequests) {
-    assert.ok(req.url.startsWith("https://example.github.io/shaders/"), `Unexpected precache URL: ${req.url}`);
+    assert.ok(
+      req.url.startsWith("https://example.github.io/shaders/"),
+      `Unexpected precache URL: ${req.url}`,
+    );
     assert.equal(req.cache, "reload", `Expected cache: "reload" for ${req.url}`);
   }
   assert.equal(h.getSkipWaitingCalls(), 1, "First install should call skipWaiting()");
@@ -196,7 +199,11 @@ Deno.test("sw install waits for activation when an active worker already exists"
 
   await h.dispatch("install");
 
-  assert.equal(h.getSkipWaitingCalls(), 0, "Update install must not call skipWaiting() automatically");
+  assert.equal(
+    h.getSkipWaitingCalls(),
+    0,
+    "Update install must not call skipWaiting() automatically",
+  );
 });
 
 Deno.test("sw activate prunes only stale shaders-pwa caches and claims clients", async () => {
@@ -250,7 +257,10 @@ Deno.test("sw fetch serves cached assets and resolves offline navigations with q
   assert.equal(h.fetchCalls.length, 0);
 
   const navRes = await h.dispatch("fetch", {
-    request: new h.MockRequest(`${scope}index.html?source=pwa#voice`, { method: "GET", mode: "navigate" }),
+    request: new h.MockRequest(`${scope}index.html?source=pwa#voice`, {
+      method: "GET",
+      mode: "navigate",
+    }),
   });
   assert.equal(navRes.handled, true);
   assert.equal(navRes.response.status, 200);
@@ -277,14 +287,16 @@ Deno.test("sw fetch ignores POST, cross-origin, out-of-scope, and non-http schem
   const scope = "https://example.com/shaders/";
   const h = createSwHarness({ scope });
 
-  for (const request of [
-    new h.MockRequest(`${scope}index.html`, { method: "POST" }),
-    new h.MockRequest("https://other.example/file.js", { method: "GET" }),
-    new h.MockRequest("https://example.com/outside/file.js", { method: "GET" }),
-    new h.MockRequest("chrome-extension://abc/page.js", { method: "GET" }),
-    new h.MockRequest("blob:https://example.com/123", { method: "GET" }),
-    new h.MockRequest("data:text/plain,hello", { method: "GET" }),
-  ]) {
+  for (
+    const request of [
+      new h.MockRequest(`${scope}index.html`, { method: "POST" }),
+      new h.MockRequest("https://other.example/file.js", { method: "GET" }),
+      new h.MockRequest("https://example.com/outside/file.js", { method: "GET" }),
+      new h.MockRequest("chrome-extension://abc/page.js", { method: "GET" }),
+      new h.MockRequest("blob:https://example.com/123", { method: "GET" }),
+      new h.MockRequest("data:text/plain,hello", { method: "GET" }),
+    ]
+  ) {
     const res = await h.dispatch("fetch", { request });
     assert.equal(res.handled, false, `Expected SW to ignore ${request.method} ${request.url}`);
   }
@@ -298,9 +310,15 @@ Deno.test("sw fetch caches valid basic 200 responses and skips 404/500/opaque re
   const h = createSwHarness({
     scope,
     fetchImpl: (req) => {
-      if (req.url.endsWith("ok.js")) return new h.MockResponse("ok", { status: 200, type: "basic" });
-      if (req.url.endsWith("missing.js")) return new h.MockResponse("no", { status: 404, type: "basic" });
-      if (req.url.endsWith("error.js")) return new h.MockResponse("err", { status: 500, type: "basic" });
+      if (req.url.endsWith("ok.js")) {
+        return new h.MockResponse("ok", { status: 200, type: "basic" });
+      }
+      if (req.url.endsWith("missing.js")) {
+        return new h.MockResponse("no", { status: 404, type: "basic" });
+      }
+      if (req.url.endsWith("error.js")) {
+        return new h.MockResponse("err", { status: 500, type: "basic" });
+      }
       return new h.MockResponse("opaque", { status: 200, type: "opaque" });
     },
   });
@@ -325,7 +343,7 @@ Deno.test("sw normalizes trailing-slash-less scope and isolates sibling repo pre
   for (const req of h.mockCaches.addedRequests) {
     assert.ok(
       req.url.startsWith(`${bareScope}/`),
-      `Expected precache URL under ${bareScope}/, got ${req.url}`
+      `Expected precache URL under ${bareScope}/, got ${req.url}`,
     );
   }
 
@@ -370,20 +388,22 @@ Deno.test("sw install precaches multi-page HTML, shared CSS, and site modules", 
   await h.dispatch("install");
 
   const urls = new Set(h.mockCaches.addedRequests.map((req) => req.url));
-  for (const rel of [
-    "docs.html",
-    "privacy.html",
-    "styles/site.css",
-    "src/avatar-engine.js",
-    "src/avatar-settings.js",
-    "src/custom-shader-panel.js",
-    "src/shaders/custom-shader-validator.js",
-    "src/llm/shader-prompt.js",
-    "src/llm/shader-llm-client.js",
-    "src/site-config.js",
-    "src/site-ui.js",
-    "src/docs-search.js",
-  ]) {
+  for (
+    const rel of [
+      "docs.html",
+      "privacy.html",
+      "styles/site.css",
+      "src/avatar-engine.js",
+      "src/avatar-settings.js",
+      "src/custom-shader-panel.js",
+      "src/shaders/custom-shader-validator.js",
+      "src/llm/shader-prompt.js",
+      "src/llm/shader-llm-client.js",
+      "src/site-config.js",
+      "src/site-ui.js",
+      "src/docs-search.js",
+    ]
+  ) {
     assert.equal(urls.has(`${scope}${rel}`), true, `Expected ${rel} to be precached`);
   }
 });
@@ -395,7 +415,7 @@ Deno.test("sw fetch ignores cross-origin POST LLM calls and localhost Ollama POS
   const geminiRes = await h.dispatch("fetch", {
     request: new h.MockRequest(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-      { method: "POST", mode: "cors" }
+      { method: "POST", mode: "cors" },
     ),
   });
   assert.equal(geminiRes.handled, false);

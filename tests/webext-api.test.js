@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import {
   AVATAR_STORAGE_KEY,
   CALL_SITE_ORIGINS,
-  CUSTOM_GEN_STATE_KEY,
-  CUSTOM_SHADER_STORAGE_KEY,
-  LLM_CONFIG_STORAGE_KEY,
   clearLlmApiKey,
+  CUSTOM_GEN_STATE_KEY,
   getWebExtApi,
   hasLlmHostPermission,
+  LLM_CONFIG_STORAGE_KEY,
   loadCustomGenState,
   loadCustomShaderRecord,
   loadLlmConfig,
@@ -17,11 +16,11 @@ import {
   queryActiveTabStatus,
   requestCallSiteHostPermissions,
   requestLlmHostPermission,
+  sanitizeCustomGenState,
   saveCustomGenState,
   saveCustomShaderRecord,
   saveLlmConfig,
   saveStoredAvatarSettings,
-  sanitizeCustomGenState,
   subscribeAvatarSettingsChanges,
   updateExtensionBadge,
 } from "../src/extension/webext-api.js";
@@ -241,7 +240,11 @@ Deno.test("saveStoredAvatarSettings reconciles storage.sync quota failure with s
   // Once sync succeeds later, newer sync snapshot wins over older local
   allowSyncWrite = true;
   await saveStoredAvatarSettings({ shader: "voice", fps: 60 }, root);
-  localMem.set(AVATAR_STORAGE_KEY, { ...DEFAULT_AVATAR_SETTINGS, shader: "singularity", _updatedAt: 150 });
+  localMem.set(AVATAR_STORAGE_KEY, {
+    ...DEFAULT_AVATAR_SETTINGS,
+    shader: "singularity",
+    _updatedAt: 150,
+  });
   const loadedAfterSync = await loadStoredAvatarSettings(root);
   assert.equal(loadedAfterSync.shader, "voice");
   assert.equal(loadedAfterSync.fps, 60);
@@ -314,10 +317,28 @@ Deno.test("queryActiveTabStatus distinguishes uninjected tabs from idle injected
         },
         async sendMessage(_tabId, _msg, opts) {
           if (opts?.frameId === 0) {
-            return { ok: true, status: { installed: true, enabled: true, shader: "voice", activeVideoSessions: 0, activeAudioPipelines: 0 } };
+            return {
+              ok: true,
+              status: {
+                installed: true,
+                enabled: true,
+                shader: "voice",
+                activeVideoSessions: 0,
+                activeAudioPipelines: 0,
+              },
+            };
           }
           if (opts?.frameId === 2) {
-            return { ok: true, status: { installed: true, enabled: true, shader: "singularity", activeVideoSessions: 1, activeAudioPipelines: 1 } };
+            return {
+              ok: true,
+              status: {
+                installed: true,
+                enabled: true,
+                shader: "singularity",
+                activeVideoSessions: 1,
+                activeAudioPipelines: 1,
+              },
+            };
           }
           throw new Error("No receiver in subframe 1");
         },
@@ -396,11 +417,25 @@ Deno.test("custom GLSL and LLM credentials stay strictly in storage.local (never
   };
 
   await saveCustomShaderRecord(
-    { glsl: "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}", prompt: "Fox", status: "ready" },
-    root
+    {
+      glsl:
+        "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}",
+      prompt: "Fox",
+      status: "ready",
+    },
+    root,
   );
-  await saveLlmConfig({ provider: "openai", endpointUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", apiKey: "sk-secret" }, root);
-  assert.equal(syncWrites.length, 0, "Custom GLSL and LLM API keys must never be written to storage.sync");
+  await saveLlmConfig({
+    provider: "openai",
+    endpointUrl: "https://api.openai.com/v1",
+    model: "gpt-4o-mini",
+    apiKey: "sk-secret",
+  }, root);
+  assert.equal(
+    syncWrites.length,
+    0,
+    "Custom GLSL and LLM API keys must never be written to storage.sync",
+  );
   assert.equal(localMem.get(LLM_CONFIG_STORAGE_KEY).apiKey, "sk-secret");
   assert.equal((await loadCustomShaderRecord(root)).prompt, "Fox");
   assert.equal((await loadLlmConfig(root)).apiKey, "sk-secret");
@@ -412,7 +447,11 @@ Deno.test("custom GLSL and LLM credentials stay strictly in storage.local (never
   assert.equal(sessionMem.get(CUSTOM_GEN_STATE_KEY).status, "generating");
   assert.equal((await loadCustomGenState(root)).requestId, "req-1");
 
-  const refining = sanitizeCustomGenState({ status: "refining", requestId: "req-2", prompt: "Fox" });
+  const refining = sanitizeCustomGenState({
+    status: "refining",
+    requestId: "req-2",
+    prompt: "Fox",
+  });
   assert.equal(refining.status, "refining");
   assert.equal(refining.requestId, "req-2");
   assert.equal(sanitizeCustomGenState({ status: "unknown" }).status, "idle");
@@ -488,7 +527,11 @@ Deno.test("requestLlmHostPermission and requestCallSiteHostPermissions invoke pe
     },
   };
   const sitePromise = requestCallSiteHostPermissions(siteRoot);
-  assert.equal(siteReqCalls, 1, "requestCallSiteHostPermissions must invoke permissions.request synchronously");
+  assert.equal(
+    siteReqCalls,
+    1,
+    "requestCallSiteHostPermissions must invoke permissions.request synchronously",
+  );
   assert.deepEqual(requestedOrigins, ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]);
   assert.deepEqual(await sitePromise, {
     ok: true,

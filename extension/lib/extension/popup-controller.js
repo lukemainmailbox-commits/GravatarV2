@@ -12,7 +12,6 @@ import {
   serializeAvatarSettings,
 } from "../avatar-settings.js";
 import {
-  CUSTOM_SHADER_STORAGE_KEY,
   DEFAULT_CUSTOM_GEN_STATE,
   DEFAULT_CUSTOM_SHADER_RECORD,
   DEFAULT_LLM_CONFIG,
@@ -68,7 +67,9 @@ function populateDeviceSelect(selectEl, devices, selectedId, fallbackPrefix) {
   if (!selectEl) return;
   const list = Array.isArray(devices) ? devices : [];
   const doc = selectEl.ownerDocument ?? null;
-  if (doc && typeof doc.createElement === "function" && typeof selectEl.appendChild === "function") {
+  if (
+    doc && typeof doc.createElement === "function" && typeof selectEl.appendChild === "function"
+  ) {
     if (typeof selectEl.replaceChildren === "function") {
       selectEl.replaceChildren();
     } else {
@@ -79,7 +80,10 @@ function populateDeviceSelect(selectEl, devices, selectedId, fallbackPrefix) {
     defOpt.textContent = "System Default";
     selectEl.appendChild(defOpt);
     list.forEach((dev, idx) => {
-      if (!dev?.deviceId || dev.deviceId === "shader-avatar-cam" || dev.deviceId === "shader-avatar-mic") {
+      if (
+        !dev?.deviceId || dev.deviceId === "shader-avatar-cam" ||
+        dev.deviceId === "shader-avatar-mic"
+      ) {
         return;
       }
       const opt = doc.createElement("option");
@@ -104,7 +108,8 @@ function isPermissionError(errOrMsg) {
   if (typeof errOrMsg === "object") {
     const name = /** @type {{ name?: string }} */ (errOrMsg).name ?? "";
     const msg = /** @type {{ message?: string }} */ (errOrMsg).message ?? "";
-    return name === "NotAllowedError" || name === "PermissionDeniedError" || /permission|denied|blocked/i.test(msg);
+    return name === "NotAllowedError" || name === "PermissionDeniedError" ||
+      /permission|denied|blocked/i.test(msg);
   }
   return false;
 }
@@ -139,7 +144,9 @@ export function createPopupController(deps = {}) {
 
   const api = getWebExtApi(root);
   const sendRuntimeMessage = deps.sendRuntimeMessage ??
-    ((msg) => (api?.runtime && typeof api.runtime.sendMessage === "function"
+    ((
+      msg,
+    ) => (api?.runtime && typeof api.runtime.sendMessage === "function"
       ? api.runtime.sendMessage(msg)
       : Promise.resolve(null)));
   const isActionPopup = deps.isActionPopup ?? (
@@ -154,16 +161,19 @@ export function createPopupController(deps = {}) {
     enabledBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("enabled-btn")),
     errorBox: /** @type {HTMLElement} */ (doc.getElementById("popup-error")),
     errorText: /** @type {HTMLElement | null} */ (doc.getElementById("popup-error-text")),
-    permissionSetupBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("permission-setup-btn")),
+    permissionSetupBtn:
+      /** @type {HTMLButtonElement | null} */ (doc.getElementById("permission-setup-btn")),
     statusLine: /** @type {HTMLElement} */ (doc.getElementById("popup-status")),
     previewFrame: /** @type {HTMLElement | null} */ (doc.getElementById("preview-frame")),
-    previewPausedBadge: /** @type {HTMLElement | null} */ (doc.getElementById("preview-paused-badge")),
+    previewPausedBadge:
+      /** @type {HTMLElement | null} */ (doc.getElementById("preview-paused-badge")),
     fsExitBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("fs-exit-btn")),
     canvas: /** @type {HTMLCanvasElement} */ (doc.getElementById("preview-canvas")),
     previewFps: /** @type {HTMLElement} */ (doc.getElementById("preview-fps")),
     resetViewBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("reset-view-btn")),
     testMicBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("test-mic-btn")),
-    testTabAudioBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("test-tab-audio-btn")),
+    testTabAudioBtn:
+      /** @type {HTMLButtonElement | null} */ (doc.getElementById("test-tab-audio-btn")),
     testCamBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("test-cam-btn")),
     motionBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("motion-btn")),
     fullscreenBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("fullscreen-btn")),
@@ -177,16 +187,24 @@ export function createPopupController(deps = {}) {
     panelHorizon: /** @type {HTMLElement | null} */ (doc.getElementById("panel-horizon")),
     panelCustom: /** @type {HTMLElement | null} */ (doc.getElementById("panel-custom")),
     customPrompt: /** @type {HTMLTextAreaElement | null} */ (doc.getElementById("custom-prompt")),
-    customPromptCount: /** @type {HTMLElement | null} */ (doc.getElementById("custom-prompt-count")),
+    customPromptCount:
+      /** @type {HTMLElement | null} */ (doc.getElementById("custom-prompt-count")),
     customPresets: /** @type {HTMLElement | null} */ (doc.getElementById("custom-presets")),
-    customGenerateBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-generate-btn")),
-    customCancelBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-cancel-btn")),
-    customRevertBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-revert-btn")),
+    customGenerateBtn:
+      /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-generate-btn")),
+    customCancelBtn:
+      /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-cancel-btn")),
+    customRevertBtn:
+      /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-revert-btn")),
     customGenStatus: /** @type {HTMLElement | null} */ (doc.getElementById("custom-gen-status")),
-    customSetupLlmBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-setup-llm-btn")),
-    customGlslEditor: /** @type {HTMLTextAreaElement | null} */ (doc.getElementById("custom-glsl-editor")),
-    customApplyGlslBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-apply-glsl-btn")),
-    customResetGlslBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-reset-glsl-btn")),
+    customSetupLlmBtn:
+      /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-setup-llm-btn")),
+    customGlslEditor:
+      /** @type {HTMLTextAreaElement | null} */ (doc.getElementById("custom-glsl-editor")),
+    customApplyGlslBtn:
+      /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-apply-glsl-btn")),
+    customResetGlslBtn:
+      /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-reset-glsl-btn")),
     voicePalette: /** @type {HTMLSelectElement} */ (doc.getElementById("voice-palette")),
     voiceFluid: /** @type {HTMLInputElement} */ (doc.getElementById("voice-fluid")),
     voiceFluidVal: /** @type {HTMLElement} */ (doc.getElementById("voice-fluid-val")),
@@ -204,13 +222,15 @@ export function createPopupController(deps = {}) {
     horizonPeaksVal: /** @type {HTMLElement | null} */ (doc.getElementById("horizon-peaks-val")),
     audioToggles: {
       voice: /** @type {HTMLInputElement | null} */ (doc.getElementById("voice-audio-toggle")),
-      singularity: /** @type {HTMLInputElement | null} */ (doc.getElementById("singularity-audio-toggle")),
+      singularity:
+        /** @type {HTMLInputElement | null} */ (doc.getElementById("singularity-audio-toggle")),
       horizon: /** @type {HTMLInputElement | null} */ (doc.getElementById("horizon-audio-toggle")),
       custom: /** @type {HTMLInputElement | null} */ (doc.getElementById("custom-audio-toggle")),
     },
     cameraToggles: {
       voice: /** @type {HTMLInputElement | null} */ (doc.getElementById("voice-camera-toggle")),
-      singularity: /** @type {HTMLInputElement | null} */ (doc.getElementById("singularity-camera-toggle")),
+      singularity:
+        /** @type {HTMLInputElement | null} */ (doc.getElementById("singularity-camera-toggle")),
       horizon: /** @type {HTMLInputElement | null} */ (doc.getElementById("horizon-camera-toggle")),
       custom: /** @type {HTMLInputElement | null} */ (doc.getElementById("custom-camera-toggle")),
     },
@@ -235,7 +255,8 @@ export function createPopupController(deps = {}) {
     camHint: /** @type {HTMLElement | null} */ (doc.getElementById("cam-hint")),
     outResolution: /** @type {HTMLSelectElement} */ (doc.getElementById("out-resolution")),
     outFps: /** @type {HTMLSelectElement} */ (doc.getElementById("out-fps")),
-    shortcutsToggle: /** @type {HTMLInputElement | null} */ (doc.getElementById("shortcuts-toggle")),
+    shortcutsToggle:
+      /** @type {HTMLInputElement | null} */ (doc.getElementById("shortcuts-toggle")),
     exportBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("export-btn")),
     importBtn: /** @type {HTMLButtonElement} */ (doc.getElementById("import-btn")),
     importFile: /** @type {HTMLInputElement} */ (doc.getElementById("import-file")),
@@ -304,9 +325,7 @@ export function createPopupController(deps = {}) {
         : { ok: true, error: null };
     },
     getCompiledShader() {
-      return engine && typeof engine.getCustomShader === "function"
-        ? engine.getCustomShader()
-        : "";
+      return engine && typeof engine.getCustomShader === "function" ? engine.getCustomShader() : "";
     },
     getTitleFallback: () => settings.custom.title,
     loadLlmConfig: () => loadLlmConfig(root),
@@ -366,9 +385,9 @@ export function createPopupController(deps = {}) {
     if (!el.beatDot) return;
     const show = Boolean(
       !settings.paused &&
-      !settings.reducedMotion &&
-      isLiveAudioPreviewActive() &&
-      isActiveShaderAudioReactive()
+        !settings.reducedMotion &&
+        isLiveAudioPreviewActive() &&
+        isActiveShaderAudioReactive(),
     );
     el.beatDot.classList.toggle("visible", show);
     if (!show || !el.beatDot.style) return;
@@ -389,7 +408,13 @@ export function createPopupController(deps = {}) {
       return;
     }
 
-    packAudioTextureData(samples.freqData, samples.timeData, settings.audio.gain, true, audioTexBuf);
+    packAudioTextureData(
+      samples.freqData,
+      samples.timeData,
+      settings.audio.gain,
+      true,
+      audioTexBuf,
+    );
     const bars = 24;
     const barW = (w - 8) / bars;
     const usableBins = 220;
@@ -546,7 +571,10 @@ export function createPopupController(deps = {}) {
         }
         doc.body.appendChild(previewVideoHost);
       }
-      if (videoEl.parentNode !== previewVideoHost && typeof previewVideoHost.appendChild === "function") {
+      if (
+        videoEl.parentNode !== previewVideoHost &&
+        typeof previewVideoHost.appendChild === "function"
+      ) {
         previewVideoHost.appendChild(videoEl);
       }
     } catch {
@@ -615,7 +643,9 @@ export function createPopupController(deps = {}) {
   function updateAudioLevelMeter(samples) {
     if (!el.audioLevelMeter && !el.audioLevelFill) return;
     let pct = 0;
-    if (samples && samples.timeData && samples.timeData.length > 0 && isActiveShaderAudioReactive()) {
+    if (
+      samples && samples.timeData && samples.timeData.length > 0 && isActiveShaderAudioReactive()
+    ) {
       let sq = 0;
       const td = samples.timeData;
       for (let i = 0; i < td.length; i++) {
@@ -635,10 +665,14 @@ export function createPopupController(deps = {}) {
     if (!el.audioHint) return;
     if (testAudioPipeline && !testAudioPipeline.isDisposed() && !settings.audio.reactive) {
       el.audioHint.hidden = false;
-      el.audioHint.textContent = "Audio Reactive Shader is off — enable it above to animate the preview.";
-    } else if (testAudioPipeline && !testAudioPipeline.isDisposed() && settings.audio.mode === "mute") {
+      el.audioHint.textContent =
+        "Audio Reactive Shader is off — enable it above to animate the preview.";
+    } else if (
+      testAudioPipeline && !testAudioPipeline.isDisposed() && settings.audio.mode === "mute"
+    ) {
       el.audioHint.hidden = false;
-      el.audioHint.textContent = "Mic Mode is Mute (Standby) — outgoing audio is silenced and orb dims.";
+      el.audioHint.textContent =
+        "Mic Mode is Mute (Standby) — outgoing audio is silenced and orb dims.";
     } else {
       el.audioHint.hidden = true;
       el.audioHint.textContent = "";
@@ -682,7 +716,9 @@ export function createPopupController(deps = {}) {
       try {
         stream = await mediaDevices.getUserMedia({ audio: baseAudio, video: false });
       } catch (err) {
-        if (err && typeof err === "object" && "name" in err && err.name === "OverconstrainedError") {
+        if (
+          err && typeof err === "object" && "name" in err && err.name === "OverconstrainedError"
+        ) {
           stream = await mediaDevices.getUserMedia({ audio: true, video: false });
         } else {
           throw err;
@@ -720,7 +756,9 @@ export function createPopupController(deps = {}) {
       const denied = isPermissionError(err);
       const msg = denied
         ? "Microphone permission denied or blocked in popup."
-        : (err && typeof err === "object" && "message" in err ? String(err.message) : "Microphone test failed.");
+        : (err && typeof err === "object" && "message" in err
+          ? String(err.message)
+          : "Microphone test failed.");
       showError(msg, { offerPermissionSetup: denied });
     }
   }
@@ -839,7 +877,12 @@ export function createPopupController(deps = {}) {
     if (el.audioDevice) el.audioDevice.value = settings.audio.deviceId;
     el.audioGain.value = String(settings.audio.gain);
     el.audioReact.value = String(settings.audio.reactivity);
-    syncRangeReadout(el.audioGain, el.audioGainVal, (v) => `${v.toFixed(2)}x`, (v) => `${v.toFixed(2)} times`);
+    syncRangeReadout(
+      el.audioGain,
+      el.audioGainVal,
+      (v) => `${v.toFixed(2)}x`,
+      (v) => `${v.toFixed(2)} times`,
+    );
     syncRangeReadout(el.audioReact, el.audioReactVal, (v) => v.toFixed(2));
 
     const audioControlsDisabled = !settings.audio.reactive;
@@ -856,7 +899,7 @@ export function createPopupController(deps = {}) {
       el.camOpacity,
       el.camOpacityVal,
       (v) => `${Math.round(v * 100)}%`,
-      (v) => `${Math.round(v * 100)} percent`
+      (v) => `${Math.round(v * 100)} percent`,
     );
 
     const camControlsDisabled = !settings.camera.enabled && !previewCameraActive;
@@ -879,7 +922,7 @@ export function createPopupController(deps = {}) {
     const shaderLabel = formatShaderLabel(settings.shader);
     el.canvas.setAttribute(
       "aria-label",
-      `${shaderLabel} WebGL2 live preview. Drag or use arrow keys to orbit, scroll or plus/minus to zoom, double-click or R to reset.`
+      `${shaderLabel} WebGL2 live preview. Drag or use arrow keys to orbit, scroll or plus/minus to zoom, double-click or R to reset.`,
     );
 
     if (engine) {
@@ -899,7 +942,8 @@ export function createPopupController(deps = {}) {
     const res = await queryActiveTabStatus(root);
     if (!res.available) {
       if (res.reason === "not-injected") {
-        el.statusLine.textContent = "Not injected on this tab — reload call tab or check site access";
+        el.statusLine.textContent =
+          "Not injected on this tab — reload call tab or check site access";
       } else {
         el.statusLine.textContent = "Standalone preview — open on a call tab to inject avatar";
       }
@@ -1088,13 +1132,17 @@ export function createPopupController(deps = {}) {
       tab.addEventListener("keydown", (e) => {
         let targetIdx = -1;
         if (e.key === "ArrowRight" || e.key === "ArrowDown") targetIdx = (idx + 1) % tabs.length;
-        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") targetIdx = (idx - 1 + tabs.length) % tabs.length;
-        else if (e.key === "Home") targetIdx = 0;
+        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+          targetIdx = (idx - 1 + tabs.length) % tabs.length;
+        } else if (e.key === "Home") targetIdx = 0;
         else if (e.key === "End") targetIdx = tabs.length - 1;
         if (targetIdx !== -1) {
           e.preventDefault();
           tabs[targetIdx].focus();
-          selectShader(/** @type {"voice" | "singularity" | "horizon" | "custom"} */ (tabs[targetIdx].dataset.shader));
+          selectShader(
+            /** @type {"voice" | "singularity" | "horizon" | "custom"} */ (tabs[targetIdx].dataset
+              .shader),
+          );
         }
       });
     });
@@ -1125,7 +1173,9 @@ export function createPopupController(deps = {}) {
       void applyPatch({ singularity: { spin: Number(el.singSpin.value) } });
     });
     el.singGravity.addEventListener("input", () => {
-      void applyPatch({ singularity: { gravity: Number(el.singGravity.value) } }, { debounceMs: 250 });
+      void applyPatch({ singularity: { gravity: Number(el.singGravity.value) } }, {
+        debounceMs: 250,
+      });
     });
     el.singGravity.addEventListener("change", () => {
       void applyPatch({ singularity: { gravity: Number(el.singGravity.value) } });
@@ -1149,10 +1199,14 @@ export function createPopupController(deps = {}) {
 
     for (const shaderId of ["voice", "singularity", "horizon", "custom"]) {
       el.audioToggles[shaderId]?.addEventListener("change", () => {
-        void applyPatch({ [shaderId]: { audioReactive: Boolean(el.audioToggles[shaderId]?.checked) } });
+        void applyPatch({
+          [shaderId]: { audioReactive: Boolean(el.audioToggles[shaderId]?.checked) },
+        });
       });
       el.cameraToggles[shaderId]?.addEventListener("change", () => {
-        void applyPatch({ [shaderId]: { cameraEnabled: Boolean(el.cameraToggles[shaderId]?.checked) } });
+        void applyPatch({
+          [shaderId]: { cameraEnabled: Boolean(el.cameraToggles[shaderId]?.checked) },
+        });
       });
     }
 
@@ -1384,7 +1438,7 @@ export function createPopupController(deps = {}) {
               updatedAt: Date.now(),
               status: "ready",
             },
-            root
+            root,
           );
           customPanel.setRecord(savedRecord);
           customPanel.setPromptDraft(settings.custom.prompt);
@@ -1531,7 +1585,7 @@ export function createPopupController(deps = {}) {
           nextGen.candidateGlsl,
           nextGen.prompt || customPanel.getPromptDraft(),
           nextGen.requestId,
-          0
+          0,
         );
       }
     }, root);
@@ -1560,7 +1614,7 @@ export function createPopupController(deps = {}) {
           initialGen.candidateGlsl,
           initialGen.prompt || customPanel.getPromptDraft(),
           initialGen.requestId,
-          0
+          0,
         );
       }
 
@@ -1572,7 +1626,9 @@ export function createPopupController(deps = {}) {
         }
         const liveSamples = tabAudioActive
           ? audioCapture.readSamples()
-          : (testAudioPipeline && !testAudioPipeline.isDisposed() ? testAudioPipeline.readSamples() : null);
+          : (testAudioPipeline && !testAudioPipeline.isDisposed()
+            ? testAudioPipeline.readSamples()
+            : null);
         if (liveSamples) {
           updateAudioLevelMeter(liveSamples);
           drawAudioMeter(liveSamples, isActiveShaderAudioReactive());
@@ -1584,7 +1640,9 @@ export function createPopupController(deps = {}) {
         el.previewFps.textContent = stats.fps > 0 ? `${stats.fps} FPS` : "-- FPS";
       }, 250);
     } catch (err) {
-      const msg = err && typeof err === "object" && "message" in err ? String(err.message) : String(err);
+      const msg = err && typeof err === "object" && "message" in err
+        ? String(err.message)
+        : String(err);
       showError(`WebGL2 preview unavailable: ${msg}`);
     }
 
@@ -1593,7 +1651,8 @@ export function createPopupController(deps = {}) {
 
     if (!isActionPopup && win?.location?.hash === "#tab-audio" && el.testTabAudioBtn) {
       el.testTabAudioBtn.focus?.();
-      el.statusLine.textContent = "Click Device / Tab to capture browser tab or system audio for preview.";
+      el.statusLine.textContent =
+        "Click Device / Tab to capture browser tab or system audio for preview.";
     }
   }
 

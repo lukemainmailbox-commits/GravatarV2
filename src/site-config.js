@@ -71,7 +71,8 @@ export const STORE_LISTINGS = Object.freeze([
     price: "Free",
     url: "",
     minVersion: "Chrome 111+",
-    installHint: "Install free from the Chrome Web Store for Chrome, Brave, Arc, Opera, and Vivaldi.",
+    installHint:
+      "Install free from the Chrome Web Store for Chrome, Brave, Arc, Opera, and Vivaldi.",
   }),
   Object.freeze({
     id: "firefox",
@@ -101,7 +102,8 @@ export const STORE_LISTINGS = Object.freeze([
     price: "Free",
     url: "",
     minVersion: "Edge 111+",
-    installHint: "Install free from Microsoft Edge Add-ons (or directly from the Chrome Web Store).",
+    installHint:
+      "Install free from Microsoft Edge Add-ons (or directly from the Chrome Web Store).",
   }),
 ]);
 
@@ -110,14 +112,23 @@ export const STORE_LISTINGS = Object.freeze([
  * @type {readonly Readonly<SupportedPlatform>[]}
  */
 export const SUPPORTED_PLATFORMS = Object.freeze([
-  Object.freeze({ name: "Google Meet", note: "Works out of the box in Chrome, Edge, Firefox & Safari" }),
+  Object.freeze({
+    name: "Google Meet",
+    note: "Works out of the box in Chrome, Edge, Firefox & Safari",
+  }),
   Object.freeze({ name: "Zoom Web", note: "Use the browser client via Join from Your Browser" }),
   Object.freeze({ name: "Microsoft Teams Web", note: "Works directly in browser-based meetings" }),
   Object.freeze({ name: "Discord Web", note: "Supports camera and voice channels in browser" }),
   Object.freeze({ name: "Slack Huddles", note: "Works in browser Huddles with video and audio" }),
-  Object.freeze({ name: "Jitsi Meet", note: "Works on meet.jit.si and self-hosted HTTPS instances" }),
+  Object.freeze({
+    name: "Jitsi Meet",
+    note: "Works on meet.jit.si and self-hosted HTTPS instances",
+  }),
   Object.freeze({ name: "Gather", note: "Drop-in camera and mic avatar for virtual spaces" }),
-  Object.freeze({ name: "Any HTTPS WebRTC app", note: "Standard getUserMedia & enumerateDevices support" }),
+  Object.freeze({
+    name: "Any HTTPS WebRTC app",
+    note: "Standard getUserMedia & enumerateDevices support",
+  }),
 ]);
 
 /**
@@ -133,17 +144,20 @@ export const AVATAR_MODES = Object.freeze([
   Object.freeze({
     id: "singularity",
     name: "Singularity",
-    summary: "Relativistic black hole with gravitational lensing and an FFT-reactive accretion disk.",
+    summary:
+      "Relativistic black hole with gravitational lensing and an FFT-reactive accretion disk.",
   }),
   Object.freeze({
     id: "horizon",
     name: "Sonic Horizon",
-    summary: "Raymarched wireframe canyon and sliced sunset, including the Midnight Moon night palette.",
+    summary:
+      "Raymarched wireframe canyon and sliced sunset, including the Midnight Moon night palette.",
   }),
   Object.freeze({
     id: "custom",
     name: "Custom AI",
-    summary: "Web demo & extension mode: describe any avatar via BYOK or local Ollama, or edit GLSL directly and export JSON profiles.",
+    summary:
+      "Web demo & extension mode: describe any avatar via BYOK or local Ollama, or edit GLSL directly and export JSON profiles.",
   }),
 ]);
 

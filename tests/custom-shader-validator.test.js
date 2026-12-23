@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { DEFAULT_CUSTOM_FRAGMENT_SHADER } from "../src/shaders/avatar-shaders.js";
 import {
   CUSTOM_SHADER_UNIFORMS,
-  MAX_CUSTOM_GLSL_BYTES,
   extractGlslFromResponse,
+  MAX_CUSTOM_GLSL_BYTES,
   validateCustomGlsl,
 } from "../src/shaders/custom-shader-validator.js";
 
@@ -71,25 +71,25 @@ Deno.test("validateCustomGlsl rejects empty, missing #version 300 es, missing pr
 Deno.test("validateCustomGlsl rejects #extension, unbounded loops, unclosed comments, and unbalanced delimiters", () => {
   const withExt = VALID_MINIMAL_SHADER.replace(
     "precision highp float;",
-    "#extension GL_OES_standard_derivatives : enable\nprecision highp float;"
+    "#extension GL_OES_standard_derivatives : enable\nprecision highp float;",
   );
   assert.match(validateCustomGlsl(withExt).error ?? "", /#extension/);
 
   const withWhile = VALID_MINIMAL_SHADER.replace(
     "fragColor =",
-    "while (true) {} fragColor ="
+    "while (true) {} fragColor =",
   );
   assert.match(validateCustomGlsl(withWhile).error ?? "", /Unbounded/);
 
   const withDoWhile = VALID_MINIMAL_SHADER.replace(
     "fragColor =",
-    "do { break; } while (false); fragColor ="
+    "do { break; } while (false); fragColor =",
   );
   assert.match(validateCustomGlsl(withDoWhile).error ?? "", /Unbounded/);
 
   const withForInfinite = VALID_MINIMAL_SHADER.replace(
     "fragColor =",
-    "for (;;) { break; } fragColor ="
+    "for (;;) { break; } fragColor =",
   );
   assert.match(validateCustomGlsl(withForInfinite).error ?? "", /Unbounded/);
 
@@ -104,14 +104,16 @@ Deno.test("validateCustomGlsl rejects #extension, unbounded loops, unclosed comm
 });
 
 Deno.test("CUSTOM_SHADER_UNIFORMS includes camera uniforms and camera-aware custom shaders pass validateCustomGlsl", () => {
-  for (const name of [
-    "u_cameraTex",
-    "u_cameraActive",
-    "u_cameraResolution",
-    "u_cameraBlur",
-    "u_cameraMirror",
-    "u_cameraOpacity",
-  ]) {
+  for (
+    const name of [
+      "u_cameraTex",
+      "u_cameraActive",
+      "u_cameraResolution",
+      "u_cameraBlur",
+      "u_cameraMirror",
+      "u_cameraOpacity",
+    ]
+  ) {
     assert.ok(CUSTOM_SHADER_UNIFORMS.includes(name), `Missing ${name} in CUSTOM_SHADER_UNIFORMS`);
   }
 

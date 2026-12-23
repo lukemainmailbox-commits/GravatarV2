@@ -144,7 +144,8 @@ Deno.test("sanitizeAvatarSettings supports custom shader mode, caps prompt/title
   assert.equal(merged.custom.prompt.length, 500);
   assert.equal(merged.custom.title, "Neon Fox");
 
-  const validGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }";
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }";
   const exported = serializeAvatarSettings(merged, { customGlsl: validGlsl });
   assert.equal(exported.includes("secret-should-not-stick"), false);
   const imported = parseAvatarSettings(exported);
@@ -154,7 +155,9 @@ Deno.test("sanitizeAvatarSettings supports custom shader mode, caps prompt/title
     assert.match(imported.customGlsl ?? "", /^#version 300 es/);
   }
 
-  const badImport = parseAvatarSettings(JSON.stringify({ shader: "custom", customGlsl: "not valid glsl" }));
+  const badImport = parseAvatarSettings(
+    JSON.stringify({ shader: "custom", customGlsl: "not valid glsl" }),
+  );
   assert.equal(badImport.ok, false);
 });
 
@@ -172,8 +175,12 @@ Deno.test("DEFAULT_AVATAR_SETTINGS includes paused, shortcutsEnabled, horizon, a
     assert.equal(DEFAULT_AVATAR_SETTINGS[id].audioReactive, true, `${id}.audioReactive default`);
     assert.equal(DEFAULT_AVATAR_SETTINGS[id].cameraEnabled, true, `${id}.cameraEnabled default`);
   }
-  const encodedBytes = new TextEncoder().encode(serializeAvatarSettings(DEFAULT_AVATAR_SETTINGS)).length;
-  assert.ok(encodedBytes < 8192, `Serialized defaults (${encodedBytes} bytes) must fit comfortably under 8,192-byte storage.sync cap`);
+  const encodedBytes =
+    new TextEncoder().encode(serializeAvatarSettings(DEFAULT_AVATAR_SETTINGS)).length;
+  assert.ok(
+    encodedBytes < 8192,
+    `Serialized defaults (${encodedBytes} bytes) must fit comfortably under 8,192-byte storage.sync cap`,
+  );
 });
 
 Deno.test("sanitizeAvatarSettings accepts horizon, clamps bounds, handles non-finite/non-boolean inputs, and merges cleanly", () => {

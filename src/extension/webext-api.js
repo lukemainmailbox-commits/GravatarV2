@@ -308,7 +308,7 @@ export async function saveStoredAvatarSettings(settings, root = globalThis) {
           .catch(() => {
             // Ignore per-area quota or iCloud-sync failures; timestamp reconciliation
             // ensures the surviving area wins on subsequent reads.
-          })
+          }),
       );
     }
   }
@@ -451,7 +451,9 @@ function scoreTabStatus(status) {
  */
 export async function queryActiveTabStatus(root = globalThis) {
   const api = getWebExtApi(root);
-  if (!api?.tabs || typeof api.tabs.query !== "function" || typeof api.tabs.sendMessage !== "function") {
+  if (
+    !api?.tabs || typeof api.tabs.query !== "function" || typeof api.tabs.sendMessage !== "function"
+  ) {
     return { available: false, injected: false, reason: "standalone", status: null, tabUrl: "" };
   }
   try {
@@ -467,7 +469,9 @@ export async function queryActiveTabStatus(root = globalThis) {
         const frames = await api.webNavigation.getAllFrames({ tabId: tab.id });
         if (Array.isArray(frames) && frames.length > 0) {
           const settled = await Promise.allSettled(
-            frames.map((f) => api.tabs.sendMessage(tab.id, { type: "GET_TAB_STATUS" }, { frameId: f.frameId }))
+            frames.map((f) =>
+              api.tabs.sendMessage(tab.id, { type: "GET_TAB_STATUS" }, { frameId: f.frameId })
+            ),
           );
           const fulfilled = settled
             .filter((r) => r.status === "fulfilled" && r.value)
@@ -521,9 +525,7 @@ function capGlslString(raw) {
 }
 
 function sanitizeUpdatedAt(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
-    ? Math.trunc(value)
-    : 0;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : 0;
 }
 
 /**
@@ -542,7 +544,9 @@ export function sanitizeCustomShaderRecord(raw) {
   return {
     glsl,
     previousGlsl,
-    prompt: typeof src.prompt === "string" ? src.prompt.trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH) : "",
+    prompt: typeof src.prompt === "string"
+      ? src.prompt.trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH)
+      : "",
     title: typeof src.title === "string" ? src.title.trim().slice(0, MAX_CUSTOM_TITLE_LENGTH) : "",
     updatedAt: sanitizeUpdatedAt(src.updatedAt),
     status,
@@ -579,16 +583,19 @@ export function sanitizeLlmConfig(raw) {
 export function sanitizeCustomGenState(raw) {
   const src = raw && typeof raw === "object" ? /** @type {Record<string, any>} */ (raw) : {};
   const status = CUSTOM_GEN_STATUSES.includes(src.status) ? src.status : "idle";
-  const attempt = typeof src.attempt === "number" && Number.isFinite(src.attempt) && src.attempt >= 0
-    ? Math.min(10, Math.trunc(src.attempt))
-    : 0;
+  const attempt =
+    typeof src.attempt === "number" && Number.isFinite(src.attempt) && src.attempt >= 0
+      ? Math.min(10, Math.trunc(src.attempt))
+      : 0;
   return {
     status,
     requestId: typeof src.requestId === "string" ? src.requestId.trim().slice(0, 100) : "",
     attempt,
     error: typeof src.error === "string" ? src.error.trim().slice(0, 1000) : "",
     candidateGlsl: capGlslString(src.candidateGlsl),
-    prompt: typeof src.prompt === "string" ? src.prompt.trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH) : "",
+    prompt: typeof src.prompt === "string"
+      ? src.prompt.trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH)
+      : "",
     updatedAt: sanitizeUpdatedAt(src.updatedAt),
   };
 }
@@ -809,7 +816,8 @@ export function normalizeLlmOriginPattern(endpointUrl) {
   if (parsed.protocol !== "https:" && !isLocalHttp) {
     return {
       ok: false,
-      error: "Endpoint URL must use https:// (or http://localhost / http://127.0.0.1 for local models).",
+      error:
+        "Endpoint URL must use https:// (or http://localhost / http://127.0.0.1 for local models).",
     };
   }
   return { ok: true, originPattern: `${parsed.origin}/*` };
@@ -832,7 +840,12 @@ export async function hasLlmHostPermission(endpointUrl, root = globalThis) {
     const granted = await api.permissions.contains({ origins: [norm.originPattern] });
     return { ok: true, granted: Boolean(granted), origin: norm.originPattern, standalone: false };
   } catch {
-    return { ok: false, granted: false, origin: norm.originPattern, error: "Failed to check host permission." };
+    return {
+      ok: false,
+      granted: false,
+      origin: norm.originPattern,
+      error: "Failed to check host permission.",
+    };
   }
 }
 
@@ -859,7 +872,9 @@ export async function requestLlmHostPermission(endpointUrl, root = globalThis) {
       ...(granted ? {} : { error: `Host permission denied for ${norm.originPattern}.` }),
     };
   } catch (err) {
-    const msg = err && typeof err === "object" && "message" in err ? String(err.message) : "Host permission request failed.";
+    const msg = err && typeof err === "object" && "message" in err
+      ? String(err.message)
+      : "Host permission request failed.";
     return { ok: false, granted: false, origin: norm.originPattern, error: msg };
   }
 }

@@ -413,7 +413,11 @@ Deno.test("readSamples returns null when outTrack.enabled === false (call-app mu
   assert.ok(pipeline.readSamples() !== null);
 
   outTrack.enabled = false;
-  assert.equal(pipeline.readSamples(), null, "call-app track.enabled = false must suppress shader audio reactivity");
+  assert.equal(
+    pipeline.readSamples(),
+    null,
+    "call-app track.enabled = false must suppress shader audio reactivity",
+  );
 
   outTrack.enabled = true;
   assert.ok(pipeline.readSamples() !== null);
@@ -468,7 +472,11 @@ Deno.test("handles track cloning (clone -> stop original) without killing live c
   // Stopping the original lobby preview track must NOT kill the cloned call track
   outTrack.stop();
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(pipeline.isDisposed(), false, "Pipeline must stay alive while cloned output track is active");
+  assert.equal(
+    pipeline.isDisposed(),
+    false,
+    "Pipeline must stay alive while cloned output track is active",
+  );
   assert.equal(inTrack.stopped, false, "Underlying mic must remain live for cloned call track");
 
   // Stopping the last clone finally disposes the pipeline and stops the hardware mic
@@ -631,16 +639,28 @@ Deno.test("mutedByExtension preserves call-app mute across bypass while restorin
   // 1. External call-app mute must survive setBypass(true) and setBypass(false)
   nativeTrack.enabled = false;
   pipeline.setBypass(true);
-  assert.equal(nativeTrack.enabled, false, "External call-app mute must not be overwritten on bypass");
+  assert.equal(
+    nativeTrack.enabled,
+    false,
+    "External call-app mute must not be overwritten on bypass",
+  );
   pipeline.setBypass(false);
-  assert.equal(nativeTrack.enabled, false, "External call-app mute must remain preserved after un-bypass");
+  assert.equal(
+    nativeTrack.enabled,
+    false,
+    "External call-app mute must remain preserved after un-bypass",
+  );
 
   // Re-enable from call app, then mute via extension mode = "mute"
   nativeTrack.enabled = true;
   pipeline.setMode("mute");
   assert.equal(nativeTrack.enabled, false);
   pipeline.setBypass(true);
-  assert.equal(nativeTrack.enabled, true, "Bypass must unmute track when mutedByExtension === true");
+  assert.equal(
+    nativeTrack.enabled,
+    true,
+    "Bypass must unmute track when mutedByExtension === true",
+  );
   pipeline.setBypass(false);
   assert.equal(nativeTrack.enabled, false, "Un-bypass must re-apply mode === 'mute'");
 
@@ -664,7 +684,11 @@ Deno.test("setMode('mute') while bypassed defers track muting until setBypass(fa
   assert.equal(pipeline.setMode("mute"), "mute");
   assert.equal(pipeline.getMode(), "mute");
   assert.equal(nativeTrack.enabled, true, "Must not mute inputTrack while bypassed");
-  assert.equal(env.getContextCount(), 0, "setMode while bypassed must not instantiate AudioContext");
+  assert.equal(
+    env.getContextCount(),
+    0,
+    "setMode while bypassed must not instantiate AudioContext",
+  );
 
   pipeline.setBypass(false);
   assert.equal(env.getContextCount(), 1);

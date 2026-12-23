@@ -24,62 +24,70 @@ Deno.test("WCAG landmarks, skip link, primary nav, heading hierarchy, and live r
     assert.match(
       page.source,
       /<a[^>]*href="#main-content"[^>]*class="skip-link"/,
-      `${page.name} missing skip link to #main-content`
+      `${page.name} missing skip link to #main-content`,
     );
     assert.match(
       page.source,
       /<nav[^>]*aria-label="Primary"/,
-      `${page.name} missing primary navigation landmark`
+      `${page.name} missing primary navigation landmark`,
     );
     assert.match(
       page.source,
       /<main[^>]*id="main-content"/,
-      `${page.name} missing <main id="main-content"> landmark`
+      `${page.name} missing <main id="main-content"> landmark`,
     );
     assert.match(page.source, /<h1\b/, `${page.name} missing top-level <h1> heading`);
     assert.match(page.source, /<footer\b/, `${page.name} missing <footer> landmark`);
     assert.match(
       page.source,
       /id="sr-announce"[^>]*aria-live="polite"/,
-      `${page.name} missing polite #sr-announce live region`
+      `${page.name} missing polite #sr-announce live region`,
     );
   }
 
-  assert.match(html, /id="error"[^>]*role="alert"/, "#error must have role=\"alert\"");
+  assert.match(html, /id="error"[^>]*role="alert"/, '#error must have role="alert"');
   assert.match(
     html,
     /id="audio-status"[^>]*role="status"[^>]*aria-live="polite"/,
-    "#audio-status must be a polite status live region"
+    "#audio-status must be a polite status live region",
   );
   assert.match(
     html,
     /id="camera-status"[^>]*role="status"[^>]*aria-live="polite"/,
-    "#camera-status must be a polite status live region"
+    "#camera-status must be a polite status live region",
   );
-  assert.match(html, /id="custom-error"[^>]*role="alert"/, "#custom-error must have role=\"alert\"");
+  assert.match(html, /id="custom-error"[^>]*role="alert"/, '#custom-error must have role="alert"');
   assert.match(
     html,
     /id="custom-gen-status"[^>]*role="status"[^>]*aria-live="polite"/,
-    "#custom-gen-status must be a polite status live region"
+    "#custom-gen-status must be a polite status live region",
   );
 });
 
 Deno.test("WAI-ARIA Tabs pattern links tabs to tabpanels with arrow-key roving focus", () => {
   assert.equal(html.includes('id="tab-mandelbulb"'), false, "Mandelbulb tab must be removed");
-  assert.equal(html.includes('id="controls-mandelbulb"'), false, "Mandelbulb controls must be removed");
+  assert.equal(
+    html.includes('id="controls-mandelbulb"'),
+    false,
+    "Mandelbulb controls must be removed",
+  );
   assert.equal(html.includes('id="tab-techno"'), false, "Techno Tunnel tab must be removed");
-  assert.equal(html.includes('id="controls-techno"'), false, "Techno Tunnel controls must be removed");
+  assert.equal(
+    html.includes('id="controls-techno"'),
+    false,
+    "Techno Tunnel controls must be removed",
+  );
   const shaders = ["horizon", "singularity", "voice", "custom"];
   for (const s of shaders) {
     assert.match(
       html,
       new RegExp(`id="tab-${s}"[^>]*role="tab"[^>]*aria-controls="controls-${s}"`),
-      `Tab for ${s} must define id, role="tab", and aria-controls`
+      `Tab for ${s} must define id, role="tab", and aria-controls`,
     );
     assert.match(
       html,
       new RegExp(`id="controls-${s}"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-${s}"`),
-      `Panel for ${s} must define role="tabpanel" and aria-labelledby="tab-${s}"`
+      `Panel for ${s} must define role="tabpanel" and aria-labelledby="tab-${s}"`,
     );
   }
 
@@ -93,29 +101,54 @@ Deno.test("Speech recognition (Label in Name), keyboard canvas controls, pause, 
   assert.match(
     html,
     /id="fullscreen-btn"[^>]*>[\s\S]*?Fullscreen[\s\S]*?<\/button>/,
-    "#fullscreen-btn must include visible 'Fullscreen' text for speech recognition (WCAG 2.5.3)"
+    "#fullscreen-btn must include visible 'Fullscreen' text for speech recognition (WCAG 2.5.3)",
   );
-  assert.match(html, /id="pause-btn"[^>]*aria-pressed="false"/, "Missing #pause-btn with aria-pressed");
-  assert.match(html, /id="motion-btn"[^>]*aria-pressed=/, "Missing #motion-btn reduced-motion toggle");
+  assert.match(
+    html,
+    /id="pause-btn"[^>]*aria-pressed="false"/,
+    "Missing #pause-btn with aria-pressed",
+  );
+  assert.match(
+    html,
+    /id="motion-btn"[^>]*aria-pressed=/,
+    "Missing #motion-btn reduced-motion toggle",
+  );
   assert.match(
     html,
     /id="shortcuts-toggle"[^>]*type="checkbox"|type="checkbox"[^>]*id="shortcuts-toggle"/,
-    "Missing #shortcuts-toggle checkbox to disable single-key shortcuts"
+    "Missing #shortcuts-toggle checkbox to disable single-key shortcuts",
   );
 
-  for (const id of ["mic-btn", "tab-audio-btn", "camera-btn", "fullscreen-btn", "pause-btn", "motion-btn"]) {
-    assert.match(html, new RegExp(`id="${id}"[^>]*aria-pressed=`), `#${id} must expose aria-pressed`);
+  for (
+    const id of [
+      "mic-btn",
+      "tab-audio-btn",
+      "camera-btn",
+      "fullscreen-btn",
+      "pause-btn",
+      "motion-btn",
+    ]
+  ) {
+    assert.match(
+      html,
+      new RegExp(`id="${id}"[^>]*aria-pressed=`),
+      `#${id} must expose aria-pressed`,
+    );
   }
 
   assert.match(
     html,
     /<canvas[^>]*id="glcanvas"[^>]*tabindex="0"[^>]*role="img"[^>]*aria-label=/,
-    '#glcanvas must have tabindex="0", role="img", and aria-label'
+    '#glcanvas must have tabindex="0", role="img", and aria-label',
   );
 
   const js = extractModuleScript(html);
   assert.match(js, /prefers-reduced-motion:\s*reduce/, "JS must detect prefers-reduced-motion");
-  assert.match(js, /canvas\.addEventListener\(\s*["']keydown["']/, "Canvas must support keyboard camera navigation");
+  assert.match(
+    js,
+    /canvas\.addEventListener\(\s*["']keydown["']/,
+    "Canvas must support keyboard camera navigation",
+  );
   assert.match(js, /["']INPUT["']/, "Single-key shortcut handler must ignore INPUT elements");
   assert.match(js, /["']SELECT["']/, "Single-key shortcut handler must ignore SELECT elements");
   assert.match(js, /["']TEXTAREA["']/, "Single-key shortcut handler must ignore TEXTAREA elements");
@@ -126,21 +159,37 @@ Deno.test("shared stylesheet supports 400% reflow (no fixed 800px lock), focus-v
     assert.match(
       page.source,
       /<link\s+rel="stylesheet"\s+href="\.\/styles\/site\.css"/,
-      `${page.name} must link ./styles/site.css`
+      `${page.name} must link ./styles/site.css`,
     );
   }
 
   assert.ok(
     !/(?<![-\w])width:\s*800px\s*;/.test(css),
-    "Layout must not hardcode fixed width: 800px (breaks WCAG 1.4.10 Reflow)"
+    "Layout must not hardcode fixed width: 800px (breaks WCAG 1.4.10 Reflow)",
   );
-  assert.match(css, /max-width:\s*800px/, "Layout containers should use max-width: 800px with fluid width: 100%");
+  assert.match(
+    css,
+    /max-width:\s*800px/,
+    "Layout containers should use max-width: 800px with fluid width: 100%",
+  );
   assert.match(css, /textarea:focus-visible/, "Missing textarea:focus-visible rule");
   assert.match(css, /summary:focus-visible/, "Missing summary:focus-visible rule");
   assert.match(html, /Single-key shortcuts \(1–4, F, P\)/, "Shortcuts label must mention 1–4");
-  assert.match(css, /:focus-visible\s*\{[\s\S]*?outline:/, "Missing high-contrast :focus-visible outline rule");
-  assert.match(css, /@media\s*\(\s*forced-colors:\s*active\s*\)/, "Missing @media (forced-colors: active) for Windows High Contrast");
-  assert.match(css, /@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/, "Missing @media (prefers-reduced-motion: reduce)");
+  assert.match(
+    css,
+    /:focus-visible\s*\{[\s\S]*?outline:/,
+    "Missing high-contrast :focus-visible outline rule",
+  );
+  assert.match(
+    css,
+    /@media\s*\(\s*forced-colors:\s*active\s*\)/,
+    "Missing @media (forced-colors: active) for Windows High Contrast",
+  );
+  assert.match(
+    css,
+    /@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/,
+    "Missing @media (prefers-reduced-motion: reduce)",
+  );
 });
 
 Deno.test("every form input, select, and textarea across all pages has an accessible label", () => {
@@ -157,7 +206,7 @@ Deno.test("every form input, select, and textarea across all pages has an access
       const hasForLabel = new RegExp(`<label[^>]*\\bfor="${id}"`).test(page.source);
       assert.ok(
         hasAriaLabel || hasForLabel,
-        `${page.name}: <${tag} id="${id}"> is missing an associated <label for="${id}"> or aria-label`
+        `${page.name}: <${tag} id="${id}"> is missing an associated <label for="${id}"> or aria-label`,
       );
     }
   }
@@ -166,22 +215,30 @@ Deno.test("every form input, select, and textarea across all pages has an access
 
 Deno.test("PWA metadata and header controls expose accessible names, roles, and hidden defaults on all pages", () => {
   for (const page of PAGES) {
-    assert.match(page.source, /<link\s+rel="manifest"\s+href="\.\/manifest\.webmanifest"/, `${page.name} missing manifest link`);
-    assert.match(page.source, /<meta\s+name="theme-color"\s+content="#0b0d12"/, `${page.name} missing theme-color meta`);
+    assert.match(
+      page.source,
+      /<link\s+rel="manifest"\s+href="\.\/manifest\.webmanifest"/,
+      `${page.name} missing manifest link`,
+    );
+    assert.match(
+      page.source,
+      /<meta\s+name="theme-color"\s+content="#0b0d12"/,
+      `${page.name} missing theme-color meta`,
+    );
     assert.match(
       page.source,
       /id="offline-badge"[^>]*role="status"[^>]*aria-live="polite"[^>]*hidden[^>]*>Offline</,
-      `${page.name} #offline-badge must be a polite status region hidden by default`
+      `${page.name} #offline-badge must be a polite status region hidden by default`,
     );
     assert.match(
       page.source,
       /id="install-btn"[^>]*hidden[^>]*>Install App</,
-      `${page.name} #install-btn must have matching visible label 'Install App' and be hidden by default`
+      `${page.name} #install-btn must have matching visible label 'Install App' and be hidden by default`,
     );
     assert.match(
       page.source,
       /id="update-btn"[^>]*hidden[^>]*>Reload to update</,
-      `${page.name} #update-btn must have matching visible label 'Reload to update' and be hidden by default`
+      `${page.name} #update-btn must have matching visible label 'Reload to update' and be hidden by default`,
     );
   }
 });
@@ -191,40 +248,50 @@ Deno.test("docs.html exposes accessible search, polite live status, empty state,
   assert.match(
     docsHtml,
     /id="docs-search-status"[^>]*role="status"[^>]*aria-live="polite"/,
-    "#docs-search-status must be a polite status live region"
+    "#docs-search-status must be a polite status live region",
   );
   assert.match(docsHtml, /id="docs-search-empty"/, "Missing #docs-search-empty state");
-  assert.match(docsHtml, /<nav[^>]*aria-label="Documentation sections"/, "Missing Documentation sections ToC nav");
+  assert.match(
+    docsHtml,
+    /<nav[^>]*aria-label="Documentation sections"/,
+    "Missing Documentation sections ToC nav",
+  );
 
-  for (const sectionId of [
-    "getting-started",
-    "browsers",
-    "avatars",
-    "custom-ai",
-    "call-modes",
-    "camera-privacy",
-    "profiles",
-    "permissions",
-    "shortcuts",
-    "troubleshooting",
-    "faq",
-  ]) {
+  for (
+    const sectionId of [
+      "getting-started",
+      "browsers",
+      "avatars",
+      "custom-ai",
+      "call-modes",
+      "camera-privacy",
+      "profiles",
+      "permissions",
+      "shortcuts",
+      "troubleshooting",
+      "faq",
+    ]
+  ) {
     assert.match(
       docsHtml,
       new RegExp(`id="${sectionId}"`),
-      `docs.html missing section #${sectionId}`
+      `docs.html missing section #${sectionId}`,
     );
   }
 
-  for (const page of [
-    { name: "index.html", source: html },
-    { name: "docs.html", source: docsHtml },
-  ]) {
-    for (const forbidden of ["install-local", "Load unpacked", "about:debugging", "build-extension.sh"]) {
+  for (
+    const page of [
+      { name: "index.html", source: html },
+      { name: "docs.html", source: docsHtml },
+    ]
+  ) {
+    for (
+      const forbidden of ["install-local", "Load unpacked", "about:debugging", "build-extension.sh"]
+    ) {
       assert.equal(
         page.source.includes(forbidden),
         false,
-        `${page.name} must not include local install reference "${forbidden}"`
+        `${page.name} must not include local install reference "${forbidden}"`,
       );
     }
   }

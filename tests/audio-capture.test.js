@@ -101,11 +101,10 @@ function createMockEnv() {
       this.state = "running";
     }
     createMediaStreamSource(stream) {
-      const ctx = this;
       return {
         stream,
-        connect(dest) {
-          ctx.sourceConnectedTo = dest;
+        connect: (dest) => {
+          this.sourceConnectedTo = dest;
         },
         disconnect() {},
       };
@@ -391,8 +390,16 @@ Deno.test("attachStream stops nextStream tracks and closes AudioContext when res
     });
     const res = await ctrl.startMic();
     assert.equal(res.ok, false);
-    assert.equal(leakedTrack.stopped, true, "nextStream track must be stopped when attachStream throws");
-    assert.equal(env.calls.audioContexts[0].closed, true, "AudioContext must be closed when attachStream throws");
+    assert.equal(
+      leakedTrack.stopped,
+      true,
+      "nextStream track must be stopped when attachStream throws",
+    );
+    assert.equal(
+      env.calls.audioContexts[0].closed,
+      true,
+      "AudioContext must be closed when attachStream throws",
+    );
     assert.equal(ctrl.getState().mode, "off");
     assert.equal(ctrl.getState().active, false);
     env.mediaDevices.getUserMedia = origGetUserMedia;

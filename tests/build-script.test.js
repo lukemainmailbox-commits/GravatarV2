@@ -63,34 +63,34 @@ Deno.test("build.sh validates incompatible target/option combinations and bad PW
   assert.match(
     script,
     /if \[\[ "\$RUN_PWA" -eq 1 && "\$RUN_EXT" -eq 0 && \$\{#EXT_OPTS\[@\]\} -gt 0 \]\]; then/,
-    "Must reject extension options with pwa-only target"
+    "Must reject extension options with pwa-only target",
   );
   assert.match(
     script,
     /if \[\[ "\$RUN_PWA" -eq 0 && "\$RUN_EXT" -eq 1 && \$\{#PWA_OPTS\[@\]\} -gt 0 \]\]; then/,
-    "Must reject PWA options with extension-only targets"
+    "Must reject PWA options with extension-only targets",
   );
   assert.match(script, /Error: --port requires an integer between 1 and 65535\./);
   assert.match(script, /Error: --subpath requires a non-empty relative path\./);
   assert.match(
     script,
     /if \[\[ "\$PWA_SUBPATH_SET" -eq 1 && "\$SERVE" -ne 1 \]\]; then/,
-    "Must reject --subpath without --serve"
+    "Must reject --subpath without --serve",
   );
   assert.match(script, /Error: --subpath requires --serve\./);
   assert.match(
     script,
     /effective_port="\$\{PWA_PORT:-\$\{PORT:-8123\}\}"/,
-    "Must validate explicit --port or inherited PORT env var"
+    "Must validate explicit --port or inherited PORT env var",
   );
   assert.match(
     script,
     /\^\[1-9\]\[0-9\]\*\$/,
-    "Port regex must reject 0, non-numeric, and leading-zero values"
+    "Port regex must reject 0, non-numeric, and leading-zero values",
   );
   assert.match(
     script,
     /\(\( effective_port < 1 \|\| effective_port > 65535 \)\)/,
-    "Must reject out-of-range port numbers"
+    "Must reject out-of-range port numbers",
   );
 });
