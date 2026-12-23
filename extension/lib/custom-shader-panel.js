@@ -1,8 +1,8 @@
 import { DEFAULT_CUSTOM_FRAGMENT_SHADER } from "./shaders/avatar-shaders.js";
 import { MAX_CUSTOM_PROMPT_LENGTH } from "./shaders/custom-shader-validator.js";
 import {
-  LLM_PROVIDERS,
   generateShader,
+  LLM_PROVIDERS,
   sanitizeLlmConfig,
   testLlmConnection,
 } from "./llm/shader-llm-client.js";
@@ -269,7 +269,10 @@ export function bindLlmConfigForm(options = {}) {
     const nextId = providerEl?.value ?? "gemini";
     const prevMeta = LLM_PROVIDERS[prevProviderId] ?? LLM_PROVIDERS.gemini;
     const nextMeta = LLM_PROVIDERS[nextId] ?? LLM_PROVIDERS.gemini;
-    if (endpointEl && (!endpointEl.value.trim() || endpointEl.value.trim() === prevMeta.defaultEndpoint)) {
+    if (
+      endpointEl &&
+      (!endpointEl.value.trim() || endpointEl.value.trim() === prevMeta.defaultEndpoint)
+    ) {
       endpointEl.value = nextMeta.defaultEndpoint;
     }
     if (modelEl && (!modelEl.value.trim() || modelEl.value.trim() === prevMeta.defaultModel)) {
@@ -489,8 +492,10 @@ export function createCustomShaderPanel(options) {
     onSetupLlm = null,
     showError,
     onAfterSync = null,
-    configuredIdleText = "Using starter crystal shader. Describe an avatar above and click Generate Avatar.",
-    unconfiguredIdleText = "Configure an LLM provider in Setup & Privacy to generate custom avatars.",
+    configuredIdleText =
+      "Using starter crystal shader. Describe an avatar above and click Generate Avatar.",
+    unconfiguredIdleText =
+      "Configure an LLM provider in Setup & Privacy to generate custom avatars.",
     unconfiguredErrorText = "Configure an LLM provider and API key in Setup & Privacy first.",
     unavailableWorkerText = "LLM generation requires the extension background service worker.",
   } = options;
@@ -499,7 +504,8 @@ export function createCustomShaderPanel(options) {
   let record = { ...EMPTY_RECORD, ...(options.initialRecord ?? {}) };
   /** @type {CustomGenStateSnapshot} */
   let genState = { ...EMPTY_GEN_STATE, ...(options.initialGenState ?? {}) };
-  let llmConfig = options.initialLlmConfig ?? { provider: "gemini", endpointUrl: "", model: "", apiKey: "" };
+  let llmConfig = options.initialLlmConfig ??
+    { provider: "gemini", endpointUrl: "", model: "", apiKey: "" };
   let promptDraft = record.prompt || "";
   let promotedRequestId = "";
   let destroyed = false;
@@ -585,7 +591,7 @@ export function createCustomShaderPanel(options) {
     promptText,
     requestId,
     attempt = 0,
-    refinedPrompt = ""
+    refinedPrompt = "",
   ) {
     if (!candidateGlsl) {
       return { ok: false, error: "WebGL2 preview engine is unavailable." };
@@ -657,7 +663,7 @@ export function createCustomShaderPanel(options) {
           promptText,
           requestId,
           attempt + 1,
-          nextRefined
+          nextRefined,
         );
       }
       const repairErr = repairResp?.error || compilerError;
@@ -718,7 +724,10 @@ export function createCustomShaderPanel(options) {
   listen(el.generateBtn, "click", async () => {
     if (isBusy() || destroyed) return;
     showError("");
-    const promptText = (el.promptEl?.value ?? promptDraft).trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH);
+    const promptText = (el.promptEl?.value ?? promptDraft).trim().slice(
+      0,
+      MAX_CUSTOM_PROMPT_LENGTH,
+    );
     promptDraft = promptText;
     if (!promptText) {
       showError("Please describe your avatar before generating.");

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {
+  computeFrameAudioUniforms,
   initAudioTexture,
   uploadAudioTexture,
-  computeFrameAudioUniforms,
 } from "../src/audio-gpu.js";
 
 function createMockGL() {
@@ -52,11 +52,29 @@ Deno.test("initAudioTexture allocates a 512x2 R8 texture with CLAMP_TO_EDGE, LIN
   const tex = initAudioTexture(gl, 512);
   assert.strictEqual(tex, fakeTex);
 
-  assert.ok(calls.some((c) => c.fn === "pixelStorei" && c.pname === gl.UNPACK_ALIGNMENT && c.param === 1));
-  assert.ok(calls.some((c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_WRAP_S && c.param === gl.CLAMP_TO_EDGE));
-  assert.ok(calls.some((c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_WRAP_T && c.param === gl.CLAMP_TO_EDGE));
-  assert.ok(calls.some((c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER && c.param === gl.LINEAR));
-  assert.ok(calls.some((c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_MAG_FILTER && c.param === gl.LINEAR));
+  assert.ok(
+    calls.some((c) => c.fn === "pixelStorei" && c.pname === gl.UNPACK_ALIGNMENT && c.param === 1),
+  );
+  assert.ok(
+    calls.some((c) =>
+      c.fn === "texParameteri" && c.pname === gl.TEXTURE_WRAP_S && c.param === gl.CLAMP_TO_EDGE
+    ),
+  );
+  assert.ok(
+    calls.some((c) =>
+      c.fn === "texParameteri" && c.pname === gl.TEXTURE_WRAP_T && c.param === gl.CLAMP_TO_EDGE
+    ),
+  );
+  assert.ok(
+    calls.some((c) =>
+      c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER && c.param === gl.LINEAR
+    ),
+  );
+  assert.ok(
+    calls.some((c) =>
+      c.fn === "texParameteri" && c.pname === gl.TEXTURE_MAG_FILTER && c.param === gl.LINEAR
+    ),
+  );
 
   const imgCall = calls.find((c) => c.fn === "texImage2D");
   assert.ok(imgCall, "expected texImage2D call");
@@ -161,7 +179,10 @@ Deno.test("computeFrameAudioUniforms passes pure live audio with zero synthetic 
   assert.equal(loudTech.audioActive, 1.0);
   assert.deepEqual(loudTech.audio, [0.85, 0.6, 0.4, 0.7]);
   assert.equal(loudTech.beatPulse, 0.9);
-  assert.ok(loudTech.beatDelta > silentTech.beatDelta, "loud audio should drive faster tunnel travel");
+  assert.ok(
+    loudTech.beatDelta > silentTech.beatDelta,
+    "loud audio should drive faster tunnel travel",
+  );
 
   // Mandelbulb receives the same live uniforms when active
   const loudMb = computeFrameAudioUniforms({

@@ -245,9 +245,7 @@ export function sanitizeAvatarSettings(raw) {
     : d.interceptMode;
 
   /** @type {AvatarAudioMode} */
-  const audioMode = AVATAR_AUDIO_MODES.includes(rawAud.mode)
-    ? rawAud.mode
-    : d.audio.mode;
+  const audioMode = AVATAR_AUDIO_MODES.includes(rawAud.mode) ? rawAud.mode : d.audio.mode;
 
   const requestedFps = clampInt(src.fps, 15, 60, d.fps);
   const fps = AVATAR_FPS_OPTIONS.includes(/** @type {24 | 30 | 60} */ (requestedFps))
@@ -258,7 +256,9 @@ export function sanitizeAvatarSettings(raw) {
     version: AVATAR_SETTINGS_VERSION,
     enabled: typeof src.enabled === "boolean" ? src.enabled : d.enabled,
     paused: typeof src.paused === "boolean" ? src.paused : d.paused,
-    shortcutsEnabled: typeof src.shortcutsEnabled === "boolean" ? src.shortcutsEnabled : d.shortcutsEnabled,
+    shortcutsEnabled: typeof src.shortcutsEnabled === "boolean"
+      ? src.shortcutsEnabled
+      : d.shortcutsEnabled,
     interceptMode,
     shader,
     resolution,
@@ -268,22 +268,49 @@ export function sanitizeAvatarSettings(raw) {
       fluid: clampNumber(rawVoice.fluid, vMeta.fluid.min, vMeta.fluid.max, d.voice.fluid),
       glow: clampNumber(rawVoice.glow, vMeta.glow.min, vMeta.glow.max, d.voice.glow),
       palette: clampInt(rawVoice.palette, vMeta.palette.min, vMeta.palette.max, d.voice.palette),
-      audioReactive: typeof rawVoice.audioReactive === "boolean" ? rawVoice.audioReactive : d.voice.audioReactive,
-      cameraEnabled: typeof rawVoice.cameraEnabled === "boolean" ? rawVoice.cameraEnabled : d.voice.cameraEnabled,
+      audioReactive: typeof rawVoice.audioReactive === "boolean"
+        ? rawVoice.audioReactive
+        : d.voice.audioReactive,
+      cameraEnabled: typeof rawVoice.cameraEnabled === "boolean"
+        ? rawVoice.cameraEnabled
+        : d.voice.cameraEnabled,
     },
     singularity: {
       spin: clampNumber(rawSing.spin, sMeta.spin.min, sMeta.spin.max, d.singularity.spin),
-      gravity: clampNumber(rawSing.gravity, sMeta.gravity.min, sMeta.gravity.max, d.singularity.gravity),
-      palette: clampInt(rawSing.palette, sMeta.palette.min, sMeta.palette.max, d.singularity.palette),
-      audioReactive: typeof rawSing.audioReactive === "boolean" ? rawSing.audioReactive : d.singularity.audioReactive,
-      cameraEnabled: typeof rawSing.cameraEnabled === "boolean" ? rawSing.cameraEnabled : d.singularity.cameraEnabled,
+      gravity: clampNumber(
+        rawSing.gravity,
+        sMeta.gravity.min,
+        sMeta.gravity.max,
+        d.singularity.gravity,
+      ),
+      palette: clampInt(
+        rawSing.palette,
+        sMeta.palette.min,
+        sMeta.palette.max,
+        d.singularity.palette,
+      ),
+      audioReactive: typeof rawSing.audioReactive === "boolean"
+        ? rawSing.audioReactive
+        : d.singularity.audioReactive,
+      cameraEnabled: typeof rawSing.cameraEnabled === "boolean"
+        ? rawSing.cameraEnabled
+        : d.singularity.cameraEnabled,
     },
     horizon: {
       speed: clampNumber(rawHorizon.speed, hMeta.speed.min, hMeta.speed.max, d.horizon.speed),
       peaks: clampNumber(rawHorizon.peaks, hMeta.peaks.min, hMeta.peaks.max, d.horizon.peaks),
-      palette: clampInt(rawHorizon.palette, hMeta.palette.min, hMeta.palette.max, d.horizon.palette),
-      audioReactive: typeof rawHorizon.audioReactive === "boolean" ? rawHorizon.audioReactive : d.horizon.audioReactive,
-      cameraEnabled: typeof rawHorizon.cameraEnabled === "boolean" ? rawHorizon.cameraEnabled : d.horizon.cameraEnabled,
+      palette: clampInt(
+        rawHorizon.palette,
+        hMeta.palette.min,
+        hMeta.palette.max,
+        d.horizon.palette,
+      ),
+      audioReactive: typeof rawHorizon.audioReactive === "boolean"
+        ? rawHorizon.audioReactive
+        : d.horizon.audioReactive,
+      cameraEnabled: typeof rawHorizon.cameraEnabled === "boolean"
+        ? rawHorizon.cameraEnabled
+        : d.horizon.cameraEnabled,
     },
     custom: {
       prompt: typeof rawCustom.prompt === "string"
@@ -292,11 +319,16 @@ export function sanitizeAvatarSettings(raw) {
       title: typeof rawCustom.title === "string"
         ? rawCustom.title.trim().slice(0, MAX_CUSTOM_TITLE_LENGTH)
         : d.custom.title,
-      updatedAt: typeof rawCustom.updatedAt === "number" && Number.isFinite(rawCustom.updatedAt) && rawCustom.updatedAt >= 0
+      updatedAt: typeof rawCustom.updatedAt === "number" && Number.isFinite(rawCustom.updatedAt) &&
+          rawCustom.updatedAt >= 0
         ? Math.trunc(rawCustom.updatedAt)
         : d.custom.updatedAt,
-      audioReactive: typeof rawCustom.audioReactive === "boolean" ? rawCustom.audioReactive : d.custom.audioReactive,
-      cameraEnabled: typeof rawCustom.cameraEnabled === "boolean" ? rawCustom.cameraEnabled : d.custom.cameraEnabled,
+      audioReactive: typeof rawCustom.audioReactive === "boolean"
+        ? rawCustom.audioReactive
+        : d.custom.audioReactive,
+      cameraEnabled: typeof rawCustom.cameraEnabled === "boolean"
+        ? rawCustom.cameraEnabled
+        : d.custom.cameraEnabled,
     },
     camera: {
       enabled: typeof rawCam.enabled === "boolean" ? rawCam.enabled : d.camera.enabled,
@@ -419,9 +451,7 @@ export function parseAvatarSettings(jsonText) {
       customGlsl = check.glsl;
     }
     const settings = sanitizeAvatarSettings(parsed);
-    return customGlsl !== undefined
-      ? { ok: true, settings, customGlsl }
-      : { ok: true, settings };
+    return customGlsl !== undefined ? { ok: true, settings, customGlsl } : { ok: true, settings };
   } catch (err) {
     const msg = err && typeof err === "object" && "message" in err
       ? String(err.message)

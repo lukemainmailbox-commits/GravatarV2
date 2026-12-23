@@ -33,6 +33,11 @@ if ! command -v deno >/dev/null 2>&1; then
   export PATH
 fi
 
+if ! command -v deno >/dev/null 2>&1; then
+  echo "Error: 'deno' is required (install from https://deno.com/)." >&2
+  exit 1
+fi
+
 if [[ ! -x "$ROOT_DIR/build.sh" ]]; then
   echo "Error: '$ROOT_DIR/build.sh' is missing or not executable." >&2
   exit 1
@@ -41,6 +46,22 @@ fi
 if [[ ! -x "$ROOT_DIR/test.sh" ]]; then
   echo "Error: '$ROOT_DIR/test.sh' is missing or not executable." >&2
   exit 1
+fi
+
+echo "==> [pre-push] Running deno fmt --check..."
+status=0
+deno fmt --check || status=$?
+if [[ "$status" -ne 0 ]]; then
+  echo "Error: pre-push format check failed (exit $status). Run 'deno fmt' to fix formatting. Push aborted." >&2
+  exit "$status"
+fi
+
+echo "==> [pre-push] Running deno lint..."
+status=0
+deno lint || status=$?
+if [[ "$status" -ne 0 ]]; then
+  echo "Error: pre-push lint failed (exit $status). Push aborted." >&2
+  exit "$status"
 fi
 
 echo "==> [pre-push] Running ./build.sh..."
@@ -59,4 +80,4 @@ if [[ "$status" -ne 0 ]]; then
   exit "$status"
 fi
 
-echo "==> [pre-push] All build and test checks passed."
+echo "==> [pre-push] All format, lint, build, and test checks passed."

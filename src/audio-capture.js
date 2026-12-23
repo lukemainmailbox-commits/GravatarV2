@@ -93,11 +93,9 @@ function formatCaptureError(err, mode) {
  * @returns {AudioCaptureController} Audio capture controller instance.
  */
 export function createAudioCaptureController(options = {}) {
-  const mediaDevices =
-    options.mediaDevices ??
+  const mediaDevices = options.mediaDevices ??
     (typeof navigator !== "undefined" ? navigator.mediaDevices : null);
-  const AudioContextClass =
-    options.AudioContextClass ??
+  const AudioContextClass = options.AudioContextClass ??
     (typeof globalThis !== "undefined"
       ? globalThis.AudioContext ||
         /** @type {{ webkitAudioContext?: typeof AudioContext }} */ (globalThis).webkitAudioContext
@@ -246,7 +244,8 @@ export function createAudioCaptureController(options = {}) {
       source.connect(node);
 
       const audioTrack = nextStream.getAudioTracks()[0];
-      const trackLabel = audioTrack?.label || (nextMode === "tab" ? "Tab / System Audio" : "Microphone");
+      const trackLabel = audioTrack?.label ||
+        (nextMode === "tab" ? "Tab / System Audio" : "Microphone");
 
       stream = nextStream;
       audioCtx = ctx;
@@ -351,7 +350,7 @@ export function createAudioCaptureController(options = {}) {
             systemAudio: "include",
             selfBrowserSurface: "exclude",
             surfaceSwitching: "include",
-          })
+          }),
         );
       } catch (constraintErr) {
         if (constraintErr instanceof TypeError) {

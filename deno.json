@@ -1,0 +1,37 @@
+{
+  "lint": {
+    "exclude": [
+      "dist/",
+      "safari/",
+      "store/assets/",
+      "extension/lib/",
+      "extension/page-bridge.js",
+      ".agents/"
+    ],
+    "rules": {
+      "tags": ["recommended"],
+      "exclude": [
+        "no-window",
+        "require-await"
+      ]
+    }
+  },
+  "fmt": {
+    "lineWidth": 100,
+    "indentWidth": 2,
+    "useTabs": false,
+    "singleQuote": false,
+    "semiColons": true,
+    "exclude": [
+      "dist/",
+      "safari/",
+      "store/assets/",
+      "extension/lib/",
+      "extension/page-bridge.js",
+      ".agents/",
+      "**/*.html",
+      "**/*.css",
+      "**/*.md"
+    ]
+  }
+}

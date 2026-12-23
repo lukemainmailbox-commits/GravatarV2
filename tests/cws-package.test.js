@@ -32,7 +32,11 @@ function readZipCentralDirectoryNames(zip) {
   const names = [];
 
   for (let i = 0; i < entryCount; i++) {
-    assert.equal(view.getUint32(offset, true), 0x02014b50, `Invalid central directory signature at ${offset}`);
+    assert.equal(
+      view.getUint32(offset, true),
+      0x02014b50,
+      `Invalid central directory signature at ${offset}`,
+    );
     const nameLen = view.getUint16(offset + 28, true);
     const extraLen = view.getUint16(offset + 30, true);
     const commentLen = view.getUint16(offset + 32, true);
@@ -62,11 +66,15 @@ function parsePngIhdr(png) {
 
 Deno.test("CWS release ZIP archive exists, matches release-manifest SHA-256, and places manifest.json at root", async () => {
   const releaseManifest = JSON.parse(
-    await Deno.readTextFile(new URL("dist/cws/release-manifest.json", ROOT))
+    await Deno.readTextFile(new URL("dist/cws/release-manifest.json", ROOT)),
   );
   const zipBytes = await Deno.readFile(new URL(releaseManifest.zipFile, ROOT));
 
-  assert.deepEqual(Array.from(zipBytes.slice(0, 4)), [0x50, 0x4b, 0x03, 0x04], "ZIP must start with PK\\x03\\x04");
+  assert.deepEqual(
+    Array.from(zipBytes.slice(0, 4)),
+    [0x50, 0x4b, 0x03, 0x04],
+    "ZIP must start with PK\\x03\\x04",
+  );
   assert.equal(zipBytes.length, releaseManifest.zipSizeBytes);
   assert.equal(await sha256Hex(zipBytes), releaseManifest.zipSha256);
 
@@ -82,13 +90,16 @@ Deno.test("CWS release ZIP archive exists, matches release-manifest SHA-256, and
     assert.ok(!name.startsWith("extension/"), `Unexpected extension/ prefix in ZIP entry: ${name}`);
     assert.ok(!name.includes(".DS_Store"), `Unexpected .DS_Store in ZIP: ${name}`);
     assert.ok(!name.startsWith("tests/"), `Unexpected tests/ directory in ZIP: ${name}`);
-    assert.ok(!name.split("/").some((seg) => seg.startsWith(".")), `Hidden file found in ZIP: ${name}`);
+    assert.ok(
+      !name.split("/").some((seg) => seg.startsWith(".")),
+      `Hidden file found in ZIP: ${name}`,
+    );
   }
 });
 
 Deno.test("extension/ passes automated Chrome Web Store security & MV3 policy audit", async () => {
   const releaseManifest = JSON.parse(
-    await Deno.readTextFile(new URL("dist/cws/release-manifest.json", ROOT))
+    await Deno.readTextFile(new URL("dist/cws/release-manifest.json", ROOT)),
   );
   const relFiles = releaseManifest.entries.map((e) => e.path);
   const manifest = await auditExtensionForCws(relFiles);
@@ -100,8 +111,18 @@ Deno.test("store/assets/ PNG graphics satisfy exact Chrome Web Store dimensions 
     { path: "store/assets/store-icon-128x128.png", width: 128, height: 128, colorType: 6 },
     { path: "store/assets/promo-small-440x280.png", width: 440, height: 280, colorType: 2 },
     { path: "store/assets/promo-marquee-1400x560.png", width: 1400, height: 560, colorType: 2 },
-    { path: "store/assets/screenshot-1-voice-orb-1280x800.png", width: 1280, height: 800, colorType: 2 },
-    { path: "store/assets/screenshot-2-singularity-1280x800.png", width: 1280, height: 800, colorType: 2 },
+    {
+      path: "store/assets/screenshot-1-voice-orb-1280x800.png",
+      width: 1280,
+      height: 800,
+      colorType: 2,
+    },
+    {
+      path: "store/assets/screenshot-2-singularity-1280x800.png",
+      width: 1280,
+      height: 800,
+      colorType: 2,
+    },
   ];
 
   for (const spec of expected) {

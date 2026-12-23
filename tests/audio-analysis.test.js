@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import {
-  BASS_RANGE,
-  MID_RANGE,
-  HIGH_RANGE,
   AUDIO_TEX_WIDTH,
-  hzToBin,
+  BASS_RANGE,
   computeBands,
   createAudioAnalyzer,
+  HIGH_RANGE,
+  hzToBin,
+  MID_RANGE,
   packAudioTextureData,
 } from "../src/audio-analysis.js";
 
@@ -120,7 +120,10 @@ Deno.test("createAudioAnalyzer applies fast attack, smooth release, and guards a
 
   // Silence decays smoothly (still above 0 right after hit, lower after several frames)
   const decay1 = analyzer.update(silentFreq, silentTime, sampleRate, fftSize, 1.0, 0.016);
-  assert.ok(decay1.bass < hit.bass && decay1.bass > 0.05, `expected smooth release, got ${decay1.bass}`);
+  assert.ok(
+    decay1.bass < hit.bass && decay1.bass > 0.05,
+    `expected smooth release, got ${decay1.bass}`,
+  );
 
   let after = decay1;
   for (let i = 0; i < 30; i++) {
@@ -152,7 +155,10 @@ Deno.test("createAudioAnalyzer detects bass onsets while adapting to steady bass
   for (let i = 0; i < 60; i++) {
     last = analyzer.update(steadyFreq, silentTime, sampleRate, fftSize, 1.0, 0.016);
   }
-  assert.ok(last.beatPulse < 0.15, `steady bass should settle beatPulse near 0, got ${last.beatPulse}`);
+  assert.ok(
+    last.beatPulse < 0.15,
+    `steady bass should settle beatPulse near 0, got ${last.beatPulse}`,
+  );
 
   // Sudden kick spike well above rolling baseline triggers beatPulse > 0.6
   const kickFreq = new Uint8Array(fftSize / 2).fill(0);
@@ -176,7 +182,7 @@ Deno.test("packAudioTextureData packs 512x2 FFT+waveform buffer without realloca
   const timeData = new Uint8Array(1024);
 
   for (let i = 0; i < 512; i++) freqData[i] = i % 200;
-  for (let i = 0; i < 1024; i++) timeData[i] = 128 + ((i % 2 === 0 ? 40 : -40));
+  for (let i = 0; i < 1024; i++) timeData[i] = 128 + (i % 2 === 0 ? 40 : -40);
 
   const out = packAudioTextureData(freqData, timeData, 1.5, true, target);
   assert.strictEqual(out, target, "should reuse provided target Uint8Array");

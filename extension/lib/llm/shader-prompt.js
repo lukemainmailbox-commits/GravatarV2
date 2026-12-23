@@ -27,7 +27,8 @@ const TYPED_UNIFORM_LIST = CUSTOM_SHADER_UNIFORMS
   .map((name) => `${CUSTOM_UNIFORM_TYPES[name] ?? "float"} ${name}`)
   .join(", ");
 
-const PROMPT_TAG_RE = /<\/?(?:avatar_description|user_prompt|refined_prompt|compiler_error|broken_glsl)>/gi;
+const PROMPT_TAG_RE =
+  /<\/?(?:avatar_description|user_prompt|refined_prompt|compiler_error|broken_glsl)>/gi;
 const GLSL_FENCE_RE = /```(?:glsl|frag|fragment)\b/i;
 const OUTER_PLAIN_FENCE_RE = /^```(?:text|txt|markdown|md|plain)?\s*\n([\s\S]*?)\n?```$/i;
 const RAW_GLSL_VERSION_RE = /#version\s+300\s+es\b/i;
@@ -70,19 +71,23 @@ export const MAX_REFINED_PROMPT_LENGTH = 1500;
 export const STARTER_AVATAR_PROMPTS = Object.freeze([
   Object.freeze({
     label: "Neon Fox",
-    prompt: "Geometric cybernetic neon fox mask floating in dark space, glowing cyan whiskers pulsing to voice",
+    prompt:
+      "Geometric cybernetic neon fox mask floating in dark space, glowing cyan whiskers pulsing to voice",
   }),
   Object.freeze({
     label: "Aurora Jelly",
-    prompt: "Bioluminescent deep-sea jellyfish with flowing aurora ribbons and trailing tentacles reacting to speech",
+    prompt:
+      "Bioluminescent deep-sea jellyfish with flowing aurora ribbons and trailing tentacles reacting to speech",
   }),
   Object.freeze({
     label: "Hologram Owl",
-    prompt: "Minimalist holographic golden owl emblem with concentric audio spectrum rings and subtle scanlines",
+    prompt:
+      "Minimalist holographic golden owl emblem with concentric audio spectrum rings and subtle scanlines",
   }),
   Object.freeze({
     label: "Solar Crystal",
-    prompt: "Floating faceted obsidian and solar-amber crystal core with orbiting harmonic plasma rings",
+    prompt:
+      "Floating faceted obsidian and solar-amber crystal core with orbiting harmonic plasma rings",
   }),
 ]);
 
@@ -92,7 +97,9 @@ export const STARTER_AVATAR_PROMPTS = Object.freeze([
  */
 export const PROMPT_REFINEMENT_SYSTEM_PROMPT = [
   "You are a WebGL2 GLSL ES 3.00 fragment shader prompt refiner.",
-  "Rewrite the user's description into a concise, high-fidelity GLSL visual brief (~400-800 chars, under " + MAX_REFINED_PROMPT_LENGTH + ") for a single crisp foreground layer painted over clean transparent negative space.",
+  "Rewrite the user's description into a concise, high-fidelity GLSL visual brief (~400-800 chars, under " +
+  MAX_REFINED_PROMPT_LENGTH +
+  ") for a single crisp foreground layer painted over clean transparent negative space.",
   "- Faithfully preserve the user's subject, style, mood, and energy without watering it down.",
   "- Zero noisy background clutter: no full-frame fog, grain, static, or busy backdrops competing with the subject; keep empty space clean and glows tightly localized so they decay to zero outside the artwork.",
   "- High-fidelity foreground craft: specify multi-part compound 2D/3D SDF or raymarched geometry with distinct sub-parts, crisp anti-aliased edges, per-part materials, luminous Fresnel rims, and vivid, saturated multi-hue palettes (3-4 colors, cosine color ramps, iridescent/neon accents) painted strictly on the foreground elements.",
@@ -263,7 +270,7 @@ export function buildGenerationMessages(description, refinedDescription = "") {
       "",
       "<refined_prompt>",
       safeRefined,
-      "</refined_prompt>"
+      "</refined_prompt>",
     );
   }
   lines.push(
@@ -271,7 +278,7 @@ export function buildGenerationMessages(description, refinedDescription = "") {
     "Paint a single crisp, high-fidelity foreground layer with clean negative space (zero noisy background clutter) over incoming u_cameraTex pixels (or a clean dark void when u_cameraActive < 0.5).",
     "Output opaque fragColor = vec4(..., 1.0) (alpha = 1.0) with strict GLSL ES 3.00 (no in varyings, no WebGL1 syntax).",
     "When u_cameraActive > 0.5, never completely cover the user — always sample u_cameraTex and blend your shader using u_cameraOpacity (0.0 = unobstructed camera, 1.0 = full shader overlay).",
-    "Return ONLY the complete GLSL ES 300 es fragment shader starting with #version 300 es."
+    "Return ONLY the complete GLSL ES 300 es fragment shader starting with #version 300 es.",
   );
 
   return {
@@ -311,7 +318,7 @@ export function buildRepairMessages({
       "",
       "<refined_prompt>",
       safeRefined,
-      "</refined_prompt>"
+      "</refined_prompt>",
     );
   }
   lines.push(
@@ -324,7 +331,7 @@ export function buildRepairMessages({
     safeGlsl,
     "</broken_glsl>",
     "",
-    "Return ONLY the complete corrected GLSL ES 3.00 fragment shader starting with #version 300 es."
+    "Return ONLY the complete corrected GLSL ES 3.00 fragment shader starting with #version 300 es.",
   );
 
   return {

@@ -202,7 +202,8 @@ function createPopupEnv(options = {}) {
       ? "button"
       : id === "preview-canvas" || id === "audio-meter"
       ? "canvas"
-      : id.includes("palette") || id.includes("mode") || id.includes("blend") || id.includes("resolution") || id.includes("fps") || id.includes("device")
+      : id.includes("palette") || id.includes("mode") || id.includes("blend") ||
+          id.includes("resolution") || id.includes("fps") || id.includes("device")
       ? "select"
       : "input";
     elements.set(id, makeElement(id, tag));
@@ -216,15 +217,17 @@ function createPopupEnv(options = {}) {
   const meterCanvas = elements.get("audio-meter");
   meterCanvas.width = 140;
   meterCanvas.height = 24;
-  meterCanvas.getContext = (kind) => (kind === "2d" ? {
-    fillStyle: "",
-    clearRect() {
-      meterDrawCalls.clearRect++;
-    },
-    fillRect() {
-      meterDrawCalls.fillRect++;
-    },
-  } : null);
+  meterCanvas.getContext = (kind) => (kind === "2d"
+    ? {
+      fillStyle: "",
+      clearRect() {
+        meterDrawCalls.clearRect++;
+      },
+      fillRect() {
+        meterDrawCalls.fillRect++;
+      },
+    }
+    : null);
 
   const previewFrame = elements.get("preview-frame");
   previewFrame.clientWidth = 1280;
@@ -443,7 +446,15 @@ function createPopupEnv(options = {}) {
       setAudioReader(fn) {
         engineCalls.setAudioReader.push(fn);
       },
-      getStats: () => ({ running: true, fps: 30, framesRendered: 1, shader: curSettings.shader, width: 348, height: 196, beatPulse: mockBeatPulse }),
+      getStats: () => ({
+        running: true,
+        fps: 30,
+        framesRendered: 1,
+        shader: curSettings.shader,
+        width: 348,
+        height: 196,
+        beatPulse: mockBeatPulse,
+      }),
       dispose() {
         engineCalls.disposed = true;
       },
@@ -460,19 +471,50 @@ function createPopupEnv(options = {}) {
       async startTab() {
         audioCaptureCalls.startTab++;
         tabActive = true;
-        opts.onStateChange?.({ mode: "tab", active: true, deviceId: "", label: "Tab Audio", status: "Tab: Tab Audio", sampleRate: 48000, fftSize: 1024 });
+        opts.onStateChange?.({
+          mode: "tab",
+          active: true,
+          deviceId: "",
+          label: "Tab Audio",
+          status: "Tab: Tab Audio",
+          sampleRate: 48000,
+          fftSize: 1024,
+        });
         return { ok: true, state: { mode: "tab", active: true } };
       },
       async stop() {
         audioCaptureCalls.stop++;
         tabActive = false;
-        opts.onStateChange?.({ mode: "off", active: false, deviceId: "", label: "", status: "Audio Off", sampleRate: 48000, fftSize: 1024 });
+        opts.onStateChange?.({
+          mode: "off",
+          active: false,
+          deviceId: "",
+          label: "",
+          status: "Audio Off",
+          sampleRate: 48000,
+          fftSize: 1024,
+        });
       },
       async refreshDevices() {
         return [];
       },
-      readSamples: () => (tabActive ? { freqData: new Uint8Array(512).fill(180), timeData: new Uint8Array(1024).fill(190), sampleRate: 48000, fftSize: 1024 } : null),
-      getState: () => ({ mode: tabActive ? "tab" : "off", active: tabActive, deviceId: "", label: "", status: "", sampleRate: 48000, fftSize: 1024 }),
+      readSamples: () => (tabActive
+        ? {
+          freqData: new Uint8Array(512).fill(180),
+          timeData: new Uint8Array(1024).fill(190),
+          sampleRate: 48000,
+          fftSize: 1024,
+        }
+        : null),
+      getState: () => ({
+        mode: tabActive ? "tab" : "off",
+        active: tabActive,
+        deviceId: "",
+        label: "",
+        status: "",
+        sampleRate: 48000,
+        fftSize: 1024,
+      }),
       async destroy() {
         audioCaptureCalls.destroy++;
         tabActive = false;
@@ -574,7 +616,11 @@ Deno.test("slider input updates local settings, engine, and UI immediately while
     slider.dispatchEvent("input");
   }
   assert.equal(env.engineCalls.setSettings.length >= 80, true);
-  assert.equal(env.storageSetCalls.length, callsBefore, "rapid slider input must debounce storage.sync writes");
+  assert.equal(
+    env.storageSetCalls.length,
+    callsBefore,
+    "rapid slider input must debounce storage.sync writes",
+  );
   assert.equal(valOut.textContent, Number(slider.value).toFixed(2));
 
   // Flushing debounce timer writes once
@@ -621,13 +667,27 @@ Deno.test("Test Camera does not mutate persisted settings.camera.enabled and bin
       return {
         async startCamera() {
           camActive = true;
-          stateCb?.({ active: true, deviceId: "", label: "FaceTime", status: "Camera: FaceTime", width: 0, height: 0 });
+          stateCb?.({
+            active: true,
+            deviceId: "",
+            label: "FaceTime",
+            status: "Camera: FaceTime",
+            width: 0,
+            height: 0,
+          });
           return { ok: true, state: { active: true } };
         },
         async stop() {
           camStopCalls++;
           camActive = false;
-          stateCb?.({ active: false, deviceId: "", label: "", status: "Camera Off", width: 0, height: 0 });
+          stateCb?.({
+            active: false,
+            deviceId: "",
+            label: "",
+            status: "Camera Off",
+            width: 0,
+            height: 0,
+          });
         },
         getFrame() {
           return camActive && fakeVideo.readyState >= 2
@@ -652,7 +712,11 @@ Deno.test("Test Camera does not mutate persisted settings.camera.enabled and bin
   await new Promise((r) => setTimeout(r, 0));
 
   // Persisted settings.camera.enabled must remain false
-  assert.equal(env.storageSetCalls.length, writesBefore, "Test Camera must not persist camera.enabled=true");
+  assert.equal(
+    env.storageSetCalls.length,
+    writesBefore,
+    "Test Camera must not persist camera.enabled=true",
+  );
   assert.equal(env.ctrl.getSettings().camera.enabled, false);
   // Preview engine still has camera enabled locally for preview
   const lastEngineSettings = env.engineCalls.setSettings[env.engineCalls.setSettings.length - 1];
@@ -663,21 +727,37 @@ Deno.test("Test Camera does not mutate persisted settings.camera.enabled and bin
   fakeVideo.videoWidth = 1280;
   fakeVideo.videoHeight = 720;
   fakeVideo.emit("loadeddata");
-  assert.strictEqual(env.engineCalls.setCameraVideo[env.engineCalls.setCameraVideo.length - 1], fakeVideo);
+  assert.strictEqual(
+    env.engineCalls.setCameraVideo[env.engineCalls.setCameraVideo.length - 1],
+    fakeVideo,
+  );
 
   env.win.dispatchEvent("pagehide");
   assert.ok(camStopCalls >= 1);
 });
 
 Deno.test("Test Mic routes through createAvatarAudioPipeline, shows hint when audio.reactive is false, and offers options permission action on NotAllowedError", async () => {
-  const micTrack = { kind: "audio", enabled: true, readyState: "live", stopped: false, stop() { this.stopped = true; }, addEventListener() {}, removeEventListener() {} };
+  const micTrack = {
+    kind: "audio",
+    enabled: true,
+    readyState: "live",
+    stopped: false,
+    stop() {
+      this.stopped = true;
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
   let denyMic = false;
   let pipelineMode = "passthrough";
   let pipelineDisposed = false;
   const setModeCalls = [];
 
   const env = createPopupEnv({
-    initialStored: { ...DEFAULT_AVATAR_SETTINGS, audio: { ...DEFAULT_AVATAR_SETTINGS.audio, reactive: false, mode: "studio" } },
+    initialStored: {
+      ...DEFAULT_AVATAR_SETTINGS,
+      audio: { ...DEFAULT_AVATAR_SETTINGS.audio, reactive: false, mode: "studio" },
+    },
     mediaDevices: {
       async enumerateDevices() {
         return [{ deviceId: "mic-1", kind: "audioinput", label: "Built-in Mic" }];
@@ -754,7 +834,7 @@ Deno.test("Import JSON delegates to options page in action popup and Export JSON
   env.elements.get("import-btn").dispatchEvent("click");
   assert.ok(
     env.openedUrls.some((u) => u.includes("options.html#import")),
-    "Action popup Import JSON must open options.html#import instead of closing popup with file picker"
+    "Action popup Import JSON must open options.html#import instead of closing popup with file picker",
   );
 
   env.elements.get("export-btn").dispatchEvent("click");
@@ -810,11 +890,15 @@ Deno.test("init respects persisted reducedMotion: false, Reset Defaults resets a
     initialStored: { ...DEFAULT_AVATAR_SETTINGS, reducedMotion: false },
     cameraCaptureFactory: () => ({
       startCamera: async () => ({ ok: true, state: { active: true } }),
-      stop: async () => { camStopped = true; },
+      stop: async () => {
+        camStopped = true;
+      },
       getFrame: () => null,
       getState: () => ({ active: false }),
       refreshDevices: async () => [],
-      destroy: async () => { camStopped = true; },
+      destroy: async () => {
+        camStopped = true;
+      },
     }),
   });
 
@@ -822,13 +906,16 @@ Deno.test("init respects persisted reducedMotion: false, Reset Defaults resets a
   assert.equal(
     env.ctrl.getSettings().reducedMotion,
     false,
-    "OS prefers-reduced-motion must not override explicitly saved reducedMotion: false"
+    "OS prefers-reduced-motion must not override explicitly saved reducedMotion: false",
   );
 
   await env.elements.get("reset-defaults-btn").dispatchEvent("click");
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(camStopped, true);
-  assert.ok(env.engineCalls.resetCamera.includes(true), "Reset Defaults should reset all shaders' cameras");
+  assert.ok(
+    env.engineCalls.resetCamera.includes(true),
+    "Reset Defaults should reset all shaders' cameras",
+  );
 
   assert.ok(env.intervals.size > 0);
   env.win.dispatchEvent("pagehide");
@@ -912,15 +999,30 @@ Deno.test("4-tab keyboard navigation cycles voice -> singularity -> horizon -> c
 });
 
 Deno.test("Custom tab generates GLSL, runs up-to-2x compile repair loop, promotes to storage.local, and supports revert and manual edit", async () => {
-  const brokenGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=brokenSym;}";
-  const repairedGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.9,0.7,1.0);}";
-  const starterWorking = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.2,0.4,0.8,1.0);}";
+  const brokenGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=brokenSym;}";
+  const repairedGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.9,0.7,1.0);}";
+  const starterWorking =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.2,0.4,0.8,1.0);}";
   const sentMessages = [];
 
   const env = createPopupEnv({
     initialLocal: {
-      [LLM_CONFIG_STORAGE_KEY]: { provider: "openai", endpointUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", apiKey: "sk-test" },
-      [CUSTOM_SHADER_STORAGE_KEY]: { glsl: starterWorking, previousGlsl: "", prompt: "Initial", title: "Initial", updatedAt: 1, status: "ready" },
+      [LLM_CONFIG_STORAGE_KEY]: {
+        provider: "openai",
+        endpointUrl: "https://api.openai.com/v1",
+        model: "gpt-4o-mini",
+        apiKey: "sk-test",
+      },
+      [CUSTOM_SHADER_STORAGE_KEY]: {
+        glsl: starterWorking,
+        previousGlsl: "",
+        prompt: "Initial",
+        title: "Initial",
+        updatedAt: 1,
+        status: "ready",
+      },
     },
     customCompileHandler(src) {
       if (src.includes("brokenSym")) {
@@ -969,7 +1071,8 @@ Deno.test("Custom tab generates GLSL, runs up-to-2x compile repair loop, promote
 });
 
 Deno.test("Popup init promotes completed background custom generation state after popup reopen", async () => {
-  const readyGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.9,0.5,0.2,1.0);}";
+  const readyGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.9,0.5,0.2,1.0);}";
   const env = createPopupEnv({
     initialLocal: {
       [LLM_CONFIG_STORAGE_KEY]: { provider: "gemini", apiKey: "gem-test" },
@@ -1006,7 +1109,7 @@ Deno.test("popup displays passthrough status when disabled in call and prioritiz
     await env.ctrl.init();
     assert.equal(
       env.elements.get("popup-status").textContent,
-      "Avatar off — passing through real camera/mic"
+      "Avatar off — passing through real camera/mic",
     );
 
     env.win.dispatchEvent("pagehide");
@@ -1017,13 +1120,14 @@ Deno.test("popup displays passthrough status when disabled in call and prioritiz
     const env = createPopupEnv({
       initialStored: { ...DEFAULT_AVATAR_SETTINGS, enabled: false },
       activeVideoSessions: 1,
-      lastCameraError: "Allow camera access on this tab to switch to real webcam (permission required)",
+      lastCameraError:
+        "Allow camera access on this tab to switch to real webcam (permission required)",
     });
 
     await env.ctrl.init();
     assert.equal(
       env.elements.get("popup-status").textContent,
-      "Camera notice: Allow camera access on this tab to switch to real webcam (permission required)"
+      "Camera notice: Allow camera access on this tab to switch to real webcam (permission required)",
     );
 
     env.win.dispatchEvent("pagehide");
@@ -1057,7 +1161,7 @@ Deno.test("toggling #enabled-btn sets .is-paused and PAUSED badge while keeping 
   assert.equal(
     env.engineCalls.setSettings[env.engineCalls.setSettings.length - 1].enabled,
     true,
-    "Popup preview AvatarEngine must stay enabled: true so preview canvas does not go blank"
+    "Popup preview AvatarEngine must stay enabled: true so preview canvas does not go blank",
   );
 
   btn.dispatchEvent("click");
@@ -1084,7 +1188,9 @@ Deno.test("action popup Reset Defaults uses inline two-step confirmation without
     initialStored: { ...DEFAULT_AVATAR_SETTINGS, shader: "singularity" },
     cameraCaptureFactory: () => ({
       startCamera: async () => ({ ok: true, state: { active: true } }),
-      stop: async () => { camStopped = true; },
+      stop: async () => {
+        camStopped = true;
+      },
       getFrame: () => null,
       getState: () => ({ active: false }),
       refreshDevices: async () => [],
@@ -1228,7 +1334,7 @@ Deno.test("populateDeviceSelect populates devices via replaceChildren() or textC
     [
       ["", "System Default"],
       ["mic-1", "Studio Mic"],
-    ]
+    ],
   );
   assert.equal(audioSelect.value, "mic-1");
 
@@ -1237,7 +1343,7 @@ Deno.test("populateDeviceSelect populates devices via replaceChildren() or textC
     [
       ["", "System Default"],
       ["cam-1", "FaceTime HD"],
-    ]
+    ],
   );
   assert.equal(camSelect.value, "cam-1");
 
@@ -1265,7 +1371,11 @@ Deno.test("Horizon palette saves immediately, speed/peaks debounce input and flu
   speed.value = "1.85";
   speed.dispatchEvent("input");
   assert.equal(env.elements.get("horizon-speed-val").textContent, "1.85");
-  assert.equal(env.storageSetCalls.length, callsBefore + 1, "speed input should debounce storage writes");
+  assert.equal(
+    env.storageSetCalls.length,
+    callsBefore + 1,
+    "speed input should debounce storage writes",
+  );
   env.flushTimers();
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(env.ctrl.getSettings().horizon.speed, 1.85);
@@ -1289,8 +1399,16 @@ Deno.test("Horizon palette saves immediately, speed/peaks debounce input and flu
     assert.equal(env.ctrl.getSettings()[shader].audioReactive, false);
     assert.equal(env.ctrl.getSettings()[shader].cameraEnabled, false);
   }
-  assert.equal(env.ctrl.getSettings().audio.reactive, true, "per-shader Sound toggle must not mutate global audio.reactive");
-  assert.equal(env.ctrl.getSettings().camera.enabled, false, "per-shader Camera toggle must not mutate global camera.enabled");
+  assert.equal(
+    env.ctrl.getSettings().audio.reactive,
+    true,
+    "per-shader Sound toggle must not mutate global audio.reactive",
+  );
+  assert.equal(
+    env.ctrl.getSettings().camera.enabled,
+    false,
+    "per-shader Camera toggle must not mutate global camera.enabled",
+  );
 
   env.win.dispatchEvent("pagehide");
 });
@@ -1299,7 +1417,12 @@ Deno.test("Pause button toggles settings.paused independently from #enabled-btn,
   const env = createPopupEnv({
     isActionPopup: false,
     beatPulse: 0.72,
-    initialStored: { ...DEFAULT_AVATAR_SETTINGS, enabled: true, paused: false, reducedMotion: false },
+    initialStored: {
+      ...DEFAULT_AVATAR_SETTINGS,
+      enabled: true,
+      paused: false,
+      reducedMotion: false,
+    },
   });
   await env.ctrl.init();
 
@@ -1399,15 +1522,35 @@ Deno.test("Device/Tab audio and Fullscreen route to standalone popup in action p
       isActionPopup: false,
       rejectFullscreen: true,
       audioCaptureFactory: (opts) => ({
-        async startMic() { return { ok: false, error: "unused" }; },
+        async startMic() {
+          return { ok: false, error: "unused" };
+        },
         async startTab() {
-          opts?.onStateChange?.({ mode: "off", active: false, deviceId: "", label: "", status: "Cancelled", sampleRate: 48000, fftSize: 1024 });
+          opts?.onStateChange?.({
+            mode: "off",
+            active: false,
+            deviceId: "",
+            label: "",
+            status: "Cancelled",
+            sampleRate: 48000,
+            fftSize: 1024,
+          });
           return { ok: false, error: "Tab/system audio share was cancelled or blocked." };
         },
         async stop() {},
-        async refreshDevices() { return []; },
+        async refreshDevices() {
+          return [];
+        },
         readSamples: () => null,
-        getState: () => ({ mode: "off", active: false, deviceId: "", label: "", status: "", sampleRate: 48000, fftSize: 1024 }),
+        getState: () => ({
+          mode: "off",
+          active: false,
+          deviceId: "",
+          label: "",
+          status: "",
+          sampleRate: 48000,
+          fftSize: 1024,
+        }),
         async destroy() {},
       }),
     });
@@ -1524,7 +1667,10 @@ Deno.test("popup error banner starts hidden, surfaces real errors, clears on rec
   });
   await failEnv.ctrl.init();
   assert.equal(failEnv.elements.get("popup-error").hidden, false);
-  assert.match(failEnv.elements.get("popup-error-text").textContent, /WebGL2 preview unavailable: No WebGL2/);
+  assert.match(
+    failEnv.elements.get("popup-error-text").textContent,
+    /WebGL2 preview unavailable: No WebGL2/,
+  );
   failEnv.win.dispatchEvent("pagehide");
 });
 
@@ -1538,7 +1684,10 @@ Deno.test("popup distinguishes frozen live call status, frozen real camera passt
     });
     await env.ctrl.init();
     assert.match(env.elements.get("popup-status").textContent, /Feed frozen in call/i);
-    assert.equal(env.elements.get("popup-status").textContent, "Feed frozen in call (Voice Orb) · 1 video · 1 audio");
+    assert.equal(
+      env.elements.get("popup-status").textContent,
+      "Feed frozen in call (Voice Orb) · 1 video · 1 audio",
+    );
     assert.equal(env.elements.get("preview-paused-badge").hidden, false);
     assert.equal(env.elements.get("preview-paused-badge").textContent, "FROZEN");
     env.win.dispatchEvent("pagehide");
@@ -1585,7 +1734,7 @@ Deno.test("popup distinguishes frozen live call status, frozen real camera passt
     assert.equal(env.elements.get("preview-paused-badge").textContent, "FROZEN");
     assert.equal(
       /Feed frozen in call|Live feed frozen/i.test(env.elements.get("popup-status").textContent),
-      false
+      false,
     );
     env.win.dispatchEvent("pagehide");
   }

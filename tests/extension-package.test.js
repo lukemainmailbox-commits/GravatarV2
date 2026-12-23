@@ -11,14 +11,24 @@ Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HT
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.short_name, "ShaderAvatar");
   assert.ok(manifest.name.length <= 75, `manifest.name exceeds 75 chars (${manifest.name.length})`);
-  assert.ok(manifest.description.length <= 132, `manifest.description exceeds 132 chars (${manifest.description.length})`);
+  assert.ok(
+    manifest.description.length <= 132,
+    `manifest.description exceeds 132 chars (${manifest.description.length})`,
+  );
   assert.match(manifest.name, /Horizon/i);
   assert.match(manifest.description, /Sonic Horizon/i);
-  assert.ok(Number(manifest.minimum_chrome_version) >= 111, "minimum_chrome_version >= 111 required for world: MAIN");
+  assert.ok(
+    Number(manifest.minimum_chrome_version) >= 111,
+    "minimum_chrome_version >= 111 required for world: MAIN",
+  );
   assert.match(manifest.content_security_policy?.extension_pages ?? "", /script-src\s+'self'/);
   assert.equal(manifest.options_ui?.page, "options.html");
   assert.deepEqual(manifest.permissions, ["storage"]);
-  assert.deepEqual(manifest.optional_host_permissions, ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]);
+  assert.deepEqual(manifest.optional_host_permissions, [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+  ]);
   assert.equal(manifest.action?.default_popup, "popup.html");
   assert.equal(manifest.background?.service_worker, "background.js");
   assert.equal(manifest.background?.type, "module");
@@ -29,7 +39,11 @@ Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HT
   assert.ok(mainScript, "Expected MAIN-world content script");
   assert.ok(isolatedScript, "Expected ISOLATED-world content script");
   assert.deepEqual(mainScript.matches, ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]);
-  assert.deepEqual(isolatedScript.matches, ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]);
+  assert.deepEqual(isolatedScript.matches, [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+  ]);
   assert.deepEqual(mainScript.js, ["page-bridge.js"]);
   assert.deepEqual(isolatedScript.js, ["content-script.js"]);
   assert.equal(mainScript.run_at, "document_start");
@@ -45,7 +59,7 @@ Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HT
     assert.deepEqual(
       Array.from(iconBytes.slice(0, 8)),
       [137, 80, 78, 71, 13, 10, 26, 10],
-      `icon-${size}.png must start with valid PNG signature`
+      `icon-${size}.png must start with valid PNG signature`,
     );
   }
 });
@@ -85,14 +99,26 @@ Deno.test("extension/page-bridge.js is valid JS and installs virtual mediaDevice
   const prevWindow = /** @type {any} */ (globalThis).window;
   const prevNav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   try {
-    Object.defineProperty(globalThis, "window", { value: fakeWindow, configurable: true, writable: true });
-    Object.defineProperty(globalThis, "navigator", { value: fakeWindow.navigator, configurable: true, writable: true });
+    Object.defineProperty(globalThis, "window", {
+      value: fakeWindow,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, "navigator", {
+      value: fakeWindow.navigator,
+      configurable: true,
+      writable: true,
+    });
     (0, eval)(bundle);
   } finally {
     if (prevWindow === undefined) {
       delete /** @type {any} */ (globalThis).window;
     } else {
-      Object.defineProperty(globalThis, "window", { value: prevWindow, configurable: true, writable: true });
+      Object.defineProperty(globalThis, "window", {
+        value: prevWindow,
+        configurable: true,
+        writable: true,
+      });
     }
     if (prevNav) {
       Object.defineProperty(globalThis, "navigator", prevNav);
@@ -113,37 +139,37 @@ Deno.test("extension/page-bridge.js does not bundle unused createAudioCaptureCon
   assert.equal(
     bundle.includes("createAudioCaptureController"),
     false,
-    "extension/page-bridge.js should not bundle dead code from src/audio-capture.js"
+    "extension/page-bridge.js should not bundle dead code from src/audio-capture.js",
   );
   assert.equal(
     bundle.includes("buildProviderRequest"),
     false,
-    "extension/page-bridge.js must never bundle src/llm/* code"
+    "extension/page-bridge.js must never bundle src/llm/* code",
   );
   assert.equal(
     bundle.includes("SHADER_SYSTEM_PROMPT"),
     false,
-    "extension/page-bridge.js must never bundle LLM prompt builders"
+    "extension/page-bridge.js must never bundle LLM prompt builders",
   );
   assert.equal(
     bundle.includes("PROMPT_REFINEMENT_SYSTEM_PROMPT"),
     false,
-    "extension/page-bridge.js must never bundle PROMPT_REFINEMENT_SYSTEM_PROMPT"
+    "extension/page-bridge.js must never bundle PROMPT_REFINEMENT_SYSTEM_PROMPT",
   );
   assert.equal(
     bundle.includes("refineShaderPrompt"),
     false,
-    "extension/page-bridge.js must never bundle refineShaderPrompt"
+    "extension/page-bridge.js must never bundle refineShaderPrompt",
   );
   assert.equal(
     bundle.includes("createCustomShaderPanel"),
     false,
-    "extension/page-bridge.js must never bundle createCustomShaderPanel"
+    "extension/page-bridge.js must never bundle createCustomShaderPanel",
   );
   assert.equal(
     bundle.includes("bindLlmConfigForm"),
     false,
-    "extension/page-bridge.js must never bundle bindLlmConfigForm"
+    "extension/page-bridge.js must never bundle bindLlmConfigForm",
   );
 });
 
@@ -169,7 +195,11 @@ Deno.test("extension/lib/ modules stay synced with src/", async () => {
   for (const [srcPath, libPath] of pairs) {
     const srcText = await readText(srcPath);
     const libText = await readText(libPath);
-    assert.equal(libText, srcText, `${libPath} is out of sync with ${srcPath}; re-run scripts/build-extension.js`);
+    assert.equal(
+      libText,
+      srcText,
+      `${libPath} is out of sync with ${srcPath}; re-run scripts/build-extension.js`,
+    );
   }
 });
 
@@ -184,15 +214,34 @@ Deno.test("extension/popup.html and popup.css satisfy WCAG 2.2 AA accessibility 
   assert.match(popupHtml, /id="popup-status"[^>]*role="status"[^>]*aria-live="polite"/);
   assert.match(popupHtml, /role="tablist"/);
   assert.match(popupHtml, /id="tab-voice"[^>]*role="tab"[^>]*aria-controls="panel-voice"/);
-  assert.match(popupHtml, /id="tab-singularity"[^>]*role="tab"[^>]*aria-controls="panel-singularity"/);
+  assert.match(
+    popupHtml,
+    /id="tab-singularity"[^>]*role="tab"[^>]*aria-controls="panel-singularity"/,
+  );
   assert.match(popupHtml, /id="tab-horizon"[^>]*role="tab"[^>]*aria-controls="panel-horizon"/);
   assert.match(popupHtml, /id="tab-custom"[^>]*role="tab"[^>]*aria-controls="panel-custom"/);
   assert.match(popupHtml, /id="panel-voice"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-voice"/);
-  assert.match(popupHtml, /id="panel-singularity"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-singularity"/);
-  assert.match(popupHtml, /id="panel-horizon"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-horizon"/);
+  assert.match(
+    popupHtml,
+    /id="panel-singularity"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-singularity"/,
+  );
+  assert.match(
+    popupHtml,
+    /id="panel-horizon"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-horizon"/,
+  );
   assert.match(popupHtml, /id="panel-custom"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-custom"/);
 
-  for (const id of ["enabled-btn", "pause-btn", "fullscreen-btn", "test-mic-btn", "test-tab-audio-btn", "test-cam-btn", "motion-btn"]) {
+  for (
+    const id of [
+      "enabled-btn",
+      "pause-btn",
+      "fullscreen-btn",
+      "test-mic-btn",
+      "test-tab-audio-btn",
+      "test-cam-btn",
+      "motion-btn",
+    ]
+  ) {
     assert.match(popupHtml, new RegExp(`id="${id}"[^>]*aria-pressed=`));
   }
   assert.match(popupHtml, /id="fs-exit-btn"/);
@@ -202,8 +251,14 @@ Deno.test("extension/popup.html and popup.css satisfy WCAG 2.2 AA accessibility 
   assert.match(popupHtml, /id="shortcuts-toggle"/);
   assert.match(popupHtml, /id="audio-gain"[^>]*step="0\.05"/);
   for (const shader of ["voice", "singularity", "horizon", "custom"]) {
-    assert.match(popupHtml, new RegExp(`id="${shader}-audio-toggle"[^>]*data-audio-toggle="${shader}"`));
-    assert.match(popupHtml, new RegExp(`id="${shader}-camera-toggle"[^>]*data-camera-toggle="${shader}"`));
+    assert.match(
+      popupHtml,
+      new RegExp(`id="${shader}-audio-toggle"[^>]*data-audio-toggle="${shader}"`),
+    );
+    assert.match(
+      popupHtml,
+      new RegExp(`id="${shader}-camera-toggle"[^>]*data-camera-toggle="${shader}"`),
+    );
   }
   assert.match(popupHtml, /<option\s+value="4"[^>]*>Midnight Moon \(Night\)<\/option>/);
   assert.match(popupCss, /\.tablist\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*1fr\)/);
@@ -267,7 +322,11 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
   assert.match(optionsHtml, /id="grant-mic-btn"/);
   assert.match(optionsHtml, /id="grant-cam-btn"/);
   assert.match(optionsHtml, /id="grant-site-access-btn"/);
-  assert.equal(/chrome\.storage/.test(optionsHtml), false, "options.html should use browser-neutral storage wording");
+  assert.equal(
+    /chrome\.storage/.test(optionsHtml),
+    false,
+    "options.html should use browser-neutral storage wording",
+  );
   assert.match(optionsHtml, /id="llm-setup"/);
   assert.match(optionsHtml, /id="llm-provider"/);
   assert.match(optionsHtml, /id="llm-endpoint"/);
@@ -287,7 +346,11 @@ Deno.test("extension UI files contain zero inline scripts or innerHTML assignmen
   const popupCtrl = await readText("src/extension/popup-controller.js");
 
   for (const [name, html] of [["popup.html", popupHtml], ["options.html", optionsHtml]]) {
-    assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), false, `${name} must not contain inline <script>`);
+    assert.equal(
+      /<script(?![^>]*\bsrc=)[^>]*>/i.test(html),
+      false,
+      `${name} must not contain inline <script>`,
+    );
   }
   for (const [name, js] of [["options.js", optionsJs], ["popup-controller.js", popupCtrl]]) {
     assert.equal(/\.innerHTML\s*=/.test(js), false, `${name} must not assign innerHTML`);
@@ -299,8 +362,14 @@ Deno.test("extension error banners default to hidden in HTML and hide when [hidd
   const optionsHtml = await readText("extension/options.html");
   const popupCss = await readText("extension/popup.css");
 
-  assert.match(popupHtml, /id="popup-error"[^>]*class="error-banner"[^>]*role="alert"[^>]*\bhidden\b/);
-  assert.match(optionsHtml, /id="options-error"[^>]*class="error-banner"[^>]*role="alert"[^>]*\bhidden\b/);
+  assert.match(
+    popupHtml,
+    /id="popup-error"[^>]*class="error-banner"[^>]*role="alert"[^>]*\bhidden\b/,
+  );
+  assert.match(
+    optionsHtml,
+    /id="options-error"[^>]*class="error-banner"[^>]*role="alert"[^>]*\bhidden\b/,
+  );
 
   const baseRuleMatch = popupCss.match(/\.error-banner\s*\{[\s\S]*?display:\s*flex;/);
   const hiddenRuleMatch = popupCss.match(/\.error-banner\[hidden\]\s*\{[\s\S]*?display:\s*none;/);
@@ -308,6 +377,6 @@ Deno.test("extension error banners default to hidden in HTML and hide when [hidd
   assert.ok(hiddenRuleMatch, "Expected .error-banner[hidden] rule with display: none in popup.css");
   assert.ok(
     hiddenRuleMatch.index > baseRuleMatch.index,
-    ".error-banner[hidden] { display: none; } must follow .error-banner { display: flex; }"
+    ".error-banner[hidden] { display: none; } must follow .error-banner { display: flex; }",
   );
 });

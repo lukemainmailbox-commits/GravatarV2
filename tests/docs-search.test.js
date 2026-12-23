@@ -150,7 +150,7 @@ Deno.test("createDocsSearchController toggles sections, ToC items, status text, 
   f.input.value = "no-such-feature-xyz";
   f.input.emit("input");
   assert.equal(f.emptyEl.hidden, false);
-  assert.equal(f.statusEl.textContent, "No sections match \"no-such-feature-xyz\"");
+  assert.equal(f.statusEl.textContent, 'No sections match "no-such-feature-xyz"');
   for (const sec of f.sections) assert.equal(sec.hidden, true);
   for (const item of f.tocItems) assert.equal(item.li.hidden, true);
 

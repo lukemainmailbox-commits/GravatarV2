@@ -291,7 +291,14 @@ Based on repository commit history:
 Requires [Deno](https://deno.com/) (zero external dependencies or build steps):
 
 ```bash
-# Run the full unit and contract test suite (25 files)
+# Check and fix code formatting (JS, JSON, and workflow YAML per deno.json)
+deno fmt --check
+deno fmt
+
+# Lint JavaScript source, scripts, and tests (per deno.json)
+deno lint
+
+# Run the full unit and contract test suite
 deno test --allow-read
 
 # Type-check JSDoc annotations across src/
@@ -303,7 +310,7 @@ deno doc src/audio-analysis.js src/audio-capture.js src/audio-gpu.js src/camera-
 
 ### Local Git Hooks (Pre-Push)
 
-Enable the version-controlled `pre-push` hook once per clone so every push runs `./build.sh` followed by `./test.sh --check` and aborts if either exits non-zero:
+Enable the version-controlled `pre-push` hook once per clone so every push runs `deno fmt --check`, `deno lint`, `./build.sh`, and `./test.sh --check` in order and aborts if any step exits non-zero:
 
 ```bash
 ./setup-hooks.sh             # Configure core.hooksPath=.githooks and ensure executable bit

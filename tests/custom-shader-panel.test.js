@@ -112,7 +112,8 @@ function createPanelEnv(overrides = {}) {
     },
     getCompiledShader: () => activeGlsl,
     loadLlmConfig: async () => llmConfig,
-    requestGenerate: overrides.requestGenerate ?? (async () => ({ ok: true, glsl: DEFAULT_CUSTOM_FRAGMENT_SHADER })),
+    requestGenerate: overrides.requestGenerate ??
+      (async () => ({ ok: true, glsl: DEFAULT_CUSTOM_FRAGMENT_SHADER })),
     requestRepair: overrides.requestRepair ?? (async () => ({ ok: false, error: "repair failed" })),
     requestCancel: overrides.requestCancel ?? (async () => ({ ok: true })),
     saveRecord: async (rec) => {
@@ -162,8 +163,19 @@ Deno.test("deriveTitleFromPrompt and isLlmConfigured handle valid and edge input
   assert.equal(isLlmConfigured({ provider: "gemini", apiKey: "key-1" }), true);
   assert.equal(isLlmConfigured({ provider: "openai", apiKey: "" }), false);
   assert.equal(isLlmConfigured({ provider: "anthropic", apiKey: "ant-1" }), true);
-  assert.equal(isLlmConfigured({ provider: "custom", endpointUrl: "http://localhost:11434/v1", model: "", apiKey: "" }), true);
-  assert.equal(isLlmConfigured({ provider: "custom", endpointUrl: "", model: "", apiKey: "" }), false);
+  assert.equal(
+    isLlmConfigured({
+      provider: "custom",
+      endpointUrl: "http://localhost:11434/v1",
+      model: "",
+      apiKey: "",
+    }),
+    true,
+  );
+  assert.equal(
+    isLlmConfigured({ provider: "custom", endpointUrl: "", model: "", apiKey: "" }),
+    false,
+  );
 });
 
 Deno.test("bindLlmConfigForm switches defaults without overwriting custom edits, tests connections, and clears key on destroy", async () => {
@@ -245,14 +257,25 @@ Deno.test("bindLlmConfigForm switches defaults without overwriting custom edits,
 });
 
 Deno.test("createDirectLlmRunner retries once on INVALID_GLSL, cancels via AbortController, and appends CORS guidance on network errors", async () => {
-  const validGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}";
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}";
   const calls = [];
   const runner = createDirectLlmRunner({
-    getConfig: () => ({ provider: "custom", endpointUrl: "http://localhost:11434/v1", model: "llama3.1", apiKey: "" }),
+    getConfig: () => ({
+      provider: "custom",
+      endpointUrl: "http://localhost:11434/v1",
+      model: "llama3.1",
+      apiKey: "",
+    }),
     async generateShaderFn(params) {
       calls.push(params);
       if (calls.length === 1) {
-        return { ok: false, code: "INVALID_GLSL", error: "Missing fragColor", rawGlsl: "#version 300 es\nvoid main(){}" };
+        return {
+          ok: false,
+          code: "INVALID_GLSL",
+          error: "Missing fragColor",
+          rawGlsl: "#version 300 es\nvoid main(){}",
+        };
       }
       return { ok: true, glsl: validGlsl, rawText: validGlsl };
     },
@@ -287,14 +310,24 @@ Deno.test("createDirectLlmRunner retries once on INVALID_GLSL, cancels via Abort
 });
 
 Deno.test("createCustomShaderPanel handles prompt counter, chips, validation, 2-retry repair, revert, cancel, and manual GLSL", async () => {
-  const workingGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.2,0.3,1.0);}";
-  const brokenGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=badVar;}";
-  const fixedGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.4,0.8,0.9,1.0);}";
+  const workingGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.2,0.3,1.0);}";
+  const brokenGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=badVar;}";
+  const fixedGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.4,0.8,0.9,1.0);}";
 
   let repairAttempts = 0;
   let cancelCalls = 0;
   const env = createPanelEnv({
-    initialRecord: { glsl: workingGlsl, previousGlsl: "", prompt: "Base", title: "Base", updatedAt: 1, status: "ready" },
+    initialRecord: {
+      glsl: workingGlsl,
+      previousGlsl: "",
+      prompt: "Base",
+      title: "Base",
+      updatedAt: 1,
+      status: "ready",
+    },
     compileShader(src) {
       if (src.includes("badVar")) return { ok: false, error: "undeclared badVar" };
       return { ok: true, error: null };
@@ -357,7 +390,14 @@ Deno.test("createCustomShaderPanel handles prompt counter, chips, validation, 2-
 
   // Exhausting 2 repair retries restores previous working shader
   const hardFailEnv = createPanelEnv({
-    initialRecord: { glsl: workingGlsl, previousGlsl: "", prompt: "Base", title: "Base", updatedAt: 1, status: "ready" },
+    initialRecord: {
+      glsl: workingGlsl,
+      previousGlsl: "",
+      prompt: "Base",
+      title: "Base",
+      updatedAt: 1,
+      status: "ready",
+    },
     compileShader(src) {
       if (src.includes("badVar")) return { ok: false, error: "still broken" };
       return { ok: true, error: null };
@@ -390,7 +430,8 @@ Deno.test("createCustomShaderPanel handles prompt counter, chips, validation, 2-
 });
 
 Deno.test("createDirectLlmRunner forwards onStageChange and refinedPrompt through retries and repairs", async () => {
-  const validGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}";
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}";
   const brief = "Geometric cyan fox emblem with smooth breathing rim glow.";
   const calls = [];
   const ctorStages = [];
@@ -450,14 +491,30 @@ Deno.test("createDirectLlmRunner forwards onStageChange and refinedPrompt throug
 });
 
 Deno.test("createCustomShaderPanel treats refining as busy and forwards refinedPrompt into repair requests", async () => {
-  const brokenGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=badVar;}";
-  const fixedGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.4,0.8,0.9,1.0);}";
+  const brokenGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=badVar;}";
+  const fixedGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.4,0.8,0.9,1.0);}";
   const brief = "Crisp fox silhouette with soft cyan breathing rim.";
   const repairCalls = [];
 
   const env = createPanelEnv({
-    initialRecord: { glsl: fixedGlsl, previousGlsl: fixedGlsl, prompt: "Fox", title: "Fox", updatedAt: 1, status: "ready" },
-    initialGenState: { status: "refining", requestId: "req-ref-1", attempt: 1, error: "", candidateGlsl: "", prompt: "Fox" },
+    initialRecord: {
+      glsl: fixedGlsl,
+      previousGlsl: fixedGlsl,
+      prompt: "Fox",
+      title: "Fox",
+      updatedAt: 1,
+      status: "ready",
+    },
+    initialGenState: {
+      status: "refining",
+      requestId: "req-ref-1",
+      attempt: 1,
+      error: "",
+      candidateGlsl: "",
+      prompt: "Fox",
+    },
     compileShader(src) {
       if (src.includes("badVar")) return { ok: false, error: "undeclared badVar" };
       return { ok: true, error: null };
@@ -481,7 +538,14 @@ Deno.test("createCustomShaderPanel treats refining as busy and forwards refinedP
   assert.equal(env.elements.genStatusEl.textContent, "Refining avatar prompt for GLSL...");
 
   // Transition back to idle and trigger generate -> 2 repair attempts forwarding refinedPrompt
-  env.panel.setGenState({ status: "idle", requestId: "", attempt: 0, error: "", candidateGlsl: "", prompt: "Fox" });
+  env.panel.setGenState({
+    status: "idle",
+    requestId: "",
+    attempt: 0,
+    error: "",
+    candidateGlsl: "",
+    prompt: "Fox",
+  });
   env.elements.promptEl.value = "Neon fox";
   await env.elements.promptEl.dispatchEvent("input");
   await env.elements.generateBtn.dispatchEvent("click");

@@ -1,24 +1,24 @@
 import assert from "node:assert/strict";
 import {
   AVATAR_MODES,
-  SITE_VERSION,
-  STORE_LISTINGS,
-  SUPPORTED_PLATFORMS,
-  SUPPORT_URL,
   detectBrowserTarget,
   resolveStoreAction,
+  SITE_VERSION,
+  STORE_LISTINGS,
+  SUPPORT_URL,
+  SUPPORTED_PLATFORMS,
 } from "../src/site-config.js";
 
 Deno.test("site config exposes version, support URL, all 4 marketplaces, platforms, and avatar modes", () => {
   assert.equal(SITE_VERSION, "1.0.0");
   assert.equal(
     SUPPORT_URL,
-    "https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues"
+    "https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues",
   );
 
   assert.deepEqual(
     STORE_LISTINGS.map((entry) => entry.id),
-    ["chrome", "firefox", "safari", "edge"]
+    ["chrome", "firefox", "safari", "edge"],
   );
   for (const entry of STORE_LISTINGS) {
     assert.equal(typeof entry.name, "string");
@@ -33,32 +33,34 @@ Deno.test("site config exposes version, support URL, all 4 marketplaces, platfor
     assert.equal(
       /unpacked|about:debugging|xcode|install-local/i.test(entry.installHint),
       false,
-      `STORE_LISTINGS.${entry.id}.installHint must not reference local sideloading`
+      `STORE_LISTINGS.${entry.id}.installHint must not reference local sideloading`,
     );
   }
 
-  for (const platform of [
-    "Google Meet",
-    "Zoom Web",
-    "Microsoft Teams Web",
-    "Discord Web",
-    "Slack Huddles",
-    "Jitsi Meet",
-    "Gather",
-  ]) {
+  for (
+    const platform of [
+      "Google Meet",
+      "Zoom Web",
+      "Microsoft Teams Web",
+      "Discord Web",
+      "Slack Huddles",
+      "Jitsi Meet",
+      "Gather",
+    ]
+  ) {
     assert.ok(
       SUPPORTED_PLATFORMS.some((p) => p.name === platform),
-      `Expected platform "${platform}" in SUPPORTED_PLATFORMS`
+      `Expected platform "${platform}" in SUPPORTED_PLATFORMS`,
     );
   }
 
   assert.deepEqual(
     AVATAR_MODES.map((m) => m.id),
-    ["voice", "singularity", "horizon", "custom"]
+    ["voice", "singularity", "horizon", "custom"],
   );
   assert.deepEqual(
     AVATAR_MODES.map((m) => m.name),
-    ["Voice Orb", "Singularity", "Sonic Horizon", "Custom AI"]
+    ["Voice Orb", "Singularity", "Sonic Horizon", "Custom AI"],
   );
 });
 
@@ -68,49 +70,49 @@ Deno.test("detectBrowserTarget accurately detects Edge, Firefox, Safari, and Chr
       userAgent:
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
     }),
-    "edge"
+    "edge",
   );
   assert.equal(
     detectBrowserTarget({
       userAgent:
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) EdgA/131.0.0.0 Safari/537.36",
     }),
-    "edge"
+    "edge",
   );
   assert.equal(
     detectBrowserTarget({
       userAgent:
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:140.0) Gecko/20100101 Firefox/140.0",
     }),
-    "firefox"
+    "firefox",
   );
   assert.equal(
     detectBrowserTarget({
       userAgent:
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
     }),
-    "safari"
+    "safari",
   );
   assert.equal(
     detectBrowserTarget({
       userAgent:
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     }),
-    "chrome"
+    "chrome",
   );
   assert.equal(
     detectBrowserTarget({
       userAgent:
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 OPR/116.0.0.0",
     }),
-    "chrome"
+    "chrome",
   );
   assert.equal(
     detectBrowserTarget({
       userAgent:
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Vivaldi/7.0",
     }),
-    "chrome"
+    "chrome",
   );
 });
 

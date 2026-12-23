@@ -49,7 +49,9 @@ async function handleGenerateOrRepair(message, isRepair) {
     : `gen-${Date.now()}`;
   const prompt = typeof message.prompt === "string" ? message.prompt : "";
   const attempt = typeof message.attempt === "number" ? message.attempt : 1;
-  const incomingRefinedPrompt = typeof message.refinedPrompt === "string" ? message.refinedPrompt : "";
+  const incomingRefinedPrompt = typeof message.refinedPrompt === "string"
+    ? message.refinedPrompt
+    : "";
   const controller = new AbortController();
   activeJob = { requestId, controller };
   let stageSaveChain = Promise.resolve();
@@ -89,18 +91,17 @@ async function handleGenerateOrRepair(message, isRepair) {
       onStageChange: isRepair ? null : persistStage,
       repairContext: isRepair
         ? {
-            brokenGlsl: String(message.brokenGlsl ?? ""),
-            compilerError: String(message.compilerError ?? ""),
-            attempt,
-          }
+          brokenGlsl: String(message.brokenGlsl ?? ""),
+          compilerError: String(message.compilerError ?? ""),
+          attempt,
+        }
         : null,
       signal: controller.signal,
     });
 
-    let effectiveRefinedPrompt =
-      typeof result.refinedPrompt === "string" && result.refinedPrompt
-        ? result.refinedPrompt
-        : incomingRefinedPrompt;
+    let effectiveRefinedPrompt = typeof result.refinedPrompt === "string" && result.refinedPrompt
+      ? result.refinedPrompt
+      : incomingRefinedPrompt;
 
     await stageSaveChain;
 
@@ -178,7 +179,9 @@ async function handleGenerateOrRepair(message, isRepair) {
     if (activeJob?.requestId === requestId) {
       activeJob = null;
     }
-    const msg = err && typeof err === "object" && "message" in err ? String(err.message) : "Generation failed.";
+    const msg = err && typeof err === "object" && "message" in err
+      ? String(err.message)
+      : "Generation failed.";
     await saveCustomGenState({
       status: "error",
       requestId,
@@ -196,7 +199,9 @@ if (ext?.runtime?.onMessage) {
     if (!message || typeof message.type !== "string") return false;
 
     const replyError = (err, fallback) => {
-      const msg = err && typeof err === "object" && "message" in err ? String(err.message) : fallback;
+      const msg = err && typeof err === "object" && "message" in err
+        ? String(err.message)
+        : fallback;
       sendResponse({ ok: false, code: "INTERNAL", error: msg });
     };
 

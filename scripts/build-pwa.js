@@ -36,7 +36,9 @@ async function sha256Hex(bytes) {
 }
 
 function normalizeRelPath(fromRelPath, specifier) {
-  const fromDirParts = fromRelPath.split("/").slice(0, -1).filter((part) => part !== "." && part !== "");
+  const fromDirParts = fromRelPath.split("/").slice(0, -1).filter((part) =>
+    part !== "." && part !== ""
+  );
   const specParts = specifier.split("/");
   const stack = [...fromDirParts];
   for (const part of specParts) {
@@ -140,7 +142,9 @@ function assertNoRootRelativePaths(label, htmlText, moduleScriptBody, moduleSour
     const attrMatch = htmlWithoutBlocks.match(attrRe);
     if (attrMatch) {
       throw new Error(
-        `PWA Audit: ${label} root-relative path "${attrMatch[1]}" breaks GitHub Pages subpath hosting.`
+        `PWA Audit: ${label} root-relative path "${
+          attrMatch[1]
+        }" breaks GitHub Pages subpath hosting.`,
       );
     }
   }
@@ -152,7 +156,9 @@ function assertNoRootRelativePaths(label, htmlText, moduleScriptBody, moduleSour
     const match = source.match(staticImportRe) || source.match(dynamicImportRe);
     if (match) {
       throw new Error(
-        `PWA Audit: ${targetLabel} root-relative path "${match[1]}" breaks GitHub Pages subpath hosting.`
+        `PWA Audit: ${targetLabel} root-relative path "${
+          match[1]
+        }" breaks GitHub Pages subpath hosting.`,
       );
     }
   }
@@ -185,7 +191,7 @@ async function listFilesRecursive(dirUrl, prefix = "") {
 export async function collectHtmlModuleGraph(indexHtml, readTextFile) {
   const scriptMatch = indexHtml.match(/<script\s+type="module">([\s\S]*?)<\/script>/);
   if (!scriptMatch) {
-    throw new Error("PWA Audit: index.html must contain a <script type=\"module\"> block.");
+    throw new Error('PWA Audit: index.html must contain a <script type="module"> block.');
   }
 
   const visited = new Set();
@@ -262,7 +268,8 @@ export function stampSwCacheVersion(swSource, version) {
 
 export async function auditPwa(options = {}) {
   const baseDirUrl = options.baseDirUrl ?? ROOT_URL;
-  const readTextFile = options.readTextFile ?? ((rel) => Deno.readTextFile(new URL(rel, baseDirUrl)));
+  const readTextFile = options.readTextFile ??
+    ((rel) => Deno.readTextFile(new URL(rel, baseDirUrl)));
   const readFile = options.readFile ?? ((rel) => Deno.readFile(new URL(rel, baseDirUrl)));
 
   const manifestRaw = await readTextFile("manifest.webmanifest");
@@ -274,12 +281,16 @@ export async function auditPwa(options = {}) {
     }
   }
   if (manifest.display !== "standalone") {
-    throw new Error(`PWA Audit: manifest display must be "standalone" (got "${manifest.display}").`);
+    throw new Error(
+      `PWA Audit: manifest display must be "standalone" (got "${manifest.display}").`,
+    );
   }
 
   for (const field of ["id", "start_url", "scope"]) {
     if (!isRelativeSubpathSafe(manifest[field])) {
-      throw new Error(`PWA Audit: manifest "${field}" must start with "./" (got "${manifest[field]}").`);
+      throw new Error(
+        `PWA Audit: manifest "${field}" must start with "./" (got "${manifest[field]}").`,
+      );
     }
   }
 
@@ -308,7 +319,7 @@ export async function auditPwa(options = {}) {
     const png = readPngDimensions(bytes);
     if (png.width !== declaredW || png.height !== declaredH) {
       throw new Error(
-        `PWA Audit: icon "${icon.src}" dimensions ${png.width}x${png.height} do not match declared ${declaredW}x${declaredH}.`
+        `PWA Audit: icon "${icon.src}" dimensions ${png.width}x${png.height} do not match declared ${declaredW}x${declaredH}.`,
       );
     }
     const purposes = String(icon.purpose || "any").split(/\s+/);
@@ -328,7 +339,7 @@ export async function auditPwa(options = {}) {
 
   if (!hasAny192 || !hasAny512 || !hasMaskable) {
     throw new Error(
-      "PWA Audit: manifest must include 192x192 and 512x512 'any' PNG icons plus a >=192x192 'maskable' PNG icon."
+      "PWA Audit: manifest must include 192x192 and 512x512 'any' PNG icons plus a >=192x192 'maskable' PNG icon.",
     );
   }
 
@@ -350,27 +361,33 @@ export async function auditPwa(options = {}) {
     if (Array.isArray(shortcut.icons)) {
       for (const sIcon of shortcut.icons) {
         if (!isRelativeSubpathSafe(sIcon.src)) {
-          throw new Error(`PWA Audit: shortcut icon src must start with "./" (got "${sIcon.src}").`);
+          throw new Error(
+            `PWA Audit: shortcut icon src must start with "./" (got "${sIcon.src}").`,
+          );
         }
         await readFile(toPlainRelPath(sIcon.src));
       }
     }
   }
   if (requiredHashes.size > 0) {
-    throw new Error(`PWA Audit: manifest shortcuts missing ${Array.from(requiredHashes).join(", ")}.`);
+    throw new Error(
+      `PWA Audit: manifest shortcuts missing ${Array.from(requiredHashes).join(", ")}.`,
+    );
   }
   if (!hasDocsShortcut) {
     throw new Error('PWA Audit: manifest shortcuts missing "./docs.html".');
   }
 
-  for (const spec of [
-    { relPath: "icons/icon-32.png", size: 32, opaque: false },
-    { relPath: "icons/apple-touch-icon-180.png", size: 180, opaque: true },
-  ]) {
+  for (
+    const spec of [
+      { relPath: "icons/icon-32.png", size: 32, opaque: false },
+      { relPath: "icons/apple-touch-icon-180.png", size: 180, opaque: true },
+    ]
+  ) {
     const png = readPngDimensions(await readFile(spec.relPath));
     if (png.width !== spec.size || png.height !== spec.size) {
       throw new Error(
-        `PWA Audit: "${spec.relPath}" expected ${spec.size}x${spec.size}, got ${png.width}x${png.height}.`
+        `PWA Audit: "${spec.relPath}" expected ${spec.size}x${spec.size}, got ${png.width}x${png.height}.`,
       );
     }
     if (spec.opaque && png.colorType !== 2) {
@@ -392,9 +409,13 @@ export async function auditPwa(options = {}) {
   }
 
   const precacheSet = new Set(precacheAssets);
-  for (const requiredAsset of ["./index.html", "./docs.html", "./privacy.html", "./styles/site.css"]) {
+  for (
+    const requiredAsset of ["./index.html", "./docs.html", "./privacy.html", "./styles/site.css"]
+  ) {
     if (!precacheSet.has(requiredAsset)) {
-      throw new Error(`PWA Audit: required asset "${requiredAsset}" is missing from sw.js PRECACHE_ASSETS.`);
+      throw new Error(
+        `PWA Audit: required asset "${requiredAsset}" is missing from sw.js PRECACHE_ASSETS.`,
+      );
     }
   }
 
@@ -406,12 +427,15 @@ export async function auditPwa(options = {}) {
   }
 
   const htmlPages = Array.from(
-    new Set(precacheAssets.filter((asset) => asset.endsWith(".html")))
+    new Set(precacheAssets.filter((asset) => asset.endsWith(".html"))),
   ).sort();
   const requiredHtmlPatterns = [
     [/<link\s+rel="manifest"\s+href="\.\/manifest\.webmanifest"/, "manifest link"],
     [/<meta\s+name="theme-color"\s+content="#0b0d12"/, "theme-color meta"],
-    [/<link\s+rel="apple-touch-icon"[^>]*href="\.\/icons\/apple-touch-icon-180\.png"/, "apple-touch-icon link"],
+    [
+      /<link\s+rel="apple-touch-icon"[^>]*href="\.\/icons\/apple-touch-icon-180\.png"/,
+      "apple-touch-icon link",
+    ],
     [/<link\s+rel="icon"[^>]*href="\.\/icons\/icon-32\.png"/, "favicon link"],
     [/viewport-fit=cover/, "viewport-fit=cover"],
   ];
@@ -424,11 +448,16 @@ export async function auditPwa(options = {}) {
     const moduleScriptMatches = pageHtml.match(/<script\s+type="module">/g) || [];
     if (moduleScriptMatches.length !== 1) {
       throw new Error(
-        `PWA Audit: ${pageRel} must contain exactly one <script type="module"> block (found ${moduleScriptMatches.length}).`
+        `PWA Audit: ${pageRel} must contain exactly one <script type="module"> block (found ${moduleScriptMatches.length}).`,
       );
     }
     const moduleScriptBodyMatch = pageHtml.match(/<script\s+type="module">([\s\S]*?)<\/script>/);
-    assertNoRootRelativePaths(pageRel, pageHtml, moduleScriptBodyMatch ? moduleScriptBodyMatch[1] : "", []);
+    assertNoRootRelativePaths(
+      pageRel,
+      pageHtml,
+      moduleScriptBodyMatch ? moduleScriptBodyMatch[1] : "",
+      [],
+    );
 
     for (const [pattern, label] of requiredHtmlPatterns) {
       if (!pattern.test(pageHtml)) {
@@ -441,7 +470,9 @@ export async function auditPwa(options = {}) {
         throw new Error(`PWA Audit: ${pageRel} stylesheet "${href}" must start with "./".`);
       }
       if (!precacheSet.has(href)) {
-        throw new Error(`PWA Audit: stylesheet "${href}" linked by ${pageRel} is missing from sw.js PRECACHE_ASSETS.`);
+        throw new Error(
+          `PWA Audit: stylesheet "${href}" linked by ${pageRel} is missing from sw.js PRECACHE_ASSETS.`,
+        );
       }
       const cssText = await readTextFile(toPlainRelPath(href));
       if (/url\(\s*["']?\/(?!\/)/i.test(cssText)) {
@@ -463,7 +494,9 @@ export async function auditPwa(options = {}) {
   const moduleSources = [];
   for (const modPath of moduleGraph) {
     if (!precacheSet.has(modPath)) {
-      throw new Error(`PWA Audit: imported module "${modPath}" is missing from sw.js PRECACHE_ASSETS.`);
+      throw new Error(
+        `PWA Audit: imported module "${modPath}" is missing from sw.js PRECACHE_ASSETS.`,
+      );
     }
     moduleSources.push([modPath, await readTextFile(toPlainRelPath(modPath))]);
   }
@@ -481,7 +514,8 @@ export async function auditPwa(options = {}) {
 
 export async function auditPagesBundle(options = {}) {
   const baseDirUrl = options.baseDirUrl ?? wsUrl("dist/pwa/");
-  const readTextFile = options.readTextFile ?? ((rel) => Deno.readTextFile(new URL(rel, baseDirUrl)));
+  const readTextFile = options.readTextFile ??
+    ((rel) => Deno.readTextFile(new URL(rel, baseDirUrl)));
   const readFile = options.readFile ?? ((rel) => Deno.readFile(new URL(rel, baseDirUrl)));
   const listFiles = options.listFiles ?? (() => listFilesRecursive(baseDirUrl));
 
@@ -492,11 +526,15 @@ export async function auditPagesBundle(options = {}) {
     noJekyllBytes = await readFile(".nojekyll");
   } catch (err) {
     throw new Error(
-      `Pages Bundle Audit: missing .nojekyll marker (${err instanceof Error ? err.message : String(err)}).`
+      `Pages Bundle Audit: missing .nojekyll marker (${
+        err instanceof Error ? err.message : String(err)
+      }).`,
     );
   }
   if (noJekyllBytes.length !== 0) {
-    throw new Error(`Pages Bundle Audit: .nojekyll must be empty (got ${noJekyllBytes.length} bytes).`);
+    throw new Error(
+      `Pages Bundle Audit: .nojekyll must be empty (got ${noJekyllBytes.length} bytes).`,
+    );
   }
 
   let releaseManifestRaw;
@@ -504,17 +542,24 @@ export async function auditPagesBundle(options = {}) {
     releaseManifestRaw = await readTextFile("release-manifest.json");
   } catch (err) {
     throw new Error(
-      `Pages Bundle Audit: missing release-manifest.json (${err instanceof Error ? err.message : String(err)}).`
+      `Pages Bundle Audit: missing release-manifest.json (${
+        err instanceof Error ? err.message : String(err)
+      }).`,
     );
   }
   const releaseManifest = JSON.parse(releaseManifestRaw);
   if (releaseManifest.cacheVersion !== audit.cacheVersion) {
     throw new Error(
-      `Pages Bundle Audit: release-manifest cacheVersion "${releaseManifest.cacheVersion}" does not match sw.js "${audit.cacheVersion}".`
+      `Pages Bundle Audit: release-manifest cacheVersion "${releaseManifest.cacheVersion}" does not match sw.js "${audit.cacheVersion}".`,
     );
   }
-  if (!Array.isArray(releaseManifest.files) || releaseManifest.fileCount !== releaseManifest.files.length) {
-    throw new Error("Pages Bundle Audit: release-manifest.json fileCount does not match files length.");
+  if (
+    !Array.isArray(releaseManifest.files) ||
+    releaseManifest.fileCount !== releaseManifest.files.length
+  ) {
+    throw new Error(
+      "Pages Bundle Audit: release-manifest.json fileCount does not match files length.",
+    );
   }
 
   const expectedPaths = new Set(["release-manifest.json"]);
@@ -525,13 +570,13 @@ export async function auditPagesBundle(options = {}) {
     const bytes = await readFile(entry.path);
     if (bytes.length !== entry.size) {
       throw new Error(
-        `Pages Bundle Audit: size mismatch for "${entry.path}" (expected ${entry.size}, got ${bytes.length}).`
+        `Pages Bundle Audit: size mismatch for "${entry.path}" (expected ${entry.size}, got ${bytes.length}).`,
       );
     }
     const digest = await sha256Hex(bytes);
     if (digest !== entry.sha256) {
       throw new Error(
-        `Pages Bundle Audit: SHA-256 mismatch for "${entry.path}" (expected ${entry.sha256}, got ${digest}).`
+        `Pages Bundle Audit: SHA-256 mismatch for "${entry.path}" (expected ${entry.sha256}, got ${digest}).`,
       );
     }
   }
@@ -568,7 +613,7 @@ export async function buildPwa() {
   const swTemplate = await Deno.readTextFile(wsUrl("sw.js"));
   const precacheAssets = parseSwPrecacheAssets(swTemplate);
   const hashFiles = Array.from(
-    new Set(precacheAssets.map(toPlainRelPath))
+    new Set(precacheAssets.map(toPlainRelPath)),
   ).sort();
 
   const entries = [];
@@ -625,13 +670,13 @@ export async function buildPwa() {
   };
   await Deno.writeTextFile(
     new URL("release-manifest.json", outDirUrl),
-    JSON.stringify(releaseManifest, null, 2) + "\n"
+    JSON.stringify(releaseManifest, null, 2) + "\n",
   );
 
   await auditPagesBundle({ baseDirUrl: outDirUrl });
 
   console.log(
-    `Built offline PWA (${PWA_ICON_SPECS.length} icons, cacheVersion=${cacheVersion}, ${manifestEntries.length} staged files in dist/pwa/).`
+    `Built offline PWA (${PWA_ICON_SPECS.length} icons, cacheVersion=${cacheVersion}, ${manifestEntries.length} staged files in dist/pwa/).`,
   );
   return { ...audit, releaseManifest };
 }

@@ -1,34 +1,26 @@
+import { AUDIO_TEX_WIDTH, createAudioAnalyzer, packAudioTextureData } from "./audio-analysis.js";
+import { computeFrameAudioUniforms, initAudioTexture, uploadAudioTexture } from "./audio-gpu.js";
 import {
-  AUDIO_TEX_WIDTH,
-  createAudioAnalyzer,
-  packAudioTextureData,
-} from "./audio-analysis.js";
-import {
-  initAudioTexture,
-  uploadAudioTexture,
-  computeFrameAudioUniforms,
-} from "./audio-gpu.js";
-import {
-  initCameraTexture,
-  uploadCameraTexture,
-  ensureCameraTextureMipmaps,
   clearCameraTexture,
-  createShaderLayerTarget,
-  resizeShaderLayerTarget,
   computeFrameCameraUniforms,
+  createShaderLayerTarget,
+  ensureCameraTextureMipmaps,
+  initCameraTexture,
+  resizeShaderLayerTarget,
+  uploadCameraTexture,
 } from "./camera-gpu.js";
 import {
-  VERTEX_SHADER,
-  HORIZON_FRAGMENT_SHADER,
-  SINGULARITY_FRAGMENT_SHADER,
-  VOICE_ORB_FRAGMENT_SHADER,
   CAMERA_PREP_FRAGMENT_SHADER,
   COMPOSITE_FRAGMENT_SHADER,
+  DEFAULT_CUSTOM_CAMERA,
   DEFAULT_CUSTOM_FRAGMENT_SHADER,
   DEFAULT_HORIZON_CAMERA,
   DEFAULT_SINGULARITY_CAMERA,
   DEFAULT_VOICE_CAMERA,
-  DEFAULT_CUSTOM_CAMERA,
+  HORIZON_FRAGMENT_SHADER,
+  SINGULARITY_FRAGMENT_SHADER,
+  VERTEX_SHADER,
+  VOICE_ORB_FRAGMENT_SHADER,
 } from "./shaders/avatar-shaders.js";
 import { validateCustomGlsl } from "./shaders/custom-shader-validator.js";
 import {
@@ -186,7 +178,7 @@ export function createAvatarEngine(canvas, options = {}) {
     gl,
     canvas.width,
     canvas.height,
-    cameraInputTexUnit
+    cameraInputTexUnit,
   );
 
   const uVoice = {
@@ -409,7 +401,9 @@ export function createAvatarEngine(canvas, options = {}) {
         if (prevProgram) gl.deleteProgram(prevProgram);
         return { ok: true, error: null };
       } catch (err) {
-        const msg = err && typeof err === "object" && "message" in err ? String(err.message) : String(err);
+        const msg = err && typeof err === "object" && "message" in err
+          ? String(err.message)
+          : String(err);
         return { ok: false, error: msg };
       }
     }
@@ -423,7 +417,9 @@ export function createAvatarEngine(canvas, options = {}) {
     try {
       nextProgram = createProgram(gl, VERTEX_SHADER, check.glsl);
     } catch (err) {
-      const msg = err && typeof err === "object" && "message" in err ? String(err.message) : String(err);
+      const msg = err && typeof err === "object" && "message" in err
+        ? String(err.message)
+        : String(err);
       return { ok: false, error: msg };
     }
 
@@ -640,12 +636,14 @@ export function createAvatarEngine(canvas, options = {}) {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, cameraTex);
 
-        if (uCameraPrep.resolution !== null) gl.uniform2f(uCameraPrep.resolution, canvas.width, canvas.height);
+        if (uCameraPrep.resolution !== null) {
+          gl.uniform2f(uCameraPrep.resolution, canvas.width, canvas.height);
+        }
         if (uCameraPrep.cameraResolution !== null) {
           gl.uniform2f(
             uCameraPrep.cameraResolution,
             camW > 0 ? camW : canvas.width,
-            camH > 0 ? camH : canvas.height
+            camH > 0 ? camH : canvas.height,
           );
         }
         if (uCameraPrep.cameraTex !== null) gl.uniform1i(uCameraPrep.cameraTex, 1);
@@ -677,7 +675,7 @@ export function createAvatarEngine(canvas, options = {}) {
     const gain = settings.audio.gain;
     const audioReact = settings.audio.reactivity;
     const shaderAudioEnabled = Boolean(
-      settings.audio.reactive && (activeShaderSettings?.audioReactive ?? true)
+      settings.audio.reactive && (activeShaderSettings?.audioReactive ?? true),
     );
 
     /** @type {import("./audio-gpu.js").FrameAudioUniforms} */
@@ -722,7 +720,7 @@ export function createAvatarEngine(canvas, options = {}) {
           samples.sampleRate,
           samples.fftSize,
           gain,
-          rawDt
+          rawDt,
         );
         packAudioTextureData(samples.freqData, samples.timeData, gain, true, audioTexBuf);
         audioTexHasLiveData = true;
@@ -769,7 +767,7 @@ export function createAvatarEngine(canvas, options = {}) {
 
     // Optional camera background layer
     const shaderCameraEnabled = Boolean(
-      settings.camera.enabled && (activeShaderSettings?.cameraEnabled ?? true)
+      settings.camera.enabled && (activeShaderSettings?.cameraEnabled ?? true),
     );
     const camEnabled = shaderCameraEnabled && Boolean(cameraVideo);
     let camUploaded = false;
@@ -841,16 +839,20 @@ export function createAvatarEngine(canvas, options = {}) {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, cameraTex);
 
-      if (uCameraPrep.resolution !== null) gl.uniform2f(uCameraPrep.resolution, canvas.width, canvas.height);
+      if (uCameraPrep.resolution !== null) {
+        gl.uniform2f(uCameraPrep.resolution, canvas.width, canvas.height);
+      }
       if (uCameraPrep.cameraResolution !== null) {
         gl.uniform2f(
           uCameraPrep.cameraResolution,
           frameCamera.videoResolution[0],
-          frameCamera.videoResolution[1]
+          frameCamera.videoResolution[1],
         );
       }
       if (uCameraPrep.cameraTex !== null) gl.uniform1i(uCameraPrep.cameraTex, 1);
-      if (uCameraPrep.cameraMirror !== null) gl.uniform1f(uCameraPrep.cameraMirror, frameCamera.mirror);
+      if (uCameraPrep.cameraMirror !== null) {
+        gl.uniform1f(uCameraPrep.cameraMirror, frameCamera.mirror);
+      }
       if (uCameraPrep.cameraBlur !== null) gl.uniform1f(uCameraPrep.cameraBlur, frameCamera.blur);
 
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -868,7 +870,8 @@ export function createAvatarEngine(canvas, options = {}) {
 
     if (settings.shader === "singularity") {
       if (!userDragging) {
-        const drift = 0.06 + (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.25 * audioReact : 0);
+        const drift = 0.06 +
+          (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.25 * audioReact : 0);
         singTarget.yaw += dt * drift;
       }
       singCam.yaw += (singTarget.yaw - singCam.yaw) * smooth;
@@ -888,7 +891,7 @@ export function createAvatarEngine(canvas, options = {}) {
         frameAudio.audio[0],
         frameAudio.audio[1],
         frameAudio.audio[2],
-        frameAudio.audio[3]
+        frameAudio.audio[3],
       );
       gl.uniform1f(uSingularity.beatPulse, frameAudio.beatPulse);
       gl.uniform1f(uSingularity.audioActive, frameAudio.audioActive);
@@ -912,7 +915,7 @@ export function createAvatarEngine(canvas, options = {}) {
         frameAudio.audio[0],
         frameAudio.audio[1],
         frameAudio.audio[2],
-        frameAudio.audio[3]
+        frameAudio.audio[3],
       );
       gl.uniform1f(uHorizon.beatPulse, frameAudio.beatPulse);
       gl.uniform1f(uHorizon.audioActive, frameAudio.audioActive);
@@ -925,7 +928,8 @@ export function createAvatarEngine(canvas, options = {}) {
       gl.uniform1i(uHorizon.palette, settings.horizon.palette);
     } else if (settings.shader === "custom") {
       if (!userDragging) {
-        const drift = 0.06 + (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.25 * audioReact : 0);
+        const drift = 0.06 +
+          (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.25 * audioReact : 0);
         customTarget.yaw += dt * drift;
       }
       customCam.yaw += (customTarget.yaw - customCam.yaw) * smooth;
@@ -933,7 +937,9 @@ export function createAvatarEngine(canvas, options = {}) {
       customCam.distance += (customTarget.distance - customCam.distance) * smooth;
 
       gl.useProgram(programs.custom);
-      if (uCustom.resolution !== null) gl.uniform2f(uCustom.resolution, canvas.width, canvas.height);
+      if (uCustom.resolution !== null) {
+        gl.uniform2f(uCustom.resolution, canvas.width, canvas.height);
+      }
       if (uCustom.time !== null) gl.uniform1f(uCustom.time, simTime);
       if (uCustom.angles !== null) gl.uniform2f(uCustom.angles, customCam.yaw, customCam.pitch);
       if (uCustom.distance !== null) gl.uniform1f(uCustom.distance, customCam.distance);
@@ -943,7 +949,7 @@ export function createAvatarEngine(canvas, options = {}) {
           frameAudio.audio[0],
           frameAudio.audio[1],
           frameAudio.audio[2],
-          frameAudio.audio[3]
+          frameAudio.audio[3],
         );
       }
       if (uCustom.beatPulse !== null) gl.uniform1f(uCustom.beatPulse, frameAudio.beatPulse);
@@ -961,12 +967,14 @@ export function createAvatarEngine(canvas, options = {}) {
           gl.uniform1i(uCustom.cameraTex, 1);
         }
       }
-      if (uCustom.cameraActive !== null) gl.uniform1f(uCustom.cameraActive, frameCamera.cameraActive);
+      if (uCustom.cameraActive !== null) {
+        gl.uniform1f(uCustom.cameraActive, frameCamera.cameraActive);
+      }
       if (uCustom.cameraResolution !== null) {
         gl.uniform2f(
           uCustom.cameraResolution,
           frameCamera.videoResolution[0],
-          frameCamera.videoResolution[1]
+          frameCamera.videoResolution[1],
         );
       }
       if (uCustom.cameraBlur !== null) gl.uniform1f(uCustom.cameraBlur, frameCamera.blur);
@@ -974,7 +982,8 @@ export function createAvatarEngine(canvas, options = {}) {
       if (uCustom.cameraOpacity !== null) gl.uniform1f(uCustom.cameraOpacity, frameCamera.opacity);
     } else {
       if (!userDragging) {
-        const speechDrift = 0.08 + (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.35 * audioReact : 0);
+        const speechDrift = 0.08 +
+          (frameAudio.audioActive > 0 ? frameAudio.audio[3] * 0.35 * audioReact : 0);
         voiceTarget.yaw += dt * speechDrift;
       }
       voiceCam.yaw += (voiceTarget.yaw - voiceCam.yaw) * smooth;
@@ -994,7 +1003,7 @@ export function createAvatarEngine(canvas, options = {}) {
         frameAudio.audio[0],
         frameAudio.audio[1],
         frameAudio.audio[2],
-        frameAudio.audio[3]
+        frameAudio.audio[3],
       );
       gl.uniform1f(uVoice.beatPulse, frameAudio.beatPulse);
       gl.uniform1f(uVoice.audioActive, frameAudio.audioActive);
@@ -1018,7 +1027,7 @@ export function createAvatarEngine(canvas, options = {}) {
       gl.uniform2f(
         uComposite.cameraResolution,
         frameCamera.videoResolution[0],
-        frameCamera.videoResolution[1]
+        frameCamera.videoResolution[1],
       );
       gl.uniform1i(uComposite.cameraTex, 1);
       gl.uniform1i(uComposite.shaderTex, 2);
@@ -1140,7 +1149,9 @@ export function createAvatarEngine(canvas, options = {}) {
       const initialTracks = stream && typeof stream.getVideoTracks === "function"
         ? stream.getVideoTracks()
         : [];
-      const hasRequestFrame = initialTracks.some((track) => typeof track.requestFrame === "function");
+      const hasRequestFrame = initialTracks.some((track) =>
+        typeof track.requestFrame === "function"
+      );
       if (initialTracks.length === 0 || !hasRequestFrame) {
         if (stream && typeof stream.getTracks === "function") {
           for (const track of stream.getTracks()) {

@@ -118,8 +118,7 @@ function defaultCreateVideoElement() {
  * @returns {CameraCaptureController} Camera capture controller instance.
  */
 export function createCameraCaptureController(options = {}) {
-  const mediaDevices =
-    options.mediaDevices ??
+  const mediaDevices = options.mediaDevices ??
     (typeof navigator !== "undefined" ? navigator.mediaDevices : null);
   const createVideoElement = options.createVideoElement ?? defaultCreateVideoElement;
   const onStateChange = options.onStateChange ?? (() => {});
@@ -253,15 +252,15 @@ export function createCameraCaptureController(options = {}) {
     /** @type {MediaTrackConstraints} */
     const videoConstraints = deviceId
       ? {
-          width: { ideal: DEFAULT_VIDEO_CONSTRAINTS.width.ideal },
-          height: { ideal: DEFAULT_VIDEO_CONSTRAINTS.height.ideal },
-          deviceId: { exact: deviceId },
-        }
+        width: { ideal: DEFAULT_VIDEO_CONSTRAINTS.width.ideal },
+        height: { ideal: DEFAULT_VIDEO_CONSTRAINTS.height.ideal },
+        deviceId: { exact: deviceId },
+      }
       : {
-          width: { ideal: DEFAULT_VIDEO_CONSTRAINTS.width.ideal },
-          height: { ideal: DEFAULT_VIDEO_CONSTRAINTS.height.ideal },
-          facingMode: DEFAULT_VIDEO_CONSTRAINTS.facingMode,
-        };
+        width: { ideal: DEFAULT_VIDEO_CONSTRAINTS.width.ideal },
+        height: { ideal: DEFAULT_VIDEO_CONSTRAINTS.height.ideal },
+        facingMode: DEFAULT_VIDEO_CONSTRAINTS.facingMode,
+      };
 
     try {
       const nextStream = await mediaDevices.getUserMedia({

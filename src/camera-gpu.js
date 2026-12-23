@@ -93,7 +93,7 @@ export function initCameraTexture(gl) {
     0,
     gl.RGBA,
     gl.UNSIGNED_BYTE,
-    initial
+    initial,
   );
 
   return tex;
@@ -131,7 +131,7 @@ export function uploadCameraTexture(gl, tex, video, generateMipmap = false) {
     gl.RGBA,
     gl.RGBA,
     gl.UNSIGNED_BYTE,
-    video
+    video,
   );
   if (generateMipmap) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -186,7 +186,7 @@ export function clearCameraTexture(gl, tex) {
     0,
     gl.RGBA,
     gl.UNSIGNED_BYTE,
-    initial
+    initial,
   );
   return true;
 }
@@ -222,7 +222,7 @@ export function createShaderLayerTarget(gl, width, height, textureUnit = gl.TEXT
     0,
     gl.RGBA,
     gl.UNSIGNED_BYTE,
-    null
+    null,
   );
 
   const fbo = gl.createFramebuffer();
@@ -232,7 +232,7 @@ export function createShaderLayerTarget(gl, width, height, textureUnit = gl.TEXT
     gl.COLOR_ATTACHMENT0,
     gl.TEXTURE_2D,
     texture,
-    0
+    0,
   );
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.bindTexture(gl.TEXTURE_2D, null);
@@ -262,7 +262,7 @@ export function resizeShaderLayerTarget(
   target,
   width,
   height,
-  textureUnit = target?.textureUnit ?? gl.TEXTURE2
+  textureUnit = target?.textureUnit ?? gl.TEXTURE2,
 ) {
   const safeW = Math.max(1, Math.round(Number.isFinite(width) ? width : 1));
   const safeH = Math.max(1, Math.round(Number.isFinite(height) ? height : 1));
@@ -283,7 +283,7 @@ export function resizeShaderLayerTarget(
     0,
     gl.RGBA,
     gl.UNSIGNED_BYTE,
-    null
+    null,
   );
   gl.bindTexture(gl.TEXTURE_2D, null);
 

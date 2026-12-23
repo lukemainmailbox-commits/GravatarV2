@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import {
   AVATAR_SHADER_IDS,
   AVATAR_SHADER_META,
-  DEFAULT_HORIZON_CAMERA,
-  DEFAULT_CUSTOM_FRAGMENT_SHADER,
-  HORIZON_FRAGMENT_SHADER,
-  VERTEX_SHADER,
-  SINGULARITY_FRAGMENT_SHADER,
-  VOICE_ORB_FRAGMENT_SHADER,
   CAMERA_PREP_FRAGMENT_SHADER,
   COMPOSITE_FRAGMENT_SHADER,
+  DEFAULT_CUSTOM_FRAGMENT_SHADER,
+  DEFAULT_HORIZON_CAMERA,
+  HORIZON_FRAGMENT_SHADER,
+  SINGULARITY_FRAGMENT_SHADER,
+  VERTEX_SHADER,
+  VOICE_ORB_FRAGMENT_SHADER,
 } from "../src/shaders/avatar-shaders.js";
 
 const htmlPath = new URL("../index.html", import.meta.url);
@@ -78,9 +78,12 @@ Deno.test("index.html has a shared Audio Input Bar outside all shader-specific c
   const voiceControlsIdx = html.indexOf('id="controls-voice"');
   const customControlsIdx = html.indexOf('id="controls-custom"');
 
-  assert.ok(audioBarIdx !== -1, 'Missing shared #audio-bar element');
+  assert.ok(audioBarIdx !== -1, "Missing shared #audio-bar element");
   assert.ok(audioBarIdx < horizonControlsIdx, "#audio-bar should sit before #controls-horizon");
-  assert.ok(audioBarIdx < singularityControlsIdx, "#audio-bar should sit before #controls-singularity");
+  assert.ok(
+    audioBarIdx < singularityControlsIdx,
+    "#audio-bar should sit before #controls-singularity",
+  );
   assert.ok(audioBarIdx < voiceControlsIdx, "#audio-bar should sit before #controls-voice");
   assert.ok(audioBarIdx < customControlsIdx, "#audio-bar should sit before #controls-custom");
 
@@ -95,7 +98,11 @@ Deno.test("index.html has a shared Audio Input Bar outside all shader-specific c
   ];
   for (const id of requiredIds) {
     const matches = html.match(new RegExp(`id="${id}"`, "g")) || [];
-    assert.equal(matches.length, 1, `Expected exactly one element with id="${id}", found ${matches.length}`);
+    assert.equal(
+      matches.length,
+      1,
+      `Expected exactly one element with id="${id}", found ${matches.length}`,
+    );
   }
 
   assert.match(html, /<canvas[^>]*id="audio-meter"[^>]*>/, "#audio-meter must be a <canvas>");
@@ -104,7 +111,11 @@ Deno.test("index.html has a shared Audio Input Bar outside all shader-specific c
 Deno.test("all three fragment shaders declare unified audio uniforms and valid GLSL ES 3.00 structure", () => {
   assert.equal(html.includes('id="fs-mandelbulb"'), false, "fs-mandelbulb must be removed");
   assert.equal(html.includes('id="tab-mandelbulb"'), false, "tab-mandelbulb must be removed");
-  assert.equal(html.includes('id="controls-mandelbulb"'), false, "controls-mandelbulb must be removed");
+  assert.equal(
+    html.includes('id="controls-mandelbulb"'),
+    false,
+    "controls-mandelbulb must be removed",
+  );
   assert.equal(html.includes('id="fs-techno"'), false, "fs-techno must be removed");
   assert.equal(html.includes('id="tab-techno"'), false, "tab-techno must be removed");
   assert.equal(html.includes('id="controls-techno"'), false, "controls-techno must be removed");
@@ -119,7 +130,10 @@ Deno.test("all three fragment shaders declare unified audio uniforms and valid G
 
   for (const id of ["fs-horizon", "fs-singularity", "fs-voice"]) {
     const src = extractScriptById(html, id);
-    assert.ok(src.trimStart().startsWith("#version 300 es"), `${id} must start with #version 300 es`);
+    assert.ok(
+      src.trimStart().startsWith("#version 300 es"),
+      `${id} must start with #version 300 es`,
+    );
     assertBalancedDelimiters(src, id);
     for (const pattern of requiredUniformDecls) {
       assert.match(src, pattern, `${id} is missing uniform matching ${pattern}`);
@@ -131,8 +145,16 @@ Deno.test("all three fragment shaders declare unified audio uniforms and valid G
   // Sonic Horizon, Singularity, and Voice Orb sample both FFT row (0.25) and waveform row (0.75) and use u_beatPulse
   for (const id of ["fs-horizon", "fs-singularity", "fs-voice"]) {
     const src = extractScriptById(html, id);
-    assert.match(src, /texture\s*\(\s*u_audioTex\s*,\s*vec2\([^\n]*,\s*0\.25\s*\)/, `${id} must sample FFT row (0.25)`);
-    assert.match(src, /texture\s*\(\s*u_audioTex\s*,\s*vec2\([^\n]*,\s*0\.75\s*\)/, `${id} must sample waveform row (0.75)`);
+    assert.match(
+      src,
+      /texture\s*\(\s*u_audioTex\s*,\s*vec2\([^\n]*,\s*0\.25\s*\)/,
+      `${id} must sample FFT row (0.25)`,
+    );
+    assert.match(
+      src,
+      /texture\s*\(\s*u_audioTex\s*,\s*vec2\([^\n]*,\s*0\.75\s*\)/,
+      `${id} must sample waveform row (0.75)`,
+    );
     assert.match(src, /u_beatPulse/, `${id} must use u_beatPulse`);
   }
 });
@@ -152,26 +174,46 @@ Deno.test("index.html reuses createAvatarEngine and shared Custom panel modules 
   assert.match(js, /createDirectLlmRunner\(/);
   assert.match(js, /serializeAvatarSettings\(/);
   assert.match(js, /parseAvatarSettings\(/);
-  assert.equal(/function\s+createProgram\s*\(/.test(js), false, "index.html must not duplicate createProgram()");
-  assert.equal(/getUniformLocation\s*\(/.test(js), false, "index.html must not duplicate getUniformLocation()");
+  assert.equal(
+    /function\s+createProgram\s*\(/.test(js),
+    false,
+    "index.html must not duplicate createProgram()",
+  );
+  assert.equal(
+    /getUniformLocation\s*\(/.test(js),
+    false,
+    "index.html must not duplicate getUniformLocation()",
+  );
 
-  for (const [id, progName] of [
-    ["fs-horizon", "programs.horizon"],
-    ["fs-singularity", "programs.singularity"],
-    ["fs-voice", "programs.voice"],
-    ["fs-camera-prep", "programs.cameraPrep"],
-    ["fs-composite", "programs.composite"],
-  ]) {
+  for (
+    const [id, progName] of [
+      ["fs-horizon", "programs.horizon"],
+      ["fs-singularity", "programs.singularity"],
+      ["fs-voice", "programs.voice"],
+      ["fs-camera-prep", "programs.cameraPrep"],
+      ["fs-composite", "programs.composite"],
+    ]
+  ) {
     const uniforms = extractUniformNames(extractScriptById(html, id));
     for (const u of uniforms) {
-      const lookupRe = new RegExp(`getUniformLocation\\(\\s*${progName.replace(".", "\\.")}\\s*,\\s*["']${u}["']\\s*\\)`);
-      assert.match(engineSrc, lookupRe, `Missing uniform binding for ${u} on ${progName} in src/avatar-engine.js`);
+      const lookupRe = new RegExp(
+        `getUniformLocation\\(\\s*${progName.replace(".", "\\.")}\\s*,\\s*["']${u}["']\\s*\\)`,
+      );
+      assert.match(
+        engineSrc,
+        lookupRe,
+        `Missing uniform binding for ${u} on ${progName} in src/avatar-engine.js`,
+      );
     }
   }
 
   for (const u of extractUniformNames(extractScriptById(html, "fs-custom"))) {
     const lookupRe = new RegExp(`getUniformLocation\\(\\s*prog\\s*,\\s*["']${u}["']\\s*\\)`);
-    assert.match(engineSrc, lookupRe, `Missing custom uniform binding for ${u} in src/avatar-engine.js`);
+    assert.match(
+      engineSrc,
+      lookupRe,
+      `Missing custom uniform binding for ${u} in src/avatar-engine.js`,
+    );
   }
 });
 
@@ -189,19 +231,25 @@ Deno.test("every shader tab and control panel includes its own Sound Reactive op
 
     assert.match(
       panel,
-      new RegExp(`type="checkbox"[^>]*data-audio-toggle="${shader}"|data-audio-toggle="${shader}"[^>]*type="checkbox"`),
-      `${shader} controls must include a Sound Reactive checkbox`
+      new RegExp(
+        `type="checkbox"[^>]*data-audio-toggle="${shader}"|data-audio-toggle="${shader}"[^>]*type="checkbox"`,
+      ),
+      `${shader} controls must include a Sound Reactive checkbox`,
     );
   }
 });
 
 Deno.test("Voice Orb shader dims light intensity on silence only when live audio is active", () => {
   const voiceSrc = extractScriptById(html, "fs-voice");
-  assert.match(voiceSrc, /voicePresence\s*=\s*smoothstep\(/, "fs-voice should compute a smooth voicePresence gate");
+  assert.match(
+    voiceSrc,
+    /voicePresence\s*=\s*smoothstep\(/,
+    "fs-voice should compute a smooth voicePresence gate",
+  );
   assert.match(
     voiceSrc,
     /lightLevel\s*=\s*mix\(\s*1\.0\s*,[\s\S]*?u_audioActive\s*\)/,
-    "fs-voice should gate lightLevel dimming exclusively on u_audioActive"
+    "fs-voice should gate lightLevel dimming exclusively on u_audioActive",
   );
 });
 
@@ -214,18 +262,29 @@ Deno.test("index.html supports fullscreen mode with dynamic viewport resizing an
   assert.match(js, /exitFullscreen/, "Missing exitFullscreen call");
   assert.match(js, /fullscreenchange/, "Missing fullscreenchange event listener");
   assert.match(js, /addEventListener\(\s*["']resize["']/, "Missing resize event listener");
-  assert.match(js, /e\.key\.toLowerCase\(\)\s*===\s*["']f["']/, "Missing F keyboard shortcut for fullscreen");
+  assert.match(
+    js,
+    /e\.key\.toLowerCase\(\)\s*===\s*["']f["']/,
+    "Missing F keyboard shortcut for fullscreen",
+  );
 });
 
 Deno.test("Sonic Horizon includes a Midnight Moon nighttime variant", () => {
   const horizonStart = html.indexOf('id="controls-horizon"');
   const horizonEnd = html.indexOf('id="controls-singularity"');
   const horizonControls = html.slice(horizonStart, horizonEnd);
-  assert.match(horizonControls, /<option\s+value="4"[^>]*>[\s\S]*?(Night|Moon)/i,
-    "#horizon-palette should include a nighttime variant option (value=\"4\")");
+  assert.match(
+    horizonControls,
+    /<option\s+value="4"[^>]*>[\s\S]*?(Night|Moon)/i,
+    '#horizon-palette should include a nighttime variant option (value="4")',
+  );
 
   const horizonSrc = extractScriptById(html, "fs-horizon");
-  assert.match(horizonSrc, /u_palette\s*==\s*4/, "fs-horizon should branch on u_palette == 4 for nighttime moon/stars");
+  assert.match(
+    horizonSrc,
+    /u_palette\s*==\s*4/,
+    "fs-horizon should branch on u_palette == 4 for nighttime moon/stars",
+  );
 });
 
 Deno.test("index.html has a shared optional Camera Layer Bar outside all shader-specific controls", () => {
@@ -235,9 +294,12 @@ Deno.test("index.html has a shared optional Camera Layer Bar outside all shader-
   const voiceControlsIdx = html.indexOf('id="controls-voice"');
   const customControlsIdx = html.indexOf('id="controls-custom"');
 
-  assert.ok(cameraBarIdx !== -1, 'Missing shared #camera-bar element');
+  assert.ok(cameraBarIdx !== -1, "Missing shared #camera-bar element");
   assert.ok(cameraBarIdx < horizonControlsIdx, "#camera-bar should sit before #controls-horizon");
-  assert.ok(cameraBarIdx < singularityControlsIdx, "#camera-bar should sit before #controls-singularity");
+  assert.ok(
+    cameraBarIdx < singularityControlsIdx,
+    "#camera-bar should sit before #controls-singularity",
+  );
   assert.ok(cameraBarIdx < voiceControlsIdx, "#camera-bar should sit before #controls-voice");
   assert.ok(cameraBarIdx < customControlsIdx, "#camera-bar should sit before #controls-custom");
 
@@ -252,7 +314,11 @@ Deno.test("index.html has a shared optional Camera Layer Bar outside all shader-
   ];
   for (const id of requiredIds) {
     const matches = html.match(new RegExp(`id="${id}"`, "g")) || [];
-    assert.equal(matches.length, 1, `Expected exactly one element with id="${id}", found ${matches.length}`);
+    assert.equal(
+      matches.length,
+      1,
+      `Expected exactly one element with id="${id}", found ${matches.length}`,
+    );
   }
 });
 
@@ -269,15 +335,20 @@ Deno.test("every shader control panel includes its own optional Camera Layer tog
 
     assert.match(
       panel,
-      new RegExp(`type="checkbox"[^>]*data-camera-toggle="${shader}"|data-camera-toggle="${shader}"[^>]*type="checkbox"`),
-      `${shader} controls must include a per-shader Camera layer checkbox`
+      new RegExp(
+        `type="checkbox"[^>]*data-camera-toggle="${shader}"|data-camera-toggle="${shader}"[^>]*type="checkbox"`,
+      ),
+      `${shader} controls must include a per-shader Camera layer checkbox`,
     );
   }
 });
 
 Deno.test("fs-composite shader has valid GLSL ES 3.00 structure and every uniform is bound in src/avatar-engine.js", () => {
   const compositeSrc = extractScriptById(html, "fs-composite");
-  assert.ok(compositeSrc.trimStart().startsWith("#version 300 es"), "fs-composite must start with #version 300 es");
+  assert.ok(
+    compositeSrc.trimStart().startsWith("#version 300 es"),
+    "fs-composite must start with #version 300 es",
+  );
   assertBalancedDelimiters(compositeSrc, "fs-composite");
 
   assert.match(compositeSrc, /uniform\s+sampler2D\s+u_cameraTex\s*;/);
@@ -292,7 +363,9 @@ Deno.test("fs-composite shader has valid GLSL ES 3.00 structure and every unifor
   const uniforms = extractUniformNames(compositeSrc);
   assert.ok(uniforms.length >= 8, "Expected composite shader uniforms");
   for (const u of uniforms) {
-    const lookupRe = new RegExp(`getUniformLocation\\(\\s*programs\\.composite\\s*,\\s*["']${u}["']\\s*\\)`);
+    const lookupRe = new RegExp(
+      `getUniformLocation\\(\\s*programs\\.composite\\s*,\\s*["']${u}["']\\s*\\)`,
+    );
     assert.match(engineSrc, lookupRe, `Missing uniform binding for ${u} on programs.composite`);
   }
 });
@@ -300,15 +373,15 @@ Deno.test("fs-composite shader has valid GLSL ES 3.00 structure and every unifor
 Deno.test("avatar engine passes rawDt (not reduced-motion-scaled dt) to analyzer.update()", () => {
   assert.match(
     engineSrc,
-    /analyzer\.update\([\s\S]*?,\s*rawDt\s*\)/,
-    "src/avatar-engine.js should pass rawDt to analyzer.update() so reducedMotion does not slow audio envelopes"
+    /analyzer\.update\([\s\S]*?,\s*rawDt\s*,?\s*\)/,
+    "src/avatar-engine.js should pass rawDt to analyzer.update() so reducedMotion does not slow audio envelopes",
   );
 });
 
 Deno.test("CAMERA_PREP_FRAGMENT_SHADER has valid GLSL ES 3.00 structure and required privacy-blur uniforms", () => {
   assert.ok(
     CAMERA_PREP_FRAGMENT_SHADER.trimStart().startsWith("#version 300 es"),
-    "CAMERA_PREP_FRAGMENT_SHADER must start with #version 300 es"
+    "CAMERA_PREP_FRAGMENT_SHADER must start with #version 300 es",
   );
   assertBalancedDelimiters(CAMERA_PREP_FRAGMENT_SHADER, "fs-camera-prep");
   assert.match(CAMERA_PREP_FRAGMENT_SHADER, /uniform\s+vec2\s+u_resolution\s*;/);
@@ -339,23 +412,31 @@ Deno.test("index.html removes inline fs-horizon script and delegates shader comp
   assert.equal(
     html.includes('<script id="fs-horizon"'),
     false,
-    "index.html must not duplicate inline <script id=\"fs-horizon\">"
+    'index.html must not duplicate inline <script id="fs-horizon">',
   );
   assert.match(
     engineSrc,
     /horizon:\s*createProgram\(\s*gl\s*,\s*VERTEX_SHADER\s*,\s*HORIZON_FRAGMENT_SHADER\s*\)/,
-    "src/avatar-engine.js must compile programs.horizon with HORIZON_FRAGMENT_SHADER"
+    "src/avatar-engine.js must compile programs.horizon with HORIZON_FRAGMENT_SHADER",
   );
   assert.match(
     engineSrc,
     /custom:\s*createProgram\(\s*gl\s*,\s*VERTEX_SHADER\s*,\s*DEFAULT_CUSTOM_FRAGMENT_SHADER\s*\)/,
-    "src/avatar-engine.js must compile programs.custom with DEFAULT_CUSTOM_FRAGMENT_SHADER"
+    "src/avatar-engine.js must compile programs.custom with DEFAULT_CUSTOM_FRAGMENT_SHADER",
   );
   assert.match(
     engineSrc,
     /cameraPrep:\s*createProgram\(\s*gl\s*,\s*VERTEX_SHADER\s*,\s*CAMERA_PREP_FRAGMENT_SHADER\s*\)/,
-    "src/avatar-engine.js must compile programs.cameraPrep with CAMERA_PREP_FRAGMENT_SHADER"
+    "src/avatar-engine.js must compile programs.cameraPrep with CAMERA_PREP_FRAGMENT_SHADER",
   );
-  assert.match(extractModuleScript(html), /e\.key\s*===\s*["']4["']/, "index.html must bind key 4 to Custom tab");
-  assert.match(extractModuleScript(html), /hash\s*===\s*["']#custom["']/, "index.html must support #custom hash");
+  assert.match(
+    extractModuleScript(html),
+    /e\.key\s*===\s*["']4["']/,
+    "index.html must bind key 4 to Custom tab",
+  );
+  assert.match(
+    extractModuleScript(html),
+    /hash\s*===\s*["']#custom["']/,
+    "index.html must support #custom hash",
+  );
 });

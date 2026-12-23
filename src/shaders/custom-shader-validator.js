@@ -157,11 +157,17 @@ export function validateCustomGlsl(rawSource) {
   if (/(?:^|\n)\s*#\s*extension\b/i.test(stripped)) {
     return { ok: false, error: "Shader #extension directives are not permitted." };
   }
-  if (/\bwhile\s*\(/.test(stripped) || /\bdo\s*\{/.test(stripped) || /\bfor\s*\(\s*;\s*;\s*\)/.test(stripped)) {
+  if (
+    /\bwhile\s*\(/.test(stripped) || /\bdo\s*\{/.test(stripped) ||
+    /\bfor\s*\(\s*;\s*;\s*\)/.test(stripped)
+  ) {
     return { ok: false, error: "Unbounded loops (while, do-while, or for(;;)) are not permitted." };
   }
   if (!/\bprecision\s+(?:highp|mediump|lowp)\s+float\s*;/.test(stripped)) {
-    return { ok: false, error: "Shader must declare float precision (e.g., precision highp float;)." };
+    return {
+      ok: false,
+      error: "Shader must declare float precision (e.g., precision highp float;).",
+    };
   }
   if (!/\bvoid\s+main\s*\(\s*(?:void\s*)?\)\s*\{/.test(stripped)) {
     return { ok: false, error: "Shader must define void main()." };
