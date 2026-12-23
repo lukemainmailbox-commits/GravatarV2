@@ -110,7 +110,8 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
 
   const ownsInputTracks = options.ownsInputTracks !== false;
   const fftSize = options.fftSize ?? ANALYSER_CONFIG.fftSize;
-  const smoothingTimeConstant = options.smoothingTimeConstant ?? ANALYSER_CONFIG.smoothingTimeConstant;
+  const smoothingTimeConstant = options.smoothingTimeConstant ??
+    ANALYSER_CONFIG.smoothingTimeConstant;
 
   /** @type {AvatarAudioMode} */
   let mode = AVATAR_AUDIO_MODES.includes(options.mode ?? "passthrough")
@@ -176,7 +177,9 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
   }
 
   function needsContextUnlock() {
-    return Boolean(audioCtx && (audioCtx.state === "suspended" || audioCtx.state === "interrupted"));
+    return Boolean(
+      audioCtx && (audioCtx.state === "suspended" || audioCtx.state === "interrupted"),
+    );
   }
 
   function ensureContextRunning() {
@@ -392,8 +395,7 @@ export function createAvatarAudioPipeline(inputStream, options = {}) {
           for (const t of liveOutputTracks) t.enabled = true;
         }
       } else {
-        const anyLiveEnabled =
-          (inputTrack && inputTrack.enabled !== false) ||
+        const anyLiveEnabled = (inputTrack && inputTrack.enabled !== false) ||
           [...liveOutputTracks].some((t) => t.enabled !== false);
         if (anyLiveEnabled) {
           mutedByExtension = true;

@@ -28,7 +28,9 @@
       }
       return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
     } catch {
-      return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
+      return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-${
+        Math.random().toString(16).slice(2)
+      }`;
     }
   }
 
@@ -67,7 +69,7 @@
             payload: null,
           },
           "*",
-          [channel.port2]
+          [channel.port2],
         );
         return;
       }
@@ -84,7 +86,7 @@
           token: sessionToken,
           payload: null,
         },
-        "*"
+        "*",
       );
     } catch {
       // Ignore postMessage errors in restricted frames
@@ -118,7 +120,7 @@
           token: sessionToken,
           payload,
         },
-        "*"
+        "*",
       );
     } catch {
       // Ignore postMessage errors in restricted frames
@@ -183,7 +185,7 @@
       const war = manifest?.web_accessible_resources;
       if (Array.isArray(war)) {
         return war.some(
-          (entry) => Array.isArray(entry?.resources) && entry.resources.includes("page-bridge.js")
+          (entry) => Array.isArray(entry?.resources) && entry.resources.includes("page-bridge.js"),
         );
       }
       return Boolean(globalThis.browser && !manifest);

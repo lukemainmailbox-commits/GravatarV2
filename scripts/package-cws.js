@@ -117,7 +117,8 @@ function createRgbCanvas(width, height) {
       for (let x = x0; x < x1; x++) {
         const dx = Math.abs(x + 0.5 - cx) - (hw - radius);
         const dy = Math.abs(y + 0.5 - cy) - (hh - radius);
-        const dist = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - radius;
+        const dist = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) -
+          radius;
         if (dist <= 0 && dist >= -thickness) {
           const idx = rowBase + x * 3;
           raw[idx] = rgb[0];
@@ -216,7 +217,8 @@ function createRgbCanvas(width, height) {
         // Elliptical tilted accretion disk + gravitational lensed halo
         const diskR = Math.hypot(nx * 0.55, ny * 2.65);
         const doppler = 0.72 + 0.45 * Math.max(-1, Math.min(1, -nx * 0.65));
-        const diskGlow = Math.exp(-3.4 * (diskR - 1.05) ** 2) * (0.65 + 0.35 * Math.sin(diskR * 12.0 + Math.atan2(ny, nx) * 2.0));
+        const diskGlow = Math.exp(-3.4 * (diskR - 1.05) ** 2) *
+          (0.65 + 0.35 * Math.sin(diskR * 12.0 + Math.atan2(ny, nx) * 2.0));
         const lensedArc = Math.exp(-24 * (r - 0.86) ** 2) + Math.exp(-7 * (r - 0.96) ** 2) * 0.55;
         const intensity = (diskGlow * 1.1 + lensedArc * 0.95) * doppler;
 
@@ -411,7 +413,9 @@ export async function auditExtensionForCws(relFiles) {
   if (manifest.manifest_version !== 3) {
     throw new Error("CWS Audit: manifest_version must be 3.");
   }
-  if (typeof manifest.name !== "string" || manifest.name.length === 0 || manifest.name.length > 75) {
+  if (
+    typeof manifest.name !== "string" || manifest.name.length === 0 || manifest.name.length > 75
+  ) {
     throw new Error("CWS Audit: manifest.name must be 1..75 characters.");
   }
   if (
@@ -422,18 +426,24 @@ export async function auditExtensionForCws(relFiles) {
     throw new Error("CWS Audit: manifest.description must be 1..132 characters.");
   }
   if (!manifest.minimum_chrome_version || Number(manifest.minimum_chrome_version) < 111) {
-    throw new Error("CWS Audit: minimum_chrome_version >= 111 is required for world: MAIN content scripts.");
+    throw new Error(
+      "CWS Audit: minimum_chrome_version >= 111 is required for world: MAIN content scripts.",
+    );
   }
   const csp = manifest.content_security_policy?.extension_pages ?? "";
   if (!csp.includes("script-src 'self'")) {
-    throw new Error("CWS Audit: content_security_policy.extension_pages must enforce script-src 'self'.");
+    throw new Error(
+      "CWS Audit: content_security_policy.extension_pages must enforce script-src 'self'.",
+    );
   }
 
   // Validate referenced files exist
   const referenced = [];
   if (manifest.icons) referenced.push(...Object.values(manifest.icons));
   if (manifest.action?.default_popup) referenced.push(manifest.action.default_popup);
-  if (manifest.action?.default_icon) referenced.push(...Object.values(manifest.action.default_icon));
+  if (manifest.action?.default_icon) {
+    referenced.push(...Object.values(manifest.action.default_icon));
+  }
   if (manifest.options_ui?.page) referenced.push(manifest.options_ui.page);
   if (manifest.background?.service_worker) referenced.push(manifest.background.service_worker);
   if (Array.isArray(manifest.content_scripts)) {
@@ -442,9 +452,12 @@ export async function auditExtensionForCws(relFiles) {
         throw new Error("CWS Audit: content_scripts entry is missing matches.");
       }
       for (const pattern of cs.matches) {
-        const isAllowedLocalhost = pattern === "http://localhost/*" || pattern === "http://127.0.0.1/*";
+        const isAllowedLocalhost = pattern === "http://localhost/*" ||
+          pattern === "http://127.0.0.1/*";
         if (!pattern.startsWith("https://") && !isAllowedLocalhost) {
-          throw new Error(`CWS Audit: insecure content_scripts match pattern "${pattern}" (HTTPS or localhost only).`);
+          throw new Error(
+            `CWS Audit: insecure content_scripts match pattern "${pattern}" (HTTPS or localhost only).`,
+          );
         }
       }
       if (Array.isArray(cs.js)) referenced.push(...cs.js);
@@ -465,7 +478,10 @@ export async function auditExtensionForCws(relFiles) {
   ];
   const forbiddenHtml = [
     { re: /<script(?![^>]*\bsrc=)[^>]*>/i, label: "inline <script> block" },
-    { re: /<(?:script|link)\b[^>]*\b(?:src|href)\s*=\s*["']https?:\/\//i, label: "remote script/stylesheet URL" },
+    {
+      re: /<(?:script|link)\b[^>]*\b(?:src|href)\s*=\s*["']https?:\/\//i,
+      label: "remote script/stylesheet URL",
+    },
   ];
 
   for (const rel of relFiles) {
@@ -619,7 +635,10 @@ export async function packageChromeWebStore() {
     ["store/assets/promo-small-440x280.png", await generatePromoTilePng(440, 280)],
     ["store/assets/promo-marquee-1400x560.png", await generatePromoTilePng(1400, 560)],
     ["store/assets/screenshot-1-voice-orb-1280x800.png", await generateScreenshotPng("voice")],
-    ["store/assets/screenshot-2-singularity-1280x800.png", await generateScreenshotPng("singularity")],
+    [
+      "store/assets/screenshot-2-singularity-1280x800.png",
+      await generateScreenshotPng("singularity"),
+    ],
   ]);
 
   const storeAssetsMeta = [];
@@ -665,11 +684,11 @@ export async function packageChromeWebStore() {
 
   await Deno.writeTextFile(
     wsUrl("dist/cws/release-manifest.json"),
-    JSON.stringify(releaseManifest, null, 2) + "\n"
+    JSON.stringify(releaseManifest, null, 2) + "\n",
   );
 
   console.log(
-    `Packaged ${zipRelPath} (${zipBytes.length} bytes, ${entriesMeta.length} entries) and ${storeAssetsMeta.length} CWS store assets.`
+    `Packaged ${zipRelPath} (${zipBytes.length} bytes, ${entriesMeta.length} entries) and ${storeAssetsMeta.length} CWS store assets.`,
   );
 }
 

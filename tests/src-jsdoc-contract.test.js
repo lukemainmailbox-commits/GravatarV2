@@ -218,7 +218,7 @@ function auditModuleJsDoc(source) {
 
     if (paramTagCount !== expectedParams) {
       errors.push(
-        `Exported function "${name}" has ${expectedParams} parameter(s) but ${paramTagCount} @param tag(s).`
+        `Exported function "${name}" has ${expectedParams} parameter(s) but ${paramTagCount} @param tag(s).`,
       );
     }
     if (!/^@returns\b/m.test(body)) {
@@ -246,7 +246,7 @@ Deno.test("auditModuleJsDoc accepts valid attached export JSDoc including line-1
     "  name,",
     "  formal = false,",
     "}) {",
-    '  return formal ? `Hello, ${name}.` : `Hi ${name}`;',
+    "  return formal ? `Hello, ${name}.` : `Hi ${name}`;",
     "}",
   ].join("\n");
 
@@ -265,7 +265,10 @@ Deno.test("auditModuleJsDoc rejects missing, detached, empty, and tag-only expor
     "",
     "export const VALUE = 1;",
   ].join("\n");
-  assert.match(auditModuleJsDoc(detached).join("\n"), /unattached file header|missing an attached JSDoc/);
+  assert.match(
+    auditModuleJsDoc(detached).join("\n"),
+    /unattached file header|missing an attached JSDoc/,
+  );
 
   const empty = "/** */\nexport const VALUE = 1;\n";
   assert.match(auditModuleJsDoc(empty).join("\n"), /empty JSDoc block/);
@@ -281,7 +284,7 @@ Deno.test("auditModuleJsDoc rejects file header comments and missing @type/@para
   const withModule = "/** @module demo */\nexport const A = 1;\n";
   assert.match(auditModuleJsDoc(withModule).join("\n"), /@fileoverview or @module/);
 
-  const withLineComment = '// banner\nexport const A = 1;\n';
+  const withLineComment = "// banner\nexport const A = 1;\n";
   assert.match(auditModuleJsDoc(withLineComment).join("\n"), /leading \/\/ header comment/);
 
   const withImportHeader = '/**\n * Header.\n */\nimport "./x.js";\n';
@@ -290,10 +293,12 @@ Deno.test("auditModuleJsDoc rejects file header comments and missing @type/@para
   const missingType = "/**\n * Value.\n */\nexport const A = 1;\n";
   assert.match(auditModuleJsDoc(missingType).join("\n"), /missing @type/);
 
-  const missingReturns = "/**\n * Computes.\n * @param {number} x\n */\nexport function f(x) { return x; }\n";
+  const missingReturns =
+    "/**\n * Computes.\n * @param {number} x\n */\nexport function f(x) { return x; }\n";
   assert.match(auditModuleJsDoc(missingReturns).join("\n"), /missing @returns/);
 
-  const missingParam = "/**\n * Adds.\n * @param {number} a\n * @returns {number}\n */\nexport function add(a, b) { return a + b; }\n";
+  const missingParam =
+    "/**\n * Adds.\n * @param {number} a\n * @returns {number}\n */\nexport function add(a, b) { return a + b; }\n";
   assert.match(auditModuleJsDoc(missingParam).join("\n"), /2 parameter\(s\) but 1 @param tag\(s\)/);
 });
 
@@ -529,7 +534,7 @@ for (const spec of MODULE_SPECS) {
       assert.equal(
         hasAttachedJsDoc(source, helper),
         false,
-        `Private helper "${helper}" in ${spec.path} should remain undocumented`
+        `Private helper "${helper}" in ${spec.path} should remain undocumented`,
       );
     }
 
@@ -538,7 +543,7 @@ for (const spec of MODULE_SPECS) {
       assert.equal(
         typeof mod[exportName],
         expectedType,
-        `Export "${exportName}" in ${spec.path} should be typeof "${expectedType}"`
+        `Export "${exportName}" in ${spec.path} should be typeof "${expectedType}"`,
       );
     }
   });

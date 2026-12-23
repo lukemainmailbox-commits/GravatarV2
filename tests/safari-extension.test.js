@@ -27,16 +27,19 @@ Deno.test("createSafariManifest strips Chrome-only keys and adds Safari 16.4+ se
   assert.equal(safari.icons["512"], "icons/icon-512.png");
   assert.equal(safari.browser_specific_settings?.safari?.strict_min_version, "16.4");
   assert.deepEqual(safari.web_accessible_resources, [
-    { resources: ["page-bridge.js"], matches: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"] },
+    {
+      resources: ["page-bridge.js"],
+      matches: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+    },
   ]);
 });
 
 Deno.test("dist/safari/web-extension/ and release-manifest.json are complete and SHA-256 verified", async () => {
   const releaseManifest = JSON.parse(
-    await Deno.readTextFile(new URL("dist/safari/release-manifest.json", ROOT))
+    await Deno.readTextFile(new URL("dist/safari/release-manifest.json", ROOT)),
   );
   const manifest = JSON.parse(
-    await Deno.readTextFile(new URL("dist/safari/web-extension/manifest.json", ROOT))
+    await Deno.readTextFile(new URL("dist/safari/web-extension/manifest.json", ROOT)),
   );
 
   assert.equal(manifest.manifest_version, 3);
@@ -46,12 +49,12 @@ Deno.test("dist/safari/web-extension/ and release-manifest.json are complete and
 
   for (const size of [16, 32, 48, 128, 256, 512]) {
     const iconBytes = await Deno.readFile(
-      new URL(`dist/safari/web-extension/icons/icon-${size}.png`, ROOT)
+      new URL(`dist/safari/web-extension/icons/icon-${size}.png`, ROOT),
     );
     assert.deepEqual(
       Array.from(iconBytes.slice(0, 8)),
       [137, 80, 78, 71, 13, 10, 26, 10],
-      `Safari icon-${size}.png must be valid PNG`
+      `Safari icon-${size}.png must be valid PNG`,
     );
   }
 
@@ -72,7 +75,7 @@ Deno.test("content-script.js supports browser || chrome and Safari 16.4-17.x BRI
 
 Deno.test("generated Safari Xcode project exists with macOS & iOS extension targets", async () => {
   const pbxproj = await Deno.readTextFile(
-    new URL("safari/Shader Avatar/Shader Avatar.xcodeproj/project.pbxproj", ROOT)
+    new URL("safari/Shader Avatar/Shader Avatar.xcodeproj/project.pbxproj", ROOT),
   );
   assert.match(pbxproj, /Shader Avatar Extension/);
   assert.match(pbxproj, /com\.shaderavatar\.extension/);
@@ -192,6 +195,6 @@ Deno.test("convertSafariXcodeProject throws with exit code and stderr when conve
       assert.match(err.message, /exit 64/);
       assert.match(err.message, /Could not find extension/);
       return true;
-    }
+    },
   );
 });

@@ -172,14 +172,34 @@ function createHarness(options = {}) {
     if (mcRestored) return;
     mcRestored = true;
     if (prevMC === undefined) delete globalThis.MessageChannel;
-    else Object.defineProperty(globalThis, "MessageChannel", { value: prevMC, configurable: true, writable: true });
+    else {Object.defineProperty(globalThis, "MessageChannel", {
+        value: prevMC,
+        configurable: true,
+        writable: true,
+      });}
   };
 
   try {
-    Object.defineProperty(globalThis, "window", { value: fakeWindow, configurable: true, writable: true });
-    Object.defineProperty(globalThis, "document", { value: fakeDoc, configurable: true, writable: true });
-    Object.defineProperty(globalThis, "browser", { value: fakeExt, configurable: true, writable: true });
-    Object.defineProperty(globalThis, "chrome", { value: undefined, configurable: true, writable: true });
+    Object.defineProperty(globalThis, "window", {
+      value: fakeWindow,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, "document", {
+      value: fakeDoc,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, "browser", {
+      value: fakeExt,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, "chrome", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
     Object.defineProperty(globalThis, "MessageChannel", {
       value: class FakeMessageChannel {
         constructor() {
@@ -202,13 +222,29 @@ function createHarness(options = {}) {
     throw err;
   } finally {
     if (prevWindow === undefined) delete globalThis.window;
-    else Object.defineProperty(globalThis, "window", { value: prevWindow, configurable: true, writable: true });
+    else {Object.defineProperty(globalThis, "window", {
+        value: prevWindow,
+        configurable: true,
+        writable: true,
+      });}
     if (prevDoc === undefined) delete globalThis.document;
-    else Object.defineProperty(globalThis, "document", { value: prevDoc, configurable: true, writable: true });
+    else {Object.defineProperty(globalThis, "document", {
+        value: prevDoc,
+        configurable: true,
+        writable: true,
+      });}
     if (prevBrowser === undefined) delete globalThis.browser;
-    else Object.defineProperty(globalThis, "browser", { value: prevBrowser, configurable: true, writable: true });
+    else {Object.defineProperty(globalThis, "browser", {
+        value: prevBrowser,
+        configurable: true,
+        writable: true,
+      });}
     if (prevChrome === undefined) delete globalThis.chrome;
-    else Object.defineProperty(globalThis, "chrome", { value: prevChrome, configurable: true, writable: true });
+    else {Object.defineProperty(globalThis, "chrome", {
+        value: prevChrome,
+        configurable: true,
+        writable: true,
+      });}
   }
 
   return {
@@ -254,11 +290,15 @@ Deno.test("content-script and page-bridge reject forged MAIN-world SETTINGS_UPDA
       type: "SETTINGS_UPDATE",
       payload: { enabled: false, camera: { enabled: true, blur: false, opacity: 0 } },
     },
-    "*"
+    "*",
   );
 
   await new Promise((r) => setTimeout(r, 10));
-  assert.equal(h.bridgeResult.bridge.getSettings().enabled, true, "Forged SETTINGS_UPDATE must be rejected");
+  assert.equal(
+    h.bridgeResult.bridge.getSettings().enabled,
+    true,
+    "Forged SETTINGS_UPDATE must be rejected",
+  );
   assert.equal(h.bridgeResult.bridge.getSettings().camera.enabled, false);
   assert.equal(h.bridgeResult.bridge.getSettings().camera.blur, true);
 
@@ -275,7 +315,7 @@ Deno.test("content-script skips 60ms script-tag fallback when manifest omits web
   assert.equal(
     chromeHarness.appendedScripts.length,
     0,
-    "Chrome without web_accessible_resources must not inject fallback script tag"
+    "Chrome without web_accessible_resources must not inject fallback script tag",
   );
   chromeHarness.cleanup();
 
@@ -303,7 +343,7 @@ Deno.test("content-script pushes freshest stored settings across storage.sync an
   assert.equal(
     h.bridgeResult.bridge.getSettings().shader,
     "singularity",
-    "Must hydrate fresher storage.local settings over stale storage.sync"
+    "Must hydrate fresher storage.local settings over stale storage.sync",
   );
 
   // Valid storage.onChanged update propagates through authenticated channel
@@ -343,9 +383,14 @@ Deno.test("GET_TAB_STATUS awaits a fresh STATUS_UPDATE from MAIN world instead o
           {
             source: SHADER_AVATAR_MSG_SOURCE,
             type: "STATUS_UPDATE",
-            payload: { installed: true, enabled: true, shader: "singularity", activeVideoSessions: 1 },
+            payload: {
+              installed: true,
+              enabled: true,
+              shader: "singularity",
+              activeVideoSessions: 1,
+            },
           },
-          "*"
+          "*",
         );
       }, 10);
     }
@@ -361,7 +406,8 @@ Deno.test("GET_TAB_STATUS awaits a fresh STATUS_UPDATE from MAIN world instead o
 });
 
 Deno.test("content-script relays CUSTOM_SHADER_UPDATE from storage.local while rejecting forged MAIN-world updates and never exposing LLM config", async () => {
-  const customGlsl = "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.3,0.8,1.0,1.0);}";
+  const customGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.3,0.8,1.0,1.0);}";
   const h = createHarness({
     bootBridge: false,
     localData: {
@@ -377,7 +423,7 @@ Deno.test("content-script relays CUSTOM_SHADER_UPDATE from storage.local while r
   assert.equal(
     h.postedMessages.some((m) => JSON.stringify(m).includes("sk-must-not-leak")),
     false,
-    "LLM API key must never be posted to MAIN world"
+    "LLM API key must never be posted to MAIN world",
   );
 
   // storage.onChanged for shaderAvatarCustomShader relays update
@@ -388,7 +434,9 @@ Deno.test("content-script relays CUSTOM_SHADER_UPDATE from storage.local while r
     },
   });
   await new Promise((r) => setTimeout(r, 10));
-  const updatedCustom = [...h.postedMessages].reverse().find((m) => m.type === "CUSTOM_SHADER_UPDATE");
+  const updatedCustom = [...h.postedMessages].reverse().find((m) =>
+    m.type === "CUSTOM_SHADER_UPDATE"
+  );
   assert.equal(updatedCustom?.payload?.glsl, nextGlsl);
 
   // Forged MAIN-world CUSTOM_SHADER_UPDATE without session token is rejected by page-bridge
@@ -400,7 +448,7 @@ Deno.test("content-script relays CUSTOM_SHADER_UPDATE from storage.local while r
       type: "CUSTOM_SHADER_UPDATE",
       payload: { glsl: customGlsl },
     },
-    "*"
+    "*",
   );
   await new Promise((r) => setTimeout(r, 10));
   // If forged update were accepted, customShaderSource would update and emit status; verify no crash and token required
@@ -438,7 +486,7 @@ Deno.test("content-script deduplicates identical _updatedAt echoes across storag
   assert.equal(
     countSettingsUpdates() - initialCount,
     1,
-    "Duplicate _updatedAt storage.onChanged echo must emit only 1 SETTINGS_UPDATE"
+    "Duplicate _updatedAt storage.onChanged echo must emit only 1 SETTINGS_UPDATE",
   );
   assert.equal(h.bridgeResult.bridge.getSettings().enabled, false);
 
@@ -485,7 +533,7 @@ Deno.test("late SETTINGS_REQUEST still forces hydration for same _updatedAt and 
 
   // Payloads lacking _updatedAt (stamp === 0) must still relay safely
   const updatesBeforeNoStamp = [...h.postedMessages, ...h.portMessages].filter(
-    (m) => m.type === "SETTINGS_UPDATE"
+    (m) => m.type === "SETTINGS_UPDATE",
   ).length;
   h.triggerStorageChange({
     shaderAvatarSettings: {
@@ -494,7 +542,7 @@ Deno.test("late SETTINGS_REQUEST still forces hydration for same _updatedAt and 
   });
   await new Promise((r) => setTimeout(r, 10));
   const updatesAfterNoStamp = [...h.postedMessages, ...h.portMessages].filter(
-    (m) => m.type === "SETTINGS_UPDATE"
+    (m) => m.type === "SETTINGS_UPDATE",
   ).length;
   assert.equal(updatesAfterNoStamp - updatesBeforeNoStamp, 1);
   assert.equal(lateBridge.bridge?.getSettings().enabled, true);

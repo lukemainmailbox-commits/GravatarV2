@@ -66,7 +66,7 @@ export function initAudioTexture(gl, width = AUDIO_TEX_WIDTH) {
     0,
     gl.RED,
     gl.UNSIGNED_BYTE,
-    initial
+    initial,
   );
 
   return tex;
@@ -95,7 +95,7 @@ export function uploadAudioTexture(gl, tex, buffer, width = AUDIO_TEX_WIDTH) {
     2,
     gl.RED,
     gl.UNSIGNED_BYTE,
-    buffer
+    buffer,
   );
 }
 

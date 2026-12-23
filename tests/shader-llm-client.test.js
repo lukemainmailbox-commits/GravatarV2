@@ -5,10 +5,7 @@ import {
   refineShaderPrompt,
   testLlmConnection,
 } from "../src/llm/shader-llm-client.js";
-import {
-  PROMPT_REFINEMENT_SYSTEM_PROMPT,
-  SHADER_SYSTEM_PROMPT,
-} from "../src/llm/shader-prompt.js";
+import { PROMPT_REFINEMENT_SYSTEM_PROMPT, SHADER_SYSTEM_PROMPT } from "../src/llm/shader-prompt.js";
 
 const VALID_SHADER = `#version 300 es
 precision highp float;
@@ -25,34 +22,40 @@ Deno.test("buildProviderRequest constructs requests for Gemini, OpenAI, Anthropi
 
   const gem = buildProviderRequest(
     { provider: "gemini", apiKey: "gem-key", model: "gemini-3.5-flash-lite" },
-    msgs
+    msgs,
   );
-  assert.match(gem.url, /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/);
+  assert.match(
+    gem.url,
+    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/,
+  );
   assert.equal(/** @type {any} */ (gem.init.headers)["x-goog-api-key"], "gem-key");
 
   const gemMigrated = buildProviderRequest(
     { provider: "gemini", apiKey: "gem-key", model: "gemini-2.5-flash" },
-    msgs
+    msgs,
   );
-  assert.match(gemMigrated.url, /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/);
+  assert.match(
+    gemMigrated.url,
+    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/,
+  );
 
   const oai = buildProviderRequest(
     { provider: "openai", apiKey: "oai-key", model: "gpt-4o-mini" },
-    msgs
+    msgs,
   );
   assert.equal(oai.url, "https://api.openai.com/v1/chat/completions");
   assert.equal(/** @type {any} */ (oai.init.headers).Authorization, "Bearer oai-key");
 
   const ant = buildProviderRequest(
     { provider: "anthropic", apiKey: "ant-key", model: "claude-3-5-sonnet-latest" },
-    msgs
+    msgs,
   );
   assert.equal(ant.url, "https://api.anthropic.com/v1/messages");
   assert.equal(/** @type {any} */ (ant.init.headers)["x-api-key"], "ant-key");
 
   const ollama = buildProviderRequest(
     { provider: "custom", endpointUrl: "http://localhost:11434/v1", model: "llama3.1", apiKey: "" },
-    msgs
+    msgs,
   );
   assert.equal(ollama.url, "http://localhost:11434/v1/chat/completions");
   assert.equal(/** @type {any} */ (ollama.init.headers).Authorization, undefined);
@@ -61,11 +64,15 @@ Deno.test("buildProviderRequest constructs requests for Gemini, OpenAI, Anthropi
 Deno.test("buildProviderRequest rejects missing API keys for cloud providers and insecure non-localhost HTTP", () => {
   assert.throws(
     () => buildProviderRequest({ provider: "gemini", apiKey: "" }, { system: "s", user: "u" }),
-    /API key/i
+    /API key/i,
   );
   assert.throws(
-    () => buildProviderRequest({ provider: "custom", endpointUrl: "http://example.com/v1" }, { system: "s", user: "u" }),
-    /https:\/\//i
+    () =>
+      buildProviderRequest({ provider: "custom", endpointUrl: "http://example.com/v1" }, {
+        system: "s",
+        user: "u",
+      }),
+    /https:\/\//i,
   );
 });
 
@@ -74,7 +81,9 @@ Deno.test("generateShader handles happy path for all providers and strips markdo
     {
       provider: "gemini",
       apiKey: "k1",
-      body: { candidates: [{ content: { parts: [{ text: "```glsl\n" + VALID_SHADER + "\n```" }] } }] },
+      body: {
+        candidates: [{ content: { parts: [{ text: "```glsl\n" + VALID_SHADER + "\n```" }] } }],
+      },
     },
     {
       provider: "openai",
@@ -117,7 +126,8 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const authRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
-    fetchFn: async () => new Response(JSON.stringify({ error: { message: "Bad key" } }), { status: 401 }),
+    fetchFn: async () =>
+      new Response(JSON.stringify({ error: { message: "Bad key" } }), { status: 401 }),
   });
   assert.equal(authRes.ok, false);
   if (!authRes.ok) assert.equal(authRes.code, "AUTH");
@@ -125,7 +135,8 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const rateRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
-    fetchFn: async () => new Response(JSON.stringify({ error: { message: "Slow down" } }), { status: 429 }),
+    fetchFn: async () =>
+      new Response(JSON.stringify({ error: { message: "Slow down" } }), { status: 429 }),
   });
   assert.equal(rateRes.ok, false);
   if (!rateRes.ok) assert.equal(rateRes.code, "RATE_LIMIT");
@@ -133,7 +144,8 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const errRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
-    fetchFn: async () => new Response(JSON.stringify({ error: { message: "Server down" } }), { status: 500 }),
+    fetchFn: async () =>
+      new Response(JSON.stringify({ error: { message: "Server down" } }), { status: 500 }),
   });
   assert.equal(errRes.ok, false);
   if (!errRes.ok) assert.equal(errRes.code, "HTTP_ERROR");
@@ -159,7 +171,8 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const emptyRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
-    fetchFn: async () => new Response(JSON.stringify({ choices: [{ message: { content: "" } }] }), { status: 200 }),
+    fetchFn: async () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: "" } }] }), { status: 200 }),
   });
   assert.equal(emptyRes.ok, false);
   if (!emptyRes.ok) assert.equal(emptyRes.code, "EMPTY_RESPONSE");
@@ -168,7 +181,9 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
     config: baseCfg,
     prompt: "Neon owl",
     fetchFn: async () =>
-      new Response(JSON.stringify({ choices: [{ message: { content: "void main() {}" } }] }), { status: 200 }),
+      new Response(JSON.stringify({ choices: [{ message: { content: "void main() {}" } }] }), {
+        status: 200,
+      }),
   });
   assert.equal(badGlslRes.ok, false);
   if (!badGlslRes.ok) {
@@ -286,7 +301,9 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
     config: baseCfg,
     prompt: "Fox",
     fetchFn: async () =>
-      new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), { status: 200 }),
+      new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
+        status: 200,
+      }),
   });
   assert.equal(glslResp.ok, false);
   if (!glslResp.ok) assert.equal(glslResp.code, "INVALID_REFINED_PROMPT");
@@ -360,7 +377,9 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
         const body = JSON.parse(String(init?.body ?? "{}"));
         bodies.push(body);
         const text = bodies.length === 1 ? brief : VALID_SHADER;
-        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), { status: 200 });
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
       },
     });
     assert.equal(res.ok, true);
@@ -370,7 +389,10 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     assert.equal(bodies[0].temperature, 0.65);
     assert.equal(bodies[1].messages[0].content, SHADER_SYSTEM_PROMPT);
     assert.equal(bodies[1].temperature, 0.35);
-    assert.match(bodies[1].messages[1].content, /<avatar_description>\nNeon fox\n<\/avatar_description>/);
+    assert.match(
+      bodies[1].messages[1].content,
+      /<avatar_description>\nNeon fox\n<\/avatar_description>/,
+    );
     assert.match(bodies[1].messages[1].content, /<refined_prompt>\nBold cybernetic fox mask/);
     if (res.ok) assert.equal(res.refinedPrompt, brief);
   }
@@ -384,7 +406,9 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
       fetchFn: async () => {
         calls++;
         const text = calls === 1 ? brief : "void main() {}";
-        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), { status: 200 });
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
       },
     });
     assert.equal(res.ok, false);
@@ -404,7 +428,9 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
         const body = JSON.parse(String(init?.body ?? "{}"));
         bodies.push(body);
         const text = bodies.length === 1 ? badStage1 : VALID_SHADER;
-        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), { status: 200 });
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
       },
     });
     assert.equal(res.ok, true);
@@ -415,11 +441,36 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
 
   // 4. Fatal Stage 1 errors stop immediately after 1 call (0 for missing API key / CONFIG_ERROR)
   const fatalCases = [
-    { config: { provider: "openai", apiKey: "" }, expectedCode: "CONFIG_ERROR", expectedCalls: 0, fn: async () => new Response("{}", { status: 200 }) },
-    { config: baseCfg, expectedCode: "AUTH", expectedCalls: 1, fn: async () => new Response(JSON.stringify({ error: { message: "bad" } }), { status: 401 }) },
-    { config: baseCfg, expectedCode: "RATE_LIMIT", expectedCalls: 1, fn: async () => new Response(JSON.stringify({ error: { message: "slow" } }), { status: 429 }) },
-    { config: baseCfg, expectedCode: "HTTP_ERROR", expectedCalls: 1, fn: async () => new Response(JSON.stringify({ error: { message: "err" } }), { status: 500 }) },
-    { config: baseCfg, expectedCode: "INVALID_RESPONSE", expectedCalls: 1, fn: async () => new Response("{bad", { status: 200 }) },
+    {
+      config: { provider: "openai", apiKey: "" },
+      expectedCode: "CONFIG_ERROR",
+      expectedCalls: 0,
+      fn: async () => new Response("{}", { status: 200 }),
+    },
+    {
+      config: baseCfg,
+      expectedCode: "AUTH",
+      expectedCalls: 1,
+      fn: async () => new Response(JSON.stringify({ error: { message: "bad" } }), { status: 401 }),
+    },
+    {
+      config: baseCfg,
+      expectedCode: "RATE_LIMIT",
+      expectedCalls: 1,
+      fn: async () => new Response(JSON.stringify({ error: { message: "slow" } }), { status: 429 }),
+    },
+    {
+      config: baseCfg,
+      expectedCode: "HTTP_ERROR",
+      expectedCalls: 1,
+      fn: async () => new Response(JSON.stringify({ error: { message: "err" } }), { status: 500 }),
+    },
+    {
+      config: baseCfg,
+      expectedCode: "INVALID_RESPONSE",
+      expectedCalls: 1,
+      fn: async () => new Response("{bad", { status: 200 }),
+    },
     {
       config: baseCfg,
       expectedCode: "NETWORK",
@@ -465,7 +516,9 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
       fetchFn: async () => {
         calls++;
         ac.abort();
-        return new Response(JSON.stringify({ choices: [{ message: { content: brief } }] }), { status: 200 });
+        return new Response(JSON.stringify({ choices: [{ message: { content: brief } }] }), {
+          status: 200,
+        });
       },
     });
     assert.equal(res.ok, false);
@@ -489,7 +542,9 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
       },
       fetchFn: async (_url, init) => {
         bodies.push(JSON.parse(String(init?.body ?? "{}")));
-        return new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), { status: 200 });
+        return new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
+          status: 200,
+        });
       },
     });
     assert.equal(res.ok, true);
@@ -510,7 +565,9 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
       onStageChange: (stage) => stages.push(stage),
       fetchFn: async (_url, init) => {
         bodies.push(JSON.parse(String(init?.body ?? "{}")));
-        return new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), { status: 200 });
+        return new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
+          status: 200,
+        });
       },
     });
     assert.equal(res.ok, true);

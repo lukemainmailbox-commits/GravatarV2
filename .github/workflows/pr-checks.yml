@@ -25,6 +25,12 @@ jobs:
         with:
           deno-version: v2.x
 
+      - name: Check code formatting
+        run: deno fmt --check
+
+      - name: Lint code
+        run: deno lint
+
       - name: Build project
         run: ./build.sh
 

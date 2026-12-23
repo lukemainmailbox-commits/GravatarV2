@@ -1,9 +1,5 @@
 import { createPwaController } from "./pwa-register.js";
-import {
-  STORE_LISTINGS,
-  detectBrowserTarget,
-  resolveStoreAction,
-} from "./site-config.js";
+import { detectBrowserTarget, resolveStoreAction, STORE_LISTINGS } from "./site-config.js";
 
 /**
  * @typedef {import("./site-config.js").BrowserTarget} BrowserTarget
@@ -81,8 +77,7 @@ function resolveNavPageId(pathname) {
  */
 export function markActiveNavLink(options = {}) {
   const doc = options.documentObj ?? (typeof document !== "undefined" ? document : null);
-  const pathname =
-    options.pathname ?? (typeof location !== "undefined" ? location.pathname : "/");
+  const pathname = options.pathname ?? (typeof location !== "undefined" ? location.pathname : "/");
   const activePage = resolveNavPageId(pathname);
 
   const links = doc?.querySelectorAll?.("[data-nav-page]") ?? [];
@@ -238,10 +233,9 @@ export function wireSitePwaHeader(options = {}) {
   const updateBtn = options.updateBtn ?? null;
   const announce = typeof options.announce === "function" ? options.announce : () => {};
   const nav = options.navigatorObj ?? (typeof navigator !== "undefined" ? navigator : null);
-  const createController =
-    typeof options.createPwaControllerFn === "function"
-      ? options.createPwaControllerFn
-      : createPwaController;
+  const createController = typeof options.createPwaControllerFn === "function"
+    ? options.createPwaControllerFn
+    : createPwaController;
 
   let prevState = {
     offlineReady: false,

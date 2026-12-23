@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  markActiveNavLink,
-  renderInstallCards,
-  wireSitePwaHeader,
-} from "../src/site-ui.js";
+import { markActiveNavLink, renderInstallCards, wireSitePwaHeader } from "../src/site-ui.js";
 
 function createClassList() {
   const set = new Set();
@@ -179,7 +175,7 @@ Deno.test("markActiveNavLink safely handles missing document or nav links", () =
       documentObj: { querySelectorAll: () => [] },
       pathname: "/privacy.html",
     }),
-    "privacy"
+    "privacy",
   );
 });
 
@@ -248,7 +244,7 @@ Deno.test("renderInstallCards renders all 4 marketplaces, highlights detected br
   assert.equal(container.children.length, 4);
 
   const recommended = container.children.filter(
-    (card) => card.getAttribute("data-recommended") === "true"
+    (card) => card.getAttribute("data-recommended") === "true",
   );
   assert.equal(recommended.length, 1);
   assert.equal(recommended[0].getAttribute("data-store-id"), "firefox");
@@ -266,7 +262,7 @@ Deno.test("renderInstallCards renders all 4 marketplaces, highlights detected br
   assert.match(heroCta.textContent, /Firefox Add-ons/i);
 
   const comingSoonCard = container.children.find(
-    (card) => card.getAttribute("data-store-id") === "chrome"
+    (card) => card.getAttribute("data-store-id") === "chrome",
   );
   assert.match(collectText(comingSoonCard), /Coming Soon/i);
   const chromeLink = findAll(comingSoonCard, (n) => n.tagName === "A")[0];
@@ -298,7 +294,7 @@ Deno.test("renderInstallCards handles unknown browser target and missing DOM con
 
   assert.equal(
     renderInstallCards({ container: null, heroCta: null, documentObj: null }).rendered,
-    false
+    false,
   );
 });
 

@@ -7,7 +7,8 @@ export const DEFAULT_GECKO_ID = "shader-avatar@shaderavatar.app";
 export const MIN_FIREFOX_VERSION = "140.0";
 
 const GECKO_EMAIL_ID_RE = /^[a-zA-Z0-9\-._]+@[a-zA-Z0-9\-._]+\.[a-zA-Z0-9\-._]+$/;
-const GECKO_UUID_ID_RE = /^\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}$/;
+const GECKO_UUID_ID_RE =
+  /^\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}$/;
 const VERSION_RE = /^\d+(?:\.\d+)*$/;
 
 function wsUrl(relPath) {
@@ -89,7 +90,7 @@ async function collectFiles(dirUrl, prefix = "") {
 export async function auditExtensionForFirefox(
   relFiles,
   baseDirUrl = wsUrl("dist/firefox/web-extension/"),
-  readTextFile = (rel) => Deno.readTextFile(new URL(rel, baseDirUrl))
+  readTextFile = (rel) => Deno.readTextFile(new URL(rel, baseDirUrl)),
 ) {
   const fileSet = new Set(relFiles);
   if (!fileSet.has("manifest.json")) {
@@ -101,7 +102,9 @@ export async function auditExtensionForFirefox(
   if (manifest.manifest_version !== 3) {
     throw new Error("Firefox Audit: manifest_version must be 3.");
   }
-  if (typeof manifest.name !== "string" || manifest.name.length === 0 || manifest.name.length > 75) {
+  if (
+    typeof manifest.name !== "string" || manifest.name.length === 0 || manifest.name.length > 75
+  ) {
     throw new Error("Firefox Audit: manifest.name must be 1..75 characters.");
   }
   if (
@@ -113,11 +116,15 @@ export async function auditExtensionForFirefox(
   }
   const csp = manifest.content_security_policy?.extension_pages ?? "";
   if (!csp.includes("script-src 'self'")) {
-    throw new Error("Firefox Audit: content_security_policy.extension_pages must enforce script-src 'self'.");
+    throw new Error(
+      "Firefox Audit: content_security_policy.extension_pages must enforce script-src 'self'.",
+    );
   }
 
   if (manifest.background?.service_worker !== undefined) {
-    throw new Error("Firefox Audit: background.service_worker must not be present; use background.scripts.");
+    throw new Error(
+      "Firefox Audit: background.service_worker must not be present; use background.scripts.",
+    );
   }
   if (
     !Array.isArray(manifest.background?.scripts) ||
@@ -135,11 +142,15 @@ export async function auditExtensionForFirefox(
     throw new Error("Firefox Audit: browser_specific_settings.gecko.id is missing or invalid.");
   }
   if (typeof gecko.strict_min_version !== "string" || !VERSION_RE.test(gecko.strict_min_version)) {
-    throw new Error("Firefox Audit: browser_specific_settings.gecko.strict_min_version is missing or invalid.");
+    throw new Error(
+      "Firefox Audit: browser_specific_settings.gecko.strict_min_version is missing or invalid.",
+    );
   }
   const minMajor = Number(gecko.strict_min_version.split(".")[0]);
   if (!Number.isFinite(minMajor) || minMajor < 140) {
-    throw new Error("Firefox Audit: browser_specific_settings.gecko.strict_min_version must be >= 140.0.");
+    throw new Error(
+      "Firefox Audit: browser_specific_settings.gecko.strict_min_version must be >= 140.0.",
+    );
   }
   const requiredData = gecko.data_collection_permissions?.required;
   if (
@@ -147,13 +158,17 @@ export async function auditExtensionForFirefox(
     requiredData.length === 0 ||
     !requiredData.every((item) => typeof item === "string" && item.length > 0)
   ) {
-    throw new Error("Firefox Audit: browser_specific_settings.gecko.data_collection_permissions.required is missing or empty.");
+    throw new Error(
+      "Firefox Audit: browser_specific_settings.gecko.data_collection_permissions.required is missing or empty.",
+    );
   }
 
   const referenced = [];
   if (manifest.icons) referenced.push(...Object.values(manifest.icons));
   if (manifest.action?.default_popup) referenced.push(manifest.action.default_popup);
-  if (manifest.action?.default_icon) referenced.push(...Object.values(manifest.action.default_icon));
+  if (manifest.action?.default_icon) {
+    referenced.push(...Object.values(manifest.action.default_icon));
+  }
   if (manifest.options_ui?.page) referenced.push(manifest.options_ui.page);
   referenced.push(...manifest.background.scripts);
 
@@ -163,9 +178,12 @@ export async function auditExtensionForFirefox(
         throw new Error("Firefox Audit: content_scripts entry is missing matches.");
       }
       for (const pattern of cs.matches) {
-        const isAllowedLocalhost = pattern === "http://localhost/*" || pattern === "http://127.0.0.1/*";
+        const isAllowedLocalhost = pattern === "http://localhost/*" ||
+          pattern === "http://127.0.0.1/*";
         if (!pattern.startsWith("https://") && !isAllowedLocalhost) {
-          throw new Error(`Firefox Audit: insecure content_scripts match pattern "${pattern}" (HTTPS or localhost only).`);
+          throw new Error(
+            `Firefox Audit: insecure content_scripts match pattern "${pattern}" (HTTPS or localhost only).`,
+          );
         }
       }
       if (Array.isArray(cs.js)) referenced.push(...cs.js);
@@ -186,7 +204,10 @@ export async function auditExtensionForFirefox(
   ];
   const forbiddenHtml = [
     { re: /<script(?![^>]*\bsrc=)[^>]*>/i, label: "inline <script> block" },
-    { re: /<(?:script|link)\b[^>]*\b(?:src|href)\s*=\s*["']https?:\/\//i, label: "remote script/stylesheet URL" },
+    {
+      re: /<(?:script|link)\b[^>]*\b(?:src|href)\s*=\s*["']https?:\/\//i,
+      label: "remote script/stylesheet URL",
+    },
   ];
 
   for (const rel of relFiles) {
@@ -240,7 +261,7 @@ export async function buildFirefoxExtension(options = {}) {
   const firefoxManifest = createFirefoxManifest(chromeManifest, options);
   await Deno.writeTextFile(
     new URL("manifest.json", outDirUrl),
-    JSON.stringify(firefoxManifest, null, 2) + "\n"
+    JSON.stringify(firefoxManifest, null, 2) + "\n",
   );
 
   const firefoxFiles = await collectFiles(outDirUrl);
@@ -277,11 +298,11 @@ export async function buildFirefoxExtension(options = {}) {
 
   await Deno.writeTextFile(
     wsUrl("dist/firefox/release-manifest.json"),
-    JSON.stringify(releaseManifest, null, 2) + "\n"
+    JSON.stringify(releaseManifest, null, 2) + "\n",
   );
 
   console.log(
-    `Built ${xpiRelPath} (${xpiBytes.length} bytes, ${entriesMeta.length} entries, min Firefox ${releaseManifest.minFirefoxVersion}).`
+    `Built ${xpiRelPath} (${xpiBytes.length} bytes, ${entriesMeta.length} entries, min Firefox ${releaseManifest.minFirefoxVersion}).`,
   );
   return { version, xpiFile: xpiRelPath, entryCount: entriesMeta.length };
 }

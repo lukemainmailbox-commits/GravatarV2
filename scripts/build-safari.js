@@ -114,7 +114,7 @@ export async function buildSafariWebExtension() {
   const safariManifest = createSafariManifest(chromeManifest);
   await Deno.writeTextFile(
     new URL("manifest.json", outDirUrl),
-    JSON.stringify(safariManifest, null, 2) + "\n"
+    JSON.stringify(safariManifest, null, 2) + "\n",
   );
 
   // Generate 256px and 512px Retina PNG icons for Safari & macOS/iOS app container
@@ -146,11 +146,11 @@ export async function buildSafariWebExtension() {
 
   await Deno.writeTextFile(
     wsUrl("dist/safari/release-manifest.json"),
-    JSON.stringify(releaseManifest, null, 2) + "\n"
+    JSON.stringify(releaseManifest, null, 2) + "\n",
   );
 
   console.log(
-    `Built dist/safari/web-extension/ (${entries.length} files, min Safari ${releaseManifest.minSafariVersion}).`
+    `Built dist/safari/web-extension/ (${entries.length} files, min Safari ${releaseManifest.minSafariVersion}).`,
   );
   return { version, fileCount: entries.length };
 }
@@ -172,7 +172,8 @@ export async function buildSafariWebExtension() {
  */
 export async function convertSafariXcodeProject(options = {}) {
   const rootUrl = options.rootUrl ?? ROOT_URL;
-  const webExtPath = options.webExtDir ?? fileURLToPath(new URL("dist/safari/web-extension", rootUrl));
+  const webExtPath = options.webExtDir ??
+    fileURLToPath(new URL("dist/safari/web-extension", rootUrl));
   const projectLocation = options.projectLocation ?? fileURLToPath(new URL("safari", rootUrl));
   const appName = options.appName ?? "Shader Avatar";
   const bundleIdentifier = options.bundleIdentifier ?? "com.shaderavatar.extension";
@@ -210,7 +211,7 @@ export async function convertSafariXcodeProject(options = {}) {
   ]);
   if (!out.success) {
     throw new Error(
-      `safari-web-extension-converter failed (exit ${out.code}):\n${out.stdout}\n${out.stderr}`
+      `safari-web-extension-converter failed (exit ${out.code}):\n${out.stdout}\n${out.stderr}`,
     );
   }
   console.log(`Generated Safari Xcode project at ${projectLocation}/${appName}/`);

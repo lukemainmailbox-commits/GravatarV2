@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import {
   CAMERA_BLEND_MODES,
-  initCameraTexture,
-  uploadCameraTexture,
-  ensureCameraTextureMipmaps,
   clearCameraTexture,
-  createShaderLayerTarget,
-  resizeShaderLayerTarget,
   computeFrameCameraUniforms,
+  createShaderLayerTarget,
+  ensureCameraTextureMipmaps,
+  initCameraTexture,
+  resizeShaderLayerTarget,
+  uploadCameraTexture,
 } from "../src/camera-gpu.js";
 
 function createMockGL() {
@@ -76,13 +76,29 @@ Deno.test("initCameraTexture allocates a 1x1 RGBA texture on TEXTURE1 without mu
   assert.ok(tex !== null);
 
   assert.ok(calls.some((c) => c.fn === "activeTexture" && c.unit === gl.TEXTURE1));
-  assert.ok(calls.some((c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_WRAP_S && c.param === gl.CLAMP_TO_EDGE));
-  assert.ok(calls.some((c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_WRAP_T && c.param === gl.CLAMP_TO_EDGE));
-  assert.ok(calls.some((c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER && c.param === gl.LINEAR));
-  assert.ok(calls.some((c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_MAG_FILTER && c.param === gl.LINEAR));
+  assert.ok(
+    calls.some((c) =>
+      c.fn === "texParameteri" && c.pname === gl.TEXTURE_WRAP_S && c.param === gl.CLAMP_TO_EDGE
+    ),
+  );
+  assert.ok(
+    calls.some((c) =>
+      c.fn === "texParameteri" && c.pname === gl.TEXTURE_WRAP_T && c.param === gl.CLAMP_TO_EDGE
+    ),
+  );
+  assert.ok(
+    calls.some((c) =>
+      c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER && c.param === gl.LINEAR
+    ),
+  );
+  assert.ok(
+    calls.some((c) =>
+      c.fn === "texParameteri" && c.pname === gl.TEXTURE_MAG_FILTER && c.param === gl.LINEAR
+    ),
+  );
   assert.ok(
     !calls.some((c) => c.fn === "pixelStorei" && c.pname === gl.UNPACK_FLIP_Y_WEBGL),
-    "must not mutate global UNPACK_FLIP_Y_WEBGL state (would flip audio texture rows)"
+    "must not mutate global UNPACK_FLIP_Y_WEBGL state (would flip audio texture rows)",
   );
 
   const imgCall = calls.find((c) => c.fn === "texImage2D");
@@ -96,8 +112,14 @@ Deno.test("uploadCameraTexture skips unready video elements and uploads ready fr
   const fakeTex = { id: "cam-tex" };
 
   assert.equal(uploadCameraTexture(gl, fakeTex, null), false);
-  assert.equal(uploadCameraTexture(gl, fakeTex, { readyState: 1, videoWidth: 1280, videoHeight: 720 }), false);
-  assert.equal(uploadCameraTexture(gl, fakeTex, { readyState: 4, videoWidth: 0, videoHeight: 0 }), false);
+  assert.equal(
+    uploadCameraTexture(gl, fakeTex, { readyState: 1, videoWidth: 1280, videoHeight: 720 }),
+    false,
+  );
+  assert.equal(
+    uploadCameraTexture(gl, fakeTex, { readyState: 4, videoWidth: 0, videoHeight: 0 }),
+    false,
+  );
   assert.equal(calls.length, 0);
 
   const readyVideo = { readyState: 4, videoWidth: 1280, videoHeight: 720 };
@@ -115,10 +137,15 @@ Deno.test("uploadCameraTexture skips unready video elements and uploads ready fr
     gl.UNSIGNED_BYTE,
     readyVideo,
   ]);
-  assert.ok(!calls.some((c) => c.fn === "generateMipmap"), "must skip generateMipmap when blur is off");
   assert.ok(
-    calls.some((c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER && c.param === gl.LINEAR),
-    "must use LINEAR min filter when blur is off"
+    !calls.some((c) => c.fn === "generateMipmap"),
+    "must skip generateMipmap when blur is off",
+  );
+  assert.ok(
+    calls.some((c) =>
+      c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER && c.param === gl.LINEAR
+    ),
+    "must use LINEAR min filter when blur is off",
   );
 
   // With generateMipmap=true (Blur Camera enabled), switches to trilinear filtering and generates mipmaps
@@ -127,13 +154,15 @@ Deno.test("uploadCameraTexture skips unready video elements and uploads ready fr
   const blurCalls = calls.slice(beforeBlur);
   assert.ok(
     blurCalls.some(
-      (c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER && c.param === gl.LINEAR_MIPMAP_LINEAR
+      (c) =>
+        c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER &&
+        c.param === gl.LINEAR_MIPMAP_LINEAR,
     ),
-    "must switch to LINEAR_MIPMAP_LINEAR when blur mipmaps are requested"
+    "must switch to LINEAR_MIPMAP_LINEAR when blur mipmaps are requested",
   );
   assert.ok(
     blurCalls.some((c) => c.fn === "generateMipmap" && c.target === gl.TEXTURE_2D),
-    "must call generateMipmap(TEXTURE_2D) when blur is enabled"
+    "must call generateMipmap(TEXTURE_2D) when blur is enabled",
   );
 });
 
@@ -258,10 +287,15 @@ Deno.test("createShaderLayerTarget and resizeShaderLayerTarget support explicit 
 
   const beforeResize = calls.length;
   assert.equal(resizeShaderLayerTarget(gl, target, 1280, 720), true);
-  assert.ok(calls.slice(beforeResize).some((c) => c.fn === "activeTexture" && c.unit === gl.TEXTURE3));
+  assert.ok(
+    calls.slice(beforeResize).some((c) => c.fn === "activeTexture" && c.unit === gl.TEXTURE3),
+  );
 
   assert.equal(resizeShaderLayerTarget(gl, null, 1280, 720), false);
-  assert.equal(resizeShaderLayerTarget(gl, { texture: null, width: 10, height: 10 }, 20, 20), false);
+  assert.equal(
+    resizeShaderLayerTarget(gl, { texture: null, width: 10, height: 10 }, 20, 20),
+    false,
+  );
 });
 
 Deno.test("clearCameraTexture resets TEXTURE1 to a 1x1 black pixel and returns false when tex is null", () => {
@@ -273,7 +307,9 @@ Deno.test("clearCameraTexture resets TEXTURE1 to a 1x1 black pixel and returns f
   assert.equal(clearCameraTexture(gl, fakeTex), true);
   assert.ok(calls.some((c) => c.fn === "activeTexture" && c.unit === gl.TEXTURE1));
   assert.ok(
-    calls.some((c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER && c.param === gl.LINEAR)
+    calls.some((c) =>
+      c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER && c.param === gl.LINEAR
+    ),
   );
   const imgCall = calls.find((c) => c.fn === "texImage2D");
   assert.ok(imgCall);
@@ -291,22 +327,26 @@ Deno.test("ensureCameraTextureMipmaps generates mipmaps on TEXTURE1 without texI
   assert.equal(ensureCameraTextureMipmaps(null, fakeTex), false);
   assert.equal(
     ensureCameraTextureMipmaps({ ...gl, generateMipmap: undefined }, fakeTex),
-    false
+    false,
   );
   assert.equal(calls.length, 0);
 
   assert.equal(ensureCameraTextureMipmaps(gl, fakeTex), true);
   assert.ok(calls.some((c) => c.fn === "activeTexture" && c.unit === gl.TEXTURE1));
-  assert.ok(calls.some((c) => c.fn === "bindTexture" && c.target === gl.TEXTURE_2D && c.tex === fakeTex));
+  assert.ok(
+    calls.some((c) => c.fn === "bindTexture" && c.target === gl.TEXTURE_2D && c.tex === fakeTex),
+  );
   assert.ok(
     calls.some(
-      (c) => c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER && c.param === gl.LINEAR_MIPMAP_LINEAR
-    )
+      (c) =>
+        c.fn === "texParameteri" && c.pname === gl.TEXTURE_MIN_FILTER &&
+        c.param === gl.LINEAR_MIPMAP_LINEAR,
+    ),
   );
   assert.ok(calls.some((c) => c.fn === "generateMipmap" && c.target === gl.TEXTURE_2D));
   assert.equal(
     calls.some((c) => c.fn === "texImage2D"),
     false,
-    "ensureCameraTextureMipmaps must not upload new pixels via texImage2D"
+    "ensureCameraTextureMipmaps must not upload new pixels via texImage2D",
   );
 });

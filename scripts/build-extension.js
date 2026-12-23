@@ -192,7 +192,8 @@ function transformModuleToIIFE(modulePath, source, moduleVars) {
   }
 
   // 2. Strip top-level `export const|let|var|function|async function`
-  const exportDeclRe = /^export\s+(?=(?:const|let|var|async\s+function|function)\s+([A-Za-z_$][\w$]*))/gm;
+  const exportDeclRe =
+    /^export\s+(?=(?:const|let|var|async\s+function|function)\s+([A-Za-z_$][\w$]*))/gm;
   while ((m = exportDeclRe.exec(masked)) !== null) {
     const start = m.index;
     const exportPrefixLen = m[0].length;
@@ -395,7 +396,8 @@ export async function generateOrbIconPng(size) {
       // Signed distance to rounded icon square inside CWS safe padding
       const dx = Math.abs(x + 0.5 - center) - (artHalf - cornerR);
       const dy = Math.abs(y + 0.5 - center) - (artHalf - cornerR);
-      const boxDist = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - cornerR;
+      const boxDist = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) -
+        cornerR;
       const alpha = Math.max(0, Math.min(1, 0.5 - boxDist));
 
       const nx = (x + 0.5 - center) / artHalf;
@@ -462,7 +464,7 @@ export async function buildExtension() {
   }
 
   console.log(
-    `Built extension/page-bridge.js (${bundle.length} bytes), synced ${LIB_FILES.length} lib modules, and generated 4 PNG icons.`
+    `Built extension/page-bridge.js (${bundle.length} bytes), synced ${LIB_FILES.length} lib modules, and generated 4 PNG icons.`,
   );
 }
 

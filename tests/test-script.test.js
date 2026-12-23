@@ -20,22 +20,46 @@ Deno.test("test.sh runs deno test --allow-read from repo root and supports --che
   assert.match(script, /-h\|--help\)/, "test.sh must support -h and --help");
   assert.match(script, /--check\)/, "test.sh must support --check");
   assert.match(script, /--\)/, "test.sh must support -- argument separator");
-  assert.match(script, /ROOT_DIR="\$\(cd "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)" && pwd\)"/, "test.sh must resolve repo root");
+  assert.match(
+    script,
+    /ROOT_DIR="\$\(cd "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)" && pwd\)"/,
+    "test.sh must resolve repo root",
+  );
   assert.match(script, /cd "\$ROOT_DIR"/, "test.sh must run from repo root");
   assert.match(
     script,
     /deno check src\/\*\.js src\/shaders\/\*\.js src\/llm\/\*\.js src\/extension\/\*\.js scripts\/\*\.js/,
-    "test.sh --check must type-check src/ and scripts/ modules"
+    "test.sh --check must type-check src/ and scripts/ modules",
   );
-  assert.match(script, /exec deno test --allow-read "\$\{DENO_ARGS\[@\]\}"/, "test.sh must forward args to deno test --allow-read");
-  assert.match(script, /exec deno test --allow-read$/m, "test.sh must run deno test --allow-read when no extra args are given");
+  assert.match(
+    script,
+    /exec deno test --allow-read "\$\{DENO_ARGS\[@\]\}"/,
+    "test.sh must forward args to deno test --allow-read",
+  );
+  assert.match(
+    script,
+    /exec deno test --allow-read$/m,
+    "test.sh must run deno test --allow-read when no extra args are given",
+  );
 });
 
 Deno.test("test.sh handles missing deno binary and empty DENO_ARGS safely on macOS Bash 3.2", async () => {
   const script = await Deno.readTextFile(TEST_SH_URL);
 
-  assert.match(script, /if ! command -v deno >\/dev\/null 2>&1; then/, "test.sh must check for deno before running");
-  assert.match(script, /Error: 'deno' is required.*>&2/, "test.sh must report missing deno to stderr");
+  assert.match(
+    script,
+    /if ! command -v deno >\/dev\/null 2>&1; then/,
+    "test.sh must check for deno before running",
+  );
+  assert.match(
+    script,
+    /Error: 'deno' is required.*>&2/,
+    "test.sh must report missing deno to stderr",
+  );
   assert.match(script, /exit 1/, "test.sh must exit non-zero when deno is missing");
-  assert.match(script, /if \[\[ \$\{#DENO_ARGS\[@\]\} -gt 0 \]\]; then/, "test.sh must guard empty DENO_ARGS expansion");
+  assert.match(
+    script,
+    /if \[\[ \$\{#DENO_ARGS\[@\]\} -gt 0 \]\]; then/,
+    "test.sh must guard empty DENO_ARGS expansion",
+  );
 });

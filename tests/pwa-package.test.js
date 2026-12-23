@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {
-  PWA_ICON_SPECS,
   auditPagesBundle,
   auditPwa,
   collectHtmlModuleGraph,
   parseSwPrecacheAssets,
+  PWA_ICON_SPECS,
   readPngDimensions,
 } from "../scripts/build-pwa.js";
 
@@ -58,12 +58,13 @@ Deno.test("auditPwa passes on the workspace and verifies multi-page HTML, CSS, a
 
   for (const htmlFile of ["index.html", "docs.html", "privacy.html"]) {
     const html = await Deno.readTextFile(new URL(htmlFile, ROOT_URL));
-    const moduleGraph = await collectHtmlModuleGraph(html, (rel) =>
-      Deno.readTextFile(new URL(rel, ROOT_URL))
+    const moduleGraph = await collectHtmlModuleGraph(
+      html,
+      (rel) => Deno.readTextFile(new URL(rel, ROOT_URL)),
     );
     assert.ok(
       moduleGraph.includes("./src/pwa-register.js"),
-      `${htmlFile} must transitively import ./src/pwa-register.js`
+      `${htmlFile} must transitively import ./src/pwa-register.js`,
     );
     for (const modPath of moduleGraph) {
       assert.equal(precached.has(modPath), true, `Module ${modPath} must be precached in sw.js`);
@@ -102,18 +103,24 @@ Deno.test("dist/pwa/release-manifest.json matches SHA-256 checksums of staged fi
   for (const entry of manifest.files) {
     const bytes = await Deno.readFile(new URL(`dist/pwa/${entry.path}`, ROOT_URL));
     assert.equal(bytes.length, entry.size, `Size mismatch for dist/pwa/${entry.path}`);
-    assert.equal(await sha256Hex(bytes), entry.sha256, `SHA-256 mismatch for dist/pwa/${entry.path}`);
+    assert.equal(
+      await sha256Hex(bytes),
+      entry.sha256,
+      `SHA-256 mismatch for dist/pwa/${entry.path}`,
+    );
   }
 });
 
 Deno.test("auditPwa rejects missing manifest fields, absolute paths, missing icons, and uncached transitive imports", async () => {
   const baseFiles = {};
-  for (const rel of [
-    "manifest.webmanifest",
-    "index.html",
-    "sw.js",
-    ...PWA_ICON_SPECS.map((s) => s.relPath),
-  ]) {
+  for (
+    const rel of [
+      "manifest.webmanifest",
+      "index.html",
+      "sw.js",
+      ...PWA_ICON_SPECS.map((s) => s.relPath),
+    ]
+  ) {
     baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
   }
   const swText = await Deno.readTextFile(new URL("sw.js", ROOT_URL));
@@ -122,21 +129,25 @@ Deno.test("auditPwa rejects missing manifest fields, absolute paths, missing ico
     baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
   }
 
-  const goodManifest = JSON.parse(await Deno.readTextFile(new URL("manifest.webmanifest", ROOT_URL)));
+  const goodManifest = JSON.parse(
+    await Deno.readTextFile(new URL("manifest.webmanifest", ROOT_URL)),
+  );
 
   // Missing required field
   const noName = { ...goodManifest };
   delete noName.name;
   await assert.rejects(
-    () => auditPwa(createVirtualFs({ ...baseFiles, "manifest.webmanifest": JSON.stringify(noName) })),
-    /missing required field "name"/
+    () =>
+      auditPwa(createVirtualFs({ ...baseFiles, "manifest.webmanifest": JSON.stringify(noName) })),
+    /missing required field "name"/,
   );
 
   // Absolute path breaks subpath hosting
   const absStart = { ...goodManifest, start_url: "/index.html" };
   await assert.rejects(
-    () => auditPwa(createVirtualFs({ ...baseFiles, "manifest.webmanifest": JSON.stringify(absStart) })),
-    /must start with "\.\/"/
+    () =>
+      auditPwa(createVirtualFs({ ...baseFiles, "manifest.webmanifest": JSON.stringify(absStart) })),
+    /must start with "\.\/"/,
   );
 
   // Missing icon file
@@ -144,26 +155,28 @@ Deno.test("auditPwa rejects missing manifest fields, absolute paths, missing ico
   delete missingIconFiles["icons/icon-192.png"];
   await assert.rejects(
     () => auditPwa(createVirtualFs(missingIconFiles)),
-    /Missing virtual file: icons\/icon-192\.png/
+    /Missing virtual file: icons\/icon-192\.png/,
   );
 
   // Missing transitive module from PRECACHE_ASSETS
   const badSw = swText.replace(/\s*"\.\/src\/audio-analysis\.js",/, "");
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "sw.js": badSw })),
-    /audio-analysis\.js.*missing from sw\.js PRECACHE_ASSETS/
+    /audio-analysis\.js.*missing from sw\.js PRECACHE_ASSETS/,
   );
 });
 
 Deno.test("auditPwa rejects root-relative URLs and imports while allowing relative, anchor, and https links", async () => {
   const baseFiles = {};
   const swText = await Deno.readTextFile(new URL("sw.js", ROOT_URL));
-  for (const rel of [
-    "manifest.webmanifest",
-    "index.html",
-    "sw.js",
-    ...PWA_ICON_SPECS.map((s) => s.relPath),
-  ]) {
+  for (
+    const rel of [
+      "manifest.webmanifest",
+      "index.html",
+      "sw.js",
+      ...PWA_ICON_SPECS.map((s) => s.relPath),
+    ]
+  ) {
     baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
   }
   for (const asset of parseSwPrecacheAssets(swText)) {
@@ -176,7 +189,7 @@ Deno.test("auditPwa rejects root-relative URLs and imports while allowing relati
   const privacyText = new TextDecoder().decode(baseFiles["privacy.html"]);
   const allowedHtml = indexText.replace(
     "</body>",
-    '  <a href="https://example.com/docs">Docs</a>\n</body>'
+    '  <a href="https://example.com/docs">Docs</a>\n</body>',
   );
   await auditPwa(createVirtualFs({ ...baseFiles, "index.html": allowedHtml }));
 
@@ -186,9 +199,9 @@ Deno.test("auditPwa rejects root-relative URLs and imports while allowing relati
         createVirtualFs({
           ...baseFiles,
           "index.html": indexText.replace("./icons/icon-32.png", "/icons/icon-32.png"),
-        })
+        }),
       ),
-    /root-relative path "\/icons\/icon-32\.png"/
+    /root-relative path "\/icons\/icon-32\.png"/,
   );
 
   await assert.rejects(
@@ -198,45 +211,45 @@ Deno.test("auditPwa rejects root-relative URLs and imports while allowing relati
           ...baseFiles,
           "index.html": indexText.replace(
             "</body>",
-            '  <script src="/src/pwa-register.js"></script>\n</body>'
+            '  <script src="/src/pwa-register.js"></script>\n</body>',
           ),
-        })
+        }),
       ),
-    /root-relative path "\/src\/pwa-register\.js"/
+    /root-relative path "\/src\/pwa-register\.js"/,
   );
 
   const mutatedIndexImport = indexText.replace(
     'from "./src/audio-analysis.js"',
-    'from "/src/audio-analysis.js"'
+    'from "/src/audio-analysis.js"',
   );
   assert.notEqual(mutatedIndexImport, indexText);
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "index.html": mutatedIndexImport })),
-    /root-relative path "\/src\/audio-analysis\.js"/
+    /root-relative path "\/src\/audio-analysis\.js"/,
   );
 
   const mutatedDocsCss = docsText.replace("./styles/site.css", "/styles/site.css");
   assert.notEqual(mutatedDocsCss, docsText);
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "docs.html": mutatedDocsCss })),
-    /root-relative path "\/styles\/site\.css"|must start with "\.\/"/
+    /root-relative path "\/styles\/site\.css"|must start with "\.\/"/,
   );
 
   const mutatedPrivacyLink = privacyText.replace('href="./docs.html"', 'href="/docs.html"');
   assert.notEqual(mutatedPrivacyLink, privacyText);
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "privacy.html": mutatedPrivacyLink })),
-    /root-relative path "\/docs\.html"/
+    /root-relative path "\/docs\.html"/,
   );
 
   const mutatedDocsImport = docsText.replace(
     'from "./src/docs-search.js"',
-    'from "/src/docs-search.js"'
+    'from "/src/docs-search.js"',
   );
   assert.notEqual(mutatedDocsImport, docsText);
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "docs.html": mutatedDocsImport })),
-    /root-relative path "\/src\/docs-search\.js"/
+    /root-relative path "\/src\/docs-search\.js"/,
   );
 
   const pwaRegText = new TextDecoder().decode(baseFiles["src/pwa-register.js"]);
@@ -246,24 +259,26 @@ Deno.test("auditPwa rejects root-relative URLs and imports while allowing relati
         createVirtualFs({
           ...baseFiles,
           "src/pwa-register.js": `import "/src/audio-analysis.js";\n${pwaRegText}`,
-        })
+        }),
       ),
-    /root-relative path "\/src\/audio-analysis\.js"/
+    /root-relative path "\/src\/audio-analysis\.js"/,
   );
 });
 
 Deno.test("auditPwa rejects missing docs shortcut, missing secondary metadata, and uncached docs-only assets", async () => {
   const baseFiles = {};
   const swText = await Deno.readTextFile(new URL("sw.js", ROOT_URL));
-  for (const rel of [
-    "manifest.webmanifest",
-    "index.html",
-    "docs.html",
-    "privacy.html",
-    "styles/site.css",
-    "sw.js",
-    ...PWA_ICON_SPECS.map((s) => s.relPath),
-  ]) {
+  for (
+    const rel of [
+      "manifest.webmanifest",
+      "index.html",
+      "docs.html",
+      "privacy.html",
+      "styles/site.css",
+      "sw.js",
+      ...PWA_ICON_SPECS.map((s) => s.relPath),
+    ]
+  ) {
     baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
   }
   for (const asset of parseSwPrecacheAssets(swText)) {
@@ -271,14 +286,19 @@ Deno.test("auditPwa rejects missing docs shortcut, missing secondary metadata, a
     baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
   }
 
-  const goodManifest = JSON.parse(await Deno.readTextFile(new URL("manifest.webmanifest", ROOT_URL)));
+  const goodManifest = JSON.parse(
+    await Deno.readTextFile(new URL("manifest.webmanifest", ROOT_URL)),
+  );
   const noDocsShortcut = {
     ...goodManifest,
     shortcuts: goodManifest.shortcuts.filter((s) => s.url !== "./docs.html"),
   };
   await assert.rejects(
-    () => auditPwa(createVirtualFs({ ...baseFiles, "manifest.webmanifest": JSON.stringify(noDocsShortcut) })),
-    /\.\/docs\.html/
+    () =>
+      auditPwa(
+        createVirtualFs({ ...baseFiles, "manifest.webmanifest": JSON.stringify(noDocsShortcut) }),
+      ),
+    /\.\/docs\.html/,
   );
 
   const noCustomShortcut = {
@@ -286,32 +306,35 @@ Deno.test("auditPwa rejects missing docs shortcut, missing secondary metadata, a
     shortcuts: goodManifest.shortcuts.filter((s) => !s.url.endsWith("#custom")),
   };
   await assert.rejects(
-    () => auditPwa(createVirtualFs({ ...baseFiles, "manifest.webmanifest": JSON.stringify(noCustomShortcut) })),
-    /#custom/
+    () =>
+      auditPwa(
+        createVirtualFs({ ...baseFiles, "manifest.webmanifest": JSON.stringify(noCustomShortcut) }),
+      ),
+    /#custom/,
   );
 
   const swNoPanel = swText.replace(/\s*"\.\/src\/custom-shader-panel\.js",/, "");
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "sw.js": swNoPanel })),
-    /custom-shader-panel\.js.*missing from sw\.js PRECACHE_ASSETS/
+    /custom-shader-panel\.js.*missing from sw\.js PRECACHE_ASSETS/,
   );
 
   const swNoEngine = swText.replace(/\s*"\.\/src\/avatar-engine\.js",/, "");
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "sw.js": swNoEngine })),
-    /avatar-engine\.js.*missing from sw\.js PRECACHE_ASSETS/
+    /avatar-engine\.js.*missing from sw\.js PRECACHE_ASSETS/,
   );
 
   const swNoDocsSearch = swText.replace(/\s*"\.\/src\/docs-search\.js",/, "");
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "sw.js": swNoDocsSearch })),
-    /docs-search\.js.*missing from sw\.js PRECACHE_ASSETS/
+    /docs-search\.js.*missing from sw\.js PRECACHE_ASSETS/,
   );
 
   const swNoCss = swText.replace(/\s*"\.\/styles\/site\.css",/, "");
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "sw.js": swNoCss })),
-    /styles\/site\.css.*missing from sw\.js PRECACHE_ASSETS/
+    /styles\/site\.css.*missing from sw\.js PRECACHE_ASSETS/,
   );
 
   const docsText = new TextDecoder().decode(baseFiles["docs.html"]);
@@ -321,9 +344,9 @@ Deno.test("auditPwa rejects missing docs shortcut, missing secondary metadata, a
         createVirtualFs({
           ...baseFiles,
           "docs.html": docsText.replace(/<link\s+rel="manifest"[^>]*>/, ""),
-        })
+        }),
       ),
-    /docs\.html missing manifest link/
+    /docs\.html missing manifest link/,
   );
 
   const privacyText = new TextDecoder().decode(baseFiles["privacy.html"]);
@@ -333,9 +356,9 @@ Deno.test("auditPwa rejects missing docs shortcut, missing secondary metadata, a
         createVirtualFs({
           ...baseFiles,
           "privacy.html": privacyText.replace(/<meta\s+name="theme-color"[^>]*>/, ""),
-        })
+        }),
       ),
-    /privacy\.html missing theme-color meta/
+    /privacy\.html missing theme-color meta/,
   );
 });
 
@@ -376,7 +399,7 @@ Deno.test("auditPagesBundle rejects missing .nojekyll, missing manifest, stray f
   delete noNoJekyll[".nojekyll"];
   await assert.rejects(
     () => auditPagesBundle(createVirtualFs(noNoJekyll)),
-    /\.nojekyll/
+    /\.nojekyll/,
   );
 
   // Missing release-manifest.json
@@ -384,7 +407,7 @@ Deno.test("auditPagesBundle rejects missing .nojekyll, missing manifest, stray f
   delete noManifest["release-manifest.json"];
   await assert.rejects(
     () => auditPagesBundle(createVirtualFs(noManifest)),
-    /release-manifest\.json/
+    /release-manifest\.json/,
   );
 
   // Stray unmanifested files
@@ -395,9 +418,9 @@ Deno.test("auditPagesBundle rejects missing .nojekyll, missing manifest, stray f
           createVirtualFs({
             ...baseFiles,
             [stray]: "unexpected",
-          })
+          }),
         ),
-      /stray|unmanifested/i
+      /stray|unmanifested/i,
     );
   }
 
@@ -408,10 +431,10 @@ Deno.test("auditPagesBundle rejects missing .nojekyll, missing manifest, stray f
         createVirtualFs({
           ...baseFiles,
           "manifest.webmanifest": new TextEncoder().encode(
-            new TextDecoder().decode(baseFiles["manifest.webmanifest"]) + " "
+            new TextDecoder().decode(baseFiles["manifest.webmanifest"]) + " ",
           ),
-        })
+        }),
       ),
-    /size|sha-256|checksum/i
+    /size|sha-256|checksum/i,
   );
 });
