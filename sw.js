@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "shaders-pwa-";
-const CACHE_VERSION = "314d361aaa2c";
+const CACHE_VERSION = "94b73ced90e5";
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const PRECACHE_ASSETS = [

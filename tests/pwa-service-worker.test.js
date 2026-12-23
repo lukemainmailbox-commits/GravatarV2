@@ -29,7 +29,7 @@ function createMockCacheStorage(initial = {}) {
       },
       async match(request, options = {}) {
         const urlStr = typeof request === "string" ? request : request.url;
-        if (map.has(urlStr)) return map.get(urlStr);
+        if (map.has(urlStr)) return map.get(urlStr).clone();
         if (options.ignoreSearch) {
           const target = new URL(urlStr);
           target.search = "";
@@ -38,7 +38,7 @@ function createMockCacheStorage(initial = {}) {
             const candidate = new URL(key);
             candidate.search = "";
             candidate.hash = "";
-            if (candidate.href === target.href) return value;
+            if (candidate.href === target.href) return value.clone();
           }
         }
         return undefined;

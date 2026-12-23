@@ -30,6 +30,33 @@ const TYPED_UNIFORM_LIST = CUSTOM_SHADER_UNIFORMS
 const PROMPT_TAG_RE = /<\/?(?:avatar_description|compiler_error|broken_glsl)>/gi;
 const UTF8_ENCODER = new TextEncoder();
 
+/**
+ * Preset starter prompt chip displayed in the custom shader studio UI.
+ * @typedef {Object} StarterAvatarPrompt
+ * @property {string} label - Short button label.
+ * @property {string} prompt - Full creative description sent to the LLM.
+ */
+
+/**
+ * System and user prompt pair passed to an LLM shader generation request.
+ * @typedef {Object} ShaderPromptMessages
+ * @property {string} system - System instructions enforcing the WebGL2 avatar contract.
+ * @property {string} user - Sanitized user prompt or repair instruction.
+ */
+
+/**
+ * Inputs for constructing a shader repair prompt pair.
+ * @typedef {Object} RepairMessageParams
+ * @property {string} description - Original avatar concept description.
+ * @property {string} brokenGlsl - Candidate GLSL that failed validation or compilation.
+ * @property {string} compilerError - Validation or WebGL2 compiler error message.
+ * @property {number} [attempt=1] - 1-based repair attempt counter.
+ */
+
+/**
+ * Built-in starter prompts offered for quick custom avatar generation.
+ * @type {readonly Readonly<StarterAvatarPrompt>[]}
+ */
 export const STARTER_AVATAR_PROMPTS = Object.freeze([
   Object.freeze({
     label: "Neon Fox",
@@ -49,6 +76,10 @@ export const STARTER_AVATAR_PROMPTS = Object.freeze([
   }),
 ]);
 
+/**
+ * System prompt defining the WebGL2 GLSL ES 3.00 avatar contract and privacy rules.
+ * @type {string}
+ */
 export const SHADER_SYSTEM_PROMPT = [
   "You are an expert WebGL2 GLSL ES 3.00 fragment shader artist designing real-time personal avatars.",
   "CONTEXT: Live WebRTC video calls (Google Meet, Zoom, Discord, Teams, Slack Huddles, Jitsi, Gather, streams). Live microphone audio and optional webcam video run 100% locally on the user's GPU; privacy-first by default. Pipeline is a stateless single-pass fullscreen triangle generated from gl_VertexID with zero in varyings.",
@@ -130,7 +161,7 @@ export function sanitizePromptDescription(description) {
  * Builds system and user messages for generating a custom avatar fragment shader.
  *
  * @param {string} description
- * @returns {{ system: string, user: string }}
+ * @returns {ShaderPromptMessages}
  */
 export function buildGenerationMessages(description) {
   const safeDesc = sanitizePromptDescription(description);
@@ -154,8 +185,8 @@ export function buildGenerationMessages(description) {
 /**
  * Builds system and user messages to repair a shader that failed static validation or WebGL2 compilation.
  *
- * @param {{ description: string, brokenGlsl: string, compilerError: string, attempt?: number }} params
- * @returns {{ system: string, user: string }}
+ * @param {RepairMessageParams} params
+ * @returns {ShaderPromptMessages}
  */
 export function buildRepairMessages({ description, brokenGlsl, compilerError, attempt = 1 }) {
   const safeDesc = sanitizePromptDescription(description);

@@ -3,6 +3,60 @@ function detectStandalone(windowObj, navigatorObj) {
   return mediaMatches || navigatorObj?.standalone === true;
 }
 
+/**
+ * Snapshot of service worker registration, installability, and connectivity state.
+ * @typedef {Object} PwaState
+ * @property {boolean} supported - Whether `navigator.serviceWorker.register` is available.
+ * @property {boolean} registered - Whether service worker registration succeeded.
+ * @property {boolean} offlineReady - Whether an active or newly installed worker is ready offline.
+ * @property {boolean} updateAvailable - Whether a waiting worker update is available to apply.
+ * @property {boolean} canInstall - Whether a deferred install prompt is ready to show.
+ * @property {boolean} isStandalone - Whether the app is running in standalone display mode.
+ * @property {boolean} isOnline - Current browser online connectivity state.
+ */
+
+/**
+ * Configuration options for {@link createPwaController}.
+ * @typedef {Object} PwaControllerOptions
+ * @property {any} [windowObj] - Optional `Window`-like target for lifecycle and install events.
+ * @property {any} [navigatorObj] - Optional `Navigator`-like object providing `serviceWorker` and `onLine`.
+ * @property {string} [swUrl="./sw.js"] - Service worker script URL.
+ * @property {string} [scope="./"] - Service worker registration scope.
+ * @property {((state: PwaState) => void) | null} [onStateChange=null] - Listener called on state updates.
+ * @property {(() => void) | null} [reloadFn=null] - Reload callback invoked after an explicit update activation.
+ */
+
+/**
+ * Result returned by {@link PwaController.init}.
+ * @typedef {
+ *   | { ok: true, registration: ServiceWorkerRegistration }
+ *   | { ok: false, reason: "destroyed" | "unsupported" }
+ *   | { ok: false, error: string }
+ * } PwaInitResult
+ */
+
+/**
+ * Outcome returned by {@link PwaController.promptInstall}.
+ * @typedef {{ outcome: "accepted" | "dismissed" | "unavailable" }} PwaInstallOutcome
+ */
+
+/**
+ * Controller API returned by {@link createPwaController}.
+ * @typedef {Object} PwaController
+ * @property {() => Promise<PwaInitResult>} init - Registers listeners and the service worker.
+ * @property {() => Promise<PwaInstallOutcome>} promptInstall - Triggers the deferred install prompt if available.
+ * @property {() => boolean} applyUpdate - Sends `SKIP_WAITING` to a waiting worker and arms reload.
+ * @property {() => PwaState} getState - Returns a shallow copy of the current {@link PwaState}.
+ * @property {() => void} destroy - Detaches all event listeners and prevents further emissions.
+ */
+
+/**
+ * Creates a lifecycle controller for service worker registration, offline
+ * readiness, explicit updates, and PWA install prompts.
+ *
+ * @param {PwaControllerOptions} [options={}]
+ * @returns {PwaController}
+ */
 export function createPwaController(options = {}) {
   const windowObj = options.windowObj ?? (typeof window !== "undefined" ? window : null);
   const navigatorObj = options.navigatorObj ?? (typeof navigator !== "undefined" ? navigator : null);

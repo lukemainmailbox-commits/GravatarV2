@@ -5,6 +5,65 @@ import {
   resolveStoreAction,
 } from "./site-config.js";
 
+/**
+ * @typedef {import("./site-config.js").BrowserTarget} BrowserTarget
+ * @typedef {import("./site-config.js").StoreListing} StoreListing
+ * @typedef {import("./pwa-register.js").PwaController} PwaController
+ * @typedef {import("./pwa-register.js").PwaControllerOptions} PwaControllerOptions
+ * @typedef {import("./pwa-register.js").PwaInitResult} PwaInitResult
+ */
+
+/**
+ * Recognized top-level site navigation page identifiers.
+ * @typedef {"index" | "docs" | "privacy"} NavPageId
+ */
+
+/**
+ * Options for {@link markActiveNavLink}.
+ * @typedef {Object} MarkActiveNavLinkOptions
+ * @property {any} [documentObj] - Optional `Document`-like root for querying `[data-nav-page]` links.
+ * @property {string} [pathname] - Optional pathname override used to resolve the active page.
+ */
+
+/**
+ * Options for {@link renderInstallCards}.
+ * @typedef {Object} RenderInstallCardsOptions
+ * @property {any} [documentObj] - Optional `Document`-like factory providing `createElement`.
+ * @property {any} [container] - Mount element receiving the rendered install card elements.
+ * @property {any} [heroCta] - Optional hero CTA link updated for the detected browser target.
+ * @property {readonly Readonly<StoreListing>[]} [listings] - Optional override list of store listings.
+ * @property {any} [navigatorObj] - Optional `Navigator`-like object for browser detection.
+ */
+
+/**
+ * Result returned by {@link renderInstallCards}.
+ * @typedef {Object} RenderInstallCardsResult
+ * @property {BrowserTarget} target - Detected browser target identifier.
+ * @property {boolean} rendered - Whether cards were rendered into a valid container and document.
+ */
+
+/**
+ * Options for {@link wireSitePwaHeader}.
+ * @typedef {Object} WireSitePwaHeaderOptions
+ * @property {any} [offlineBadge] - Optional badge element showing offline or offline-ready status.
+ * @property {any} [installBtn] - Optional install button element toggled from `canInstall`.
+ * @property {any} [updateBtn] - Optional update button element toggled from `updateAvailable`.
+ * @property {((message: string) => void)} [announce] - Optional live-region announcer callback.
+ * @property {any} [windowObj] - Optional `Window`-like target forwarded to the PWA controller.
+ * @property {any} [navigatorObj] - Optional `Navigator`-like object forwarded to the PWA controller.
+ * @property {string} [swUrl] - Optional service worker script URL override.
+ * @property {string} [scope] - Optional service worker scope override.
+ * @property {(options: PwaControllerOptions) => PwaController} [createPwaControllerFn] - Optional controller factory override.
+ */
+
+/**
+ * Wired PWA header controller handle returned by {@link wireSitePwaHeader}.
+ * @typedef {Object} SitePwaHeaderHandle
+ * @property {PwaController} controller - Underlying PWA lifecycle controller.
+ * @property {() => Promise<PwaInitResult>} init - Initializes the underlying controller.
+ * @property {() => void} destroy - Removes button listeners and destroys the controller.
+ */
+
 function resolveNavPageId(pathname) {
   const raw = typeof pathname === "string" ? pathname : "";
   const file = raw.split("/").filter(Boolean).pop() || "index.html";
@@ -13,6 +72,13 @@ function resolveNavPageId(pathname) {
   return "index";
 }
 
+/**
+ * Marks the navigation link matching `pathname` with `aria-current="page"` and
+ * the `active` CSS class.
+ *
+ * @param {MarkActiveNavLinkOptions} [options={}]
+ * @returns {NavPageId}
+ */
 export function markActiveNavLink(options = {}) {
   const doc = options.documentObj ?? (typeof document !== "undefined" ? document : null);
   const pathname =
@@ -43,6 +109,13 @@ function clearChildren(el) {
   }
 }
 
+/**
+ * Renders browser store install cards into `container`, highlights the
+ * detected browser target, and optionally updates the hero CTA link.
+ *
+ * @param {RenderInstallCardsOptions} [options={}]
+ * @returns {RenderInstallCardsResult}
+ */
 export function renderInstallCards(options = {}) {
   const doc = options.documentObj ?? (typeof document !== "undefined" ? document : null);
   const container = options.container ?? null;
@@ -152,6 +225,13 @@ export function renderInstallCards(options = {}) {
   return { target, rendered: true };
 }
 
+/**
+ * Wires the site header's offline badge, install button, and update button to
+ * a {@link PwaController} and emits screen-reader status announcements.
+ *
+ * @param {WireSitePwaHeaderOptions} [options={}]
+ * @returns {SitePwaHeaderHandle}
+ */
 export function wireSitePwaHeader(options = {}) {
   const offlineBadge = options.offlineBadge ?? null;
   const installBtn = options.installBtn ?? null;

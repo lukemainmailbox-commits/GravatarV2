@@ -1,8 +1,67 @@
+/**
+ * Current landing-site and docs version string.
+ * @type {string}
+ */
 export const SITE_VERSION = "1.0.0";
 
+/**
+ * Public issue tracker URL linked from support and feedback UI.
+ * @type {string}
+ */
 export const SUPPORT_URL =
   "https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues";
 
+/**
+ * Supported browser store targets detected from a user-agent string.
+ * @typedef {"chrome" | "firefox" | "safari" | "edge" | "unknown"} BrowserTarget
+ */
+
+/**
+ * Publication status of a browser extension store listing.
+ * @typedef {"coming-soon" | "live"} StoreListingStatus
+ */
+
+/**
+ * Metadata describing a browser store listing card on the landing site.
+ * @typedef {Object} StoreListing
+ * @property {Exclude<BrowserTarget, "unknown">} id - Store identifier matching {@link detectBrowserTarget}.
+ * @property {string} name - Human-readable store name.
+ * @property {string} browsers - Supported browser summary text.
+ * @property {StoreListingStatus} status - Current listing availability status.
+ * @property {string} price - Display price label.
+ * @property {string} url - HTTPS store URL when live, or empty string.
+ * @property {string} minVersion - Minimum supported browser version text.
+ * @property {string} installHint - Short install guidance shown on the card.
+ */
+
+/**
+ * Meeting or WebRTC platform entry displayed in compatibility lists.
+ * @typedef {Object} SupportedPlatform
+ * @property {string} name - Platform name.
+ * @property {string} note - Concise compatibility note.
+ */
+
+/**
+ * Summary card metadata for an avatar shader mode.
+ * @typedef {Object} AvatarModeSummary
+ * @property {string} id - Mode identifier.
+ * @property {string} name - Display name.
+ * @property {string} summary - Short visual/behavioral summary.
+ */
+
+/**
+ * Resolved CTA link and badge state for a store listing card.
+ * @typedef {Object} StoreAction
+ * @property {string} href - Target store HTTPS URL or local setup guide anchor.
+ * @property {boolean} external - `true` when linking to an external HTTPS store listing.
+ * @property {string | null} badge - Optional status badge text (e.g., `"Coming Soon"`).
+ * @property {string} label - CTA button label text.
+ */
+
+/**
+ * Browser extension store listings rendered on the landing page.
+ * @type {readonly Readonly<StoreListing>[]}
+ */
 export const STORE_LISTINGS = Object.freeze([
   Object.freeze({
     id: "chrome",
@@ -46,6 +105,10 @@ export const STORE_LISTINGS = Object.freeze([
   }),
 ]);
 
+/**
+ * Video-call platforms verified or compatible with the virtual avatar bridge.
+ * @type {readonly Readonly<SupportedPlatform>[]}
+ */
 export const SUPPORTED_PLATFORMS = Object.freeze([
   Object.freeze({ name: "Google Meet", note: "Works out of the box in Chrome, Edge, Firefox & Safari" }),
   Object.freeze({ name: "Zoom Web", note: "Use the browser client via Join from Your Browser" }),
@@ -57,6 +120,10 @@ export const SUPPORTED_PLATFORMS = Object.freeze([
   Object.freeze({ name: "Any HTTPS WebRTC app", note: "Standard getUserMedia & enumerateDevices support" }),
 ]);
 
+/**
+ * Avatar shader mode summaries displayed on the landing site.
+ * @type {readonly Readonly<AvatarModeSummary>[]}
+ */
 export const AVATAR_MODES = Object.freeze([
   Object.freeze({
     id: "voice",
@@ -80,6 +147,12 @@ export const AVATAR_MODES = Object.freeze([
   }),
 ]);
 
+/**
+ * Detects the best-matching browser store target from a navigator user agent.
+ *
+ * @param {{ userAgent?: string } | null | undefined} navigatorObj
+ * @returns {BrowserTarget}
+ */
 export function detectBrowserTarget(navigatorObj) {
   const ua = typeof navigatorObj?.userAgent === "string" ? navigatorObj.userAgent : "";
   if (!ua) return "unknown";
@@ -91,6 +164,13 @@ export function detectBrowserTarget(navigatorObj) {
   return "unknown";
 }
 
+/**
+ * Resolves a store listing into a safe CTA destination, badge, and label,
+ * falling back to the local browser setup guide when not live or non-HTTPS.
+ *
+ * @param {Partial<StoreListing> | null | undefined} listing
+ * @returns {StoreAction}
+ */
 export function resolveStoreAction(listing) {
   if (listing && listing.status === "live" && typeof listing.url === "string") {
     const trimmed = listing.url.trim();

@@ -13,6 +13,44 @@ function getSectionText(section) {
   return `${keywords} ${body}`.toLowerCase();
 }
 
+/**
+ * Minimal section element shape consumed by docs search filtering.
+ * @typedef {Object} DocSectionElement
+ * @property {string} [id] - Section DOM id matched against table-of-contents anchors.
+ * @property {boolean} [hidden] - Visibility flag updated by {@link DocsSearchController.applyFilter}.
+ * @property {string | null} [textContent] - Rendered section text searched against query terms.
+ * @property {{ keywords?: string }} [dataset] - Optional dataset carrying `keywords`.
+ * @property {(name: string) => string | null} [getAttribute] - Optional attribute reader fallback for `data-keywords`.
+ */
+
+/**
+ * Configuration options for {@link createDocsSearchController}.
+ * @typedef {Object} DocsSearchControllerOptions
+ * @property {any} [input] - Search `<input>` element.
+ * @property {any} [clearBtn] - Button shown when the query is non-empty to clear search.
+ * @property {any} [resetBtn] - Empty-state reset button wired to clear search.
+ * @property {any} [statusEl] - Live-status element displaying match counts.
+ * @property {any} [emptyEl] - Empty-state element shown when zero sections match.
+ * @property {Iterable<DocSectionElement>} [sections] - Documentation section elements to filter.
+ * @property {Iterable<any>} [tocLinks] - Table-of-contents anchor links synced with visible sections.
+ */
+
+/**
+ * Controller API returned by {@link createDocsSearchController}.
+ * @typedef {Object} DocsSearchController
+ * @property {(rawQuery: unknown) => DocSectionElement[]} applyFilter - Filters sections and TOC links for a query.
+ * @property {() => void} clearSearch - Clears the input, resets filtering, and returns focus to the input.
+ * @property {() => void} destroy - Detaches all registered event listeners.
+ */
+
+/**
+ * Checks whether all whitespace-separated terms in `query` appear in `text`
+ * (case-insensitive).
+ *
+ * @param {unknown} text
+ * @param {unknown} query
+ * @returns {boolean}
+ */
 export function matchesDocQuery(text, query) {
   const terms = tokenizeQuery(query);
   if (terms.length === 0) return true;
@@ -20,6 +58,14 @@ export function matchesDocQuery(text, query) {
   return terms.every((term) => haystack.includes(term));
 }
 
+/**
+ * Returns the subset of `sections` whose `data-keywords` and text content
+ * contain every term in `query`.
+ *
+ * @param {Iterable<DocSectionElement> | null | undefined} sections
+ * @param {unknown} query
+ * @returns {DocSectionElement[]}
+ */
 export function filterDocSections(sections, query) {
   const list = Array.from(sections || []);
   const terms = tokenizeQuery(query);
@@ -30,6 +76,13 @@ export function filterDocSections(sections, query) {
   });
 }
 
+/**
+ * Wires live documentation search filtering across section elements, TOC links,
+ * clear/reset controls, and status announcements.
+ *
+ * @param {DocsSearchControllerOptions} [options={}]
+ * @returns {DocsSearchController}
+ */
 export function createDocsSearchController(options = {}) {
   const input = options.input ?? null;
   const clearBtn = options.clearBtn ?? null;
