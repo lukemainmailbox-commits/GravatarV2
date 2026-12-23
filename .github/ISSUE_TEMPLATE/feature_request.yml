@@ -1,0 +1,38 @@
+name: Feature Request
+description: Suggest an improvement, new shader feature, or accessibility enhancement.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Target Surface
+      description: Where would this feature fit best?
+      options:
+        - Web App / Offline PWA
+        - Browser Extension (All)
+        - Specific Browser Extension
+        - Shaders / Custom AI
+        - Accessibility / Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What problem does this solve, or how would you use it?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe the behavior or change you would like to see.
+    validations:
+      required: true
+  - type: textarea
+    id: privacy_a11y
+    attributes:
+      label: Privacy or Accessibility Considerations
+      description: Note any impact on local-only processing, permissions, camera blur, or WCAG 2.2 AA accessibility.
+    validations:
+      required: false

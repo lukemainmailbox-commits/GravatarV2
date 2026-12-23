@@ -1,5 +1,7 @@
 # WebGL2 Audio-Reactive GLSL Shaders
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
 A zero-build, browser-native **offline Progressive Web App (PWA)** site (`index.html`, `docs.html`, `privacy.html`, `styles/site.css`) featuring the official **Shader Avatar** landing page, **4 interactive WebGL2 (GLSL ES 3.00) fragment shader modes** (including the ported **Custom** tab and **Export / Import JSON**), searchable documentation hub, and store-ready privacy policy—paired with a **Manifest V3 Chrome, Firefox & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, **Sonic Horizon**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
 
 ---
@@ -123,8 +125,14 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 ```text
 .
 ├── .github/
+│   ├── ISSUE_TEMPLATE/                  # Bug report, feature request & contact config
+│   ├── PULL_REQUEST_TEMPLATE.md         # Pull request checklist template
 │   └── workflows/
 │       └── deploy-pages.yml             # Automated GitHub Pages build, audit, test & deploy workflow
+├── LICENSE                              # MIT License
+├── CONTRIBUTING.md                      # Local setup, quality gates & contributor guide
+├── CODE_OF_CONDUCT.md                   # Contributor Covenant Code of Conduct (v2.1)
+├── SECURITY.md                          # Security policy & private vulnerability reporting
 ├── index.html                           # Landing page, browser install hub, live 3-shader WebGL2 sandbox & overview
 ├── docs.html                            # Searchable multi-section extension documentation hub (sticky ToC)
 ├── privacy.html                         # Store-ready standalone HTTPS privacy policy page (all 4 avatar modes)
@@ -319,3 +327,17 @@ Enable the version-controlled `pre-push` hook once per clone so every push runs 
 ```
 
 Delete-only pushes (all-zero local OIDs) skip the checks automatically.
+
+---
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) for setup, quality gates, and project guidelines, and follow our [Code of Conduct](./CODE_OF_CONDUCT.md).
+
+## Security
+
+To report a security vulnerability privately, see [SECURITY.md](./SECURITY.md) rather than opening a public issue.
+
+## License
+
+This project is open source under the [MIT License](./LICENSE) — Copyright (c) 2026 Shader Avatar Contributors.
