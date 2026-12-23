@@ -599,6 +599,7 @@ export function createCustomShaderPanel(options) {
       });
       await onShaderActivated({ prompt: promptText, title, updatedAt: now, glsl: compiledGlsl });
       showError("");
+      notifySync();
       if (el.genStatusEl) {
         el.genStatusEl.textContent = "Custom shader compiled and applied live!";
       }
@@ -789,6 +790,7 @@ export function createCustomShaderPanel(options) {
       glsl: revertTarget,
       revertOnly: true,
     });
+    notifySync();
     if (el.genStatusEl) {
       el.genStatusEl.textContent = "Reverted to previous custom shader.";
     }
@@ -818,6 +820,7 @@ export function createCustomShaderPanel(options) {
       status: "ready",
     });
     await onShaderActivated({ prompt: promptDraft, title, updatedAt: now, glsl: compiledGlsl });
+    notifySync();
     if (el.genStatusEl) {
       el.genStatusEl.textContent = "Manual GLSL compiled and applied live!";
     }

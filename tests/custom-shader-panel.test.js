@@ -314,6 +314,8 @@ Deno.test("createCustomShaderPanel handles prompt counter, chips, validation, 2-
   });
 
   // Empty prompt reports error and focuses promptEl
+  env.elements.promptEl.value = "";
+  await env.elements.promptEl.dispatchEvent("input");
   await env.elements.generateBtn.dispatchEvent("click");
   assert.match(env.errors.at(-1), /describe your avatar/i);
   assert.equal(env.elements.promptEl.focused, true);
@@ -338,10 +340,14 @@ Deno.test("createCustomShaderPanel handles prompt counter, chips, validation, 2-
   assert.equal(env.getStoredRecord().glsl, fixedGlsl);
   assert.equal(env.getStoredRecord().previousGlsl, workingGlsl);
   assert.equal(env.elements.revertBtn.hidden, false);
+  assert.equal(env.elements.generateBtn.disabled, false);
+  assert.equal(env.elements.cancelBtn.hidden, true);
+  assert.equal(env.elements.glslEditorEl.value, fixedGlsl);
 
   // Revert restores workingGlsl
   await env.elements.revertBtn.dispatchEvent("click");
   assert.equal(env.getStoredRecord().glsl, workingGlsl);
+  assert.equal(env.elements.glslEditorEl.value, workingGlsl);
 
   // Failed manual Apply GLSL preserves active record
   env.elements.glslEditorEl.value = brokenGlsl;

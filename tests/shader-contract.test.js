@@ -343,17 +343,17 @@ Deno.test("index.html removes inline fs-horizon script and delegates shader comp
   );
   assert.match(
     engineSrc,
-    /horizon:\s*createProgram\(\s*VERTEX_SHADER\s*,\s*HORIZON_FRAGMENT_SHADER\s*\)/,
+    /horizon:\s*createProgram\(\s*gl\s*,\s*VERTEX_SHADER\s*,\s*HORIZON_FRAGMENT_SHADER\s*\)/,
     "src/avatar-engine.js must compile programs.horizon with HORIZON_FRAGMENT_SHADER"
   );
   assert.match(
     engineSrc,
-    /custom:\s*createProgram\(\s*VERTEX_SHADER\s*,\s*DEFAULT_CUSTOM_FRAGMENT_SHADER\s*\)/,
+    /custom:\s*createProgram\(\s*gl\s*,\s*VERTEX_SHADER\s*,\s*DEFAULT_CUSTOM_FRAGMENT_SHADER\s*\)/,
     "src/avatar-engine.js must compile programs.custom with DEFAULT_CUSTOM_FRAGMENT_SHADER"
   );
   assert.match(
     engineSrc,
-    /cameraPrep:\s*createProgram\(\s*VERTEX_SHADER\s*,\s*CAMERA_PREP_FRAGMENT_SHADER\s*\)/,
+    /cameraPrep:\s*createProgram\(\s*gl\s*,\s*VERTEX_SHADER\s*,\s*CAMERA_PREP_FRAGMENT_SHADER\s*\)/,
     "src/avatar-engine.js must compile programs.cameraPrep with CAMERA_PREP_FRAGMENT_SHADER"
   );
   assert.match(extractModuleScript(html), /e\.key\s*===\s*["']4["']/, "index.html must bind key 4 to Custom tab");
