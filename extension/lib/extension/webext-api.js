@@ -553,6 +553,23 @@ export function sanitizeCustomShaderRecord(raw) {
   };
 }
 
+const LEGACY_MODEL_MIGRATIONS = Object.freeze({
+  gemini: Object.freeze({
+    "gemini-2.5-flash": "gemini-4-hydrogen",
+    "gemini-2.0-flash": "gemini-4-hydrogen",
+    "gemini-1.5-flash": "gemini-4-hydrogen",
+    "gemini-1.5-pro": "gemini-4-hydrogen",
+  }),
+  openai: Object.freeze({
+    "gpt-4o-mini": "gpt-6-luna",
+  }),
+  anthropic: Object.freeze({
+    "claude-3-5-sonnet-latest": "claude-sonnet-5-6",
+    "claude-3-5-sonnet-20241022": "claude-sonnet-5-6",
+    "claude-3-5-sonnet-20240620": "claude-sonnet-5-6",
+  }),
+});
+
 /**
  * Sanitizes and bounds stored LLM provider configuration fields.
  *
@@ -563,9 +580,13 @@ export function sanitizeLlmConfig(raw) {
   const src = raw && typeof raw === "object" ? /** @type {Record<string, any>} */ (raw) : {};
   const provider = LLM_PROVIDER_IDS.includes(src.provider) ? src.provider : "gemini";
   const rawModel = typeof src.model === "string" ? src.model.trim().slice(0, 120) : "";
-  const model = provider === "gemini" && rawModel === "gemini-2.5-flash"
-    ? "gemini-3.5-flash-lite"
-    : rawModel;
+  const normalizedModel = provider === "gemini" ? rawModel.replace(/^models\//i, "") : rawModel;
+  const migrations = /** @type {Record<string, Record<string, string>>} */ (
+    LEGACY_MODEL_MIGRATIONS
+  )[provider];
+  const model = normalizedModel && migrations && Object.hasOwn(migrations, normalizedModel)
+    ? migrations[normalizedModel]
+    : normalizedModel;
   return {
     provider,
     endpointUrl: typeof src.endpointUrl === "string" ? src.endpointUrl.trim().slice(0, 500) : "",

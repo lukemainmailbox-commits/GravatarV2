@@ -296,3 +296,47 @@ Deno.test("docs.html exposes accessible search, polite live status, empty state,
     }
   }
 });
+
+Deno.test("index.html and site.css expose updated Gemini BYOK setup UI, directional copy, guide mount, and live onChange sync", () => {
+  assert.match(html, /<summary>LLM Setup \(Free Gemini BYOK \/ Local Ollama\)<\/summary>/);
+  assert.match(
+    html,
+    /<option value="gemini">Google Gemini API \(Recommended — Free Tier\)<\/option>/,
+  );
+  assert.match(html, /<label[^>]*for="llm-model-select"[^>]*>Model<\/label>/);
+  assert.match(html, /id="llm-model-select"/);
+  assert.match(html, /id="llm-model-custom-row"[^>]*\bhidden\b/);
+  assert.match(html, /<label[^>]*for="llm-model"[^>]*>Custom Model ID<\/label>/);
+  assert.match(html, /id="llm-model"[^>]*placeholder="gemini-4-hydrogen"/);
+  assert.match(html, /id="llm-api-key"[^>]*placeholder="Enter Google Gemini API key"/);
+  assert.match(
+    html,
+    /id="llm-usage-status"[^>]*role="status"[^>]*aria-live="polite"/,
+  );
+  assert.match(
+    html,
+    /id="llm-rate-limit-banner"[^>]*class="llm-limit-banner"[^>]*role="alert"[^>]*\bhidden\b/,
+  );
+  assert.match(
+    html,
+    /id="custom-llm-details"[\s\S]*?id="llm-provider-guide"[\s\S]*?<\/details>/,
+  );
+  assert.equal(html.includes("Expand LLM Setup above"), false);
+  assert.ok(html.includes("Expand LLM Setup below"));
+
+  const js = extractModuleScript(html);
+  assert.match(js, /guideEl:\s*document\.getElementById\("llm-provider-guide"\)/);
+  assert.match(js, /modelSelectEl:\s*document\.getElementById\("llm-model-select"\)/);
+  assert.match(js, /modelCustomRowEl:\s*document\.getElementById\("llm-model-custom-row"\)/);
+  assert.match(js, /usageEl:\s*document\.getElementById\("llm-usage-status"\)/);
+  assert.match(js, /limitBannerEl:\s*document\.getElementById\("llm-rate-limit-banner"\)/);
+  assert.match(js, /syncUsage\(getSessionLlmUsage\(\)\)/);
+  assert.match(js, /llm-model-select"\)\?\.focus\(\)/);
+  assert.match(js, /onChange:\s*\(cfg\)\s*=>\s*\{[\s\S]*?customPanel\?\.setLlmConfig\(cfg\)/);
+
+  assert.match(css, /\.llm-guide\s*\{/);
+  assert.match(css, /\.llm-limit-banner\s*\{/);
+  assert.match(css, /\.llm-limit-banner\[hidden\]\s*\{[\s\S]*?display:\s*none;/);
+  assert.match(css, /@media\s*\(\s*forced-colors:\s*active\s*\)[\s\S]*?\.llm-guide/);
+  assert.match(css, /@media\s*\(\s*forced-colors:\s*active\s*\)[\s\S]*?\.llm-limit-banner/);
+});

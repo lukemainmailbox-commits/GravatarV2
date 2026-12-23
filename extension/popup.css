@@ -356,6 +356,10 @@ body.options-page {
   gap: 8px;
 }
 
+.control-row[hidden] {
+  display: none;
+}
+
 .control-row label {
   min-width: 84px;
   color: var(--text);
@@ -553,6 +557,73 @@ textarea {
   font-weight: 500;
 }
 
+.llm-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.llm-guide-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.llm-guide-links {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.llm-guide-link {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.llm-guide-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.llm-limit-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid #f59e0b;
+  background: rgba(69, 26, 3, 0.7);
+  color: #fef3c7;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.llm-limit-banner[hidden] {
+  display: none;
+}
+
+.llm-limit-banner-text,
+.llm-limit-banner-hint {
+  margin: 0;
+}
+
+.llm-limit-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
@@ -568,6 +639,8 @@ textarea {
   .chip-btn,
   .panel,
   .group-box,
+  .llm-guide,
+  .llm-limit-banner,
   .preview-frame,
   .preview-paused-badge,
   .audio-meter,

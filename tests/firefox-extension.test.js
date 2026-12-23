@@ -46,26 +46,36 @@ function readZipCentralDirectoryNames(zip) {
   return names;
 }
 
-function makeMockElement(id, tag = "div") {
+function makeMockElement(id, tag = "div", ownerDocument = null) {
   const listeners = new Map();
+  const children = [];
+  const attrs = new Map();
   return {
     id,
     tagName: tag.toUpperCase(),
+    className: "",
     value: "",
     checked: false,
     hidden: false,
+    focused: false,
     textContent: "",
     placeholder: "",
     files: [],
     style: {},
+    children,
+    ownerDocument,
     classList: {
       add() {},
       remove() {},
       toggle() {},
       contains: () => false,
     },
-    setAttribute() {},
-    getAttribute: () => null,
+    setAttribute(k, v) {
+      attrs.set(k, String(v));
+    },
+    getAttribute(k) {
+      return attrs.get(k) ?? null;
+    },
     addEventListener(type, fn) {
       const set = listeners.get(type) ?? new Set();
       set.add(fn);
@@ -81,9 +91,18 @@ function makeMockElement(id, tag = "div") {
       }
       return results;
     },
-    focus() {},
+    focus() {
+      this.focused = true;
+    },
     click() {},
-    appendChild() {},
+    appendChild(child) {
+      children.push(child);
+      return child;
+    },
+    replaceChildren(...nodes) {
+      children.length = 0;
+      children.push(...nodes);
+    },
     remove() {},
   };
 }
@@ -95,8 +114,9 @@ async function loadOptionsHarness({
   permissionError = null,
   endpointUrl = "https://api.openai.com/v1/chat/completions",
   provider = "openai",
-  model = "gpt-4o-mini",
+  model = "gpt-6-luna",
   apiKey = "sk-test",
+  hash = "",
   runtimeSendMessage = async () => ({ ok: true, message: "OK" }),
 } = {}) {
   const ids = [
@@ -117,15 +137,26 @@ async function loadOptionsHarness({
     "options-import-file",
     "options-reset-btn",
     "llm-provider",
+    "llm-provider-guide",
     "llm-endpoint",
+    "llm-model-select",
+    "llm-model-custom-row",
     "llm-model",
     "llm-api-key",
     "llm-save-btn",
     "llm-test-btn",
     "llm-clear-key-btn",
+    "llm-usage-status",
+    "llm-rate-limit-banner",
     "llm-status",
   ];
-  const elements = new Map(ids.map((id) => [id, makeMockElement(id)]));
+  const mockDoc = {
+    body: makeMockElement("body", "body"),
+    getElementById: (id) => elements.get(id) ?? null,
+    createElement: (tag) => makeMockElement(`created-${tag}`, tag, mockDoc),
+    createTextNode: (text) => ({ nodeType: 3, textContent: String(text) }),
+  };
+  const elements = new Map(ids.map((id) => [id, makeMockElement(id, "div", mockDoc)]));
 
   const events = [];
   const localMem = new Map();
@@ -182,22 +213,33 @@ async function loadOptionsHarness({
     },
   };
 
+  const localStorageMem = new Map();
+  const mockLocalStorage = {
+    getItem: (k) => (localStorageMem.has(String(k)) ? localStorageMem.get(String(k)) : null),
+    setItem: (k, v) => {
+      localStorageMem.set(String(k), String(v));
+    },
+    removeItem: (k) => {
+      localStorageMem.delete(String(k));
+    },
+    clear: () => {
+      localStorageMem.clear();
+    },
+  };
+
   const prevDoc = Object.getOwnPropertyDescriptor(globalThis, "document");
   const prevWin = Object.getOwnPropertyDescriptor(globalThis, "window");
   const prevBrowser = Object.getOwnPropertyDescriptor(globalThis, "browser");
   const prevChrome = Object.getOwnPropertyDescriptor(globalThis, "chrome");
+  const prevLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 
   Object.defineProperty(globalThis, "document", {
-    value: {
-      body: makeMockElement("body", "body"),
-      getElementById: (id) => elements.get(id) ?? null,
-      createElement: (tag) => makeMockElement(`created-${tag}`, tag),
-    },
+    value: mockDoc,
     configurable: true,
     writable: true,
   });
   Object.defineProperty(globalThis, "window", {
-    value: { location: { hash: "" }, confirm: () => true },
+    value: { location: { hash }, confirm: () => true },
     configurable: true,
     writable: true,
   });
@@ -211,6 +253,11 @@ async function loadOptionsHarness({
     configurable: true,
     writable: true,
   });
+  Object.defineProperty(globalThis, "localStorage", {
+    value: mockLocalStorage,
+    configurable: true,
+    writable: true,
+  });
 
   const restore = () => {
     for (
@@ -219,6 +266,7 @@ async function loadOptionsHarness({
         ["window", prevWin],
         ["browser", prevBrowser],
         ["chrome", prevChrome],
+        ["localStorage", prevLocalStorage],
       ]
     ) {
       if (desc) Object.defineProperty(globalThis, name, desc);
@@ -283,8 +331,9 @@ Deno.test("options.js invokes browser.permissions.request synchronously for Save
     assert.equal(h.events.some(([k]) => k === "permissions.contains"), false);
     await Promise.all(testClick);
     await flushMicrotasks();
-    assert.equal(h.sentMessages.length, 1);
-    assert.equal(h.sentMessages[0].type, "TEST_LLM_CONNECTION");
+    const testMsgs = h.sentMessages.filter((m) => m.type === "TEST_LLM_CONNECTION");
+    assert.equal(testMsgs.length, 1);
+    assert.equal(testMsgs[0].type, "TEST_LLM_CONNECTION");
   } finally {
     h.restore();
   }
@@ -306,7 +355,7 @@ Deno.test("options.js sad paths: denied Save saves config locally, denied Test s
       await Promise.all(testClick);
       await flushMicrotasks();
       assert.equal(
-        h.sentMessages.length,
+        h.sentMessages.filter((m) => m.type === "TEST_LLM_CONNECTION").length,
         0,
         "TEST_LLM_CONNECTION must not be sent when permission is denied",
       );
@@ -369,7 +418,7 @@ async function loadBackgroundHarness({
       {
         provider: "openai",
         endpointUrl: "https://api.openai.com/v1/chat/completions",
-        model: "gpt-4o-mini",
+        model: "gpt-6-luna",
         apiKey: "sk-test",
       },
     ],
@@ -822,6 +871,101 @@ Deno.test("dist/firefox/ release-manifest, .xpi archive, and JS files pass integ
         `Packaged JS must not reference .innerHTML: ${entry.path}`,
       );
     }
+  }
+});
+
+Deno.test("options.js wires #llm-provider-guide safely without innerHTML", async () => {
+  const h = await loadOptionsHarness();
+  try {
+    const guideEl = h.elements.get("llm-provider-guide");
+    assert.ok(guideEl.children.length > 0, "Expected options.js to populate #llm-provider-guide");
+    assert.equal(guideEl.children[0].tagName, "OL");
+  } finally {
+    h.restore();
+  }
+});
+
+Deno.test("options.js populates #llm-model-select, hydrates GET_LLM_SESSION_USAGE, and focuses #llm-model-select on hash", async () => {
+  const h = await loadOptionsHarness({
+    hash: "#llm-model-select",
+    provider: "gemini",
+    endpointUrl: "https://generativelanguage.googleapis.com/v1beta",
+    model: "gemini-4-hydrogen",
+    runtimeSendMessage: async (msg) => {
+      if (msg.type === "GET_LLM_SESSION_USAGE") {
+        return {
+          ok: true,
+          sessionUsage: {
+            totalRequests: 3,
+            byModel: [
+              {
+                provider: "gemini",
+                model: "gemini-4-hydrogen",
+                requests: 3,
+                succeeded: 2,
+                rateLimited: 1,
+                lastStatus: "rate_limited",
+                lastLimitReason: "Rate limit exceeded (429): quota",
+                retryAfterSeconds: 20,
+                lastRequestAt: 1,
+              },
+            ],
+            lastRateLimited: {
+              provider: "gemini",
+              model: "gemini-4-hydrogen",
+              reason: "Rate limit exceeded (429): quota",
+              retryAfterSeconds: 20,
+              at: 1,
+            },
+          },
+        };
+      }
+      return { ok: true, message: "OK" };
+    },
+  });
+  try {
+    await flushMicrotasks();
+    const selectEl = h.elements.get("llm-model-select");
+    assert.ok(selectEl.children.length > 0, "Expected #llm-model-select options");
+    assert.equal(selectEl.focused, true, "Expected #llm-model-select to be focused on hash");
+    assert.ok(
+      h.sentMessages.some((m) => m.type === "GET_LLM_SESSION_USAGE"),
+      "Expected options.js to send GET_LLM_SESSION_USAGE on init",
+    );
+    assert.match(h.elements.get("llm-usage-status").textContent, /3 on gemini-4-hydrogen/);
+    assert.equal(h.elements.get("llm-rate-limit-banner").hidden, false);
+  } finally {
+    h.restore();
+  }
+});
+
+Deno.test("background.js exposes GET_LLM_SESSION_USAGE and attaches sessionUsage and limitReached on 429", async () => {
+  const bg = await loadBackgroundHarness({
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ error: { message: "Quota hit" } }), {
+        status: 429,
+        headers: { "Retry-After": "12" },
+      }),
+  });
+  try {
+    const gen = await bg.send({
+      type: "GENERATE_CUSTOM_SHADER",
+      requestId: "r-429",
+      prompt: "Neon fox",
+    });
+    assert.equal(gen.handled, true);
+    assert.equal(gen.resp.ok, false);
+    assert.equal(gen.resp.code, "RATE_LIMIT");
+    assert.equal(gen.resp.limitReached, true);
+    assert.equal(gen.resp.retryAfterSeconds, 12);
+    assert.ok(gen.resp.sessionUsage && gen.resp.sessionUsage.totalRequests >= 1);
+
+    const usageResp = await bg.send({ type: "GET_LLM_SESSION_USAGE" });
+    assert.equal(usageResp.handled, true);
+    assert.equal(usageResp.resp.ok, true);
+    assert.ok(usageResp.resp.sessionUsage.totalRequests >= 1);
+  } finally {
+    bg.restore();
   }
 });
 

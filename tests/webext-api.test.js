@@ -17,6 +17,7 @@ import {
   requestCallSiteHostPermissions,
   requestLlmHostPermission,
   sanitizeCustomGenState,
+  sanitizeLlmConfig,
   saveCustomGenState,
   saveCustomShaderRecord,
   saveLlmConfig,
@@ -428,7 +429,7 @@ Deno.test("custom GLSL and LLM credentials stay strictly in storage.local (never
   await saveLlmConfig({
     provider: "openai",
     endpointUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     apiKey: "sk-secret",
   }, root);
   assert.equal(
@@ -586,4 +587,57 @@ Deno.test("requestLlmHostPermission and requestCallSiteHostPermissions invoke pe
   assert.equal(rejectedSite.ok, false);
   assert.equal(rejectedSite.granted, false);
   assert.match(rejectedSite.error ?? "", /user input handler/i);
+});
+
+Deno.test("sanitizeLlmConfig migrates retired model IDs while preserving active, custom, and empty overrides", () => {
+  for (
+    const retired of [
+      "gemini-2.5-flash",
+      "gemini-2.0-flash",
+      "gemini-1.5-flash",
+      "gemini-1.5-pro",
+      "models/gemini-2.5-flash",
+    ]
+  ) {
+    assert.equal(
+      sanitizeLlmConfig({ provider: "gemini", model: retired }).model,
+      "gemini-4-hydrogen",
+    );
+  }
+  assert.equal(
+    sanitizeLlmConfig({ provider: "gemini", model: "gemini-3.5-flash-lite" }).model,
+    "gemini-3.5-flash-lite",
+  );
+  assert.equal(
+    sanitizeLlmConfig({ provider: "gemini", model: "gemini-3.8-flash" }).model,
+    "gemini-3.8-flash",
+  );
+  assert.equal(
+    sanitizeLlmConfig({ provider: "gemini", model: "models/gemini-4-hydrogen" }).model,
+    "gemini-4-hydrogen",
+  );
+  assert.equal(sanitizeLlmConfig({ provider: "gemini", model: "" }).model, "");
+
+  assert.equal(sanitizeLlmConfig({ provider: "openai", model: "gpt-4o-mini" }).model, "gpt-6-luna");
+  assert.equal(sanitizeLlmConfig({ provider: "openai", model: "" }).model, "");
+
+  for (
+    const retired of [
+      "claude-3-5-sonnet-latest",
+      "claude-3-5-sonnet-20241022",
+      "claude-3-5-sonnet-20240620",
+    ]
+  ) {
+    assert.equal(
+      sanitizeLlmConfig({ provider: "anthropic", model: retired }).model,
+      "claude-sonnet-5-6",
+    );
+  }
+
+  assert.equal(sanitizeLlmConfig({ provider: "custom", model: "llama3.1" }).model, "llama3.1");
+  assert.equal(
+    sanitizeLlmConfig({ provider: "custom", model: "my-fine-tune" }).model,
+    "my-fine-tune",
+  );
+  assert.equal(sanitizeLlmConfig({ provider: "custom", model: "" }).model, "");
 });

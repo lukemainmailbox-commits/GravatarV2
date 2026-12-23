@@ -328,10 +328,45 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
     "options.html should use browser-neutral storage wording",
   );
   assert.match(optionsHtml, /id="llm-setup"/);
+  assert.match(optionsHtml, /id="llm-provider-guide"/);
   assert.match(optionsHtml, /id="llm-provider"/);
+  assert.match(
+    optionsHtml,
+    /<option value="gemini">Google Gemini API \(Recommended — Free Tier\)<\/option>/,
+  );
   assert.match(optionsHtml, /id="llm-endpoint"/);
-  assert.match(optionsHtml, /id="llm-model"/);
-  assert.match(optionsHtml, /id="llm-api-key"/);
+  assert.match(optionsHtml, /<label[^>]*for="llm-model-select"[^>]*>Model<\/label>/);
+  assert.match(optionsHtml, /id="llm-model-select"/);
+  assert.match(optionsHtml, /id="llm-model-custom-row"[^>]*\bhidden\b/);
+  assert.match(optionsHtml, /<label[^>]*for="llm-model"[^>]*>Custom Model ID<\/label>/);
+  assert.match(optionsHtml, /id="llm-model"[^>]*placeholder="gemini-4-hydrogen"/);
+  assert.match(optionsHtml, /id="llm-api-key"[^>]*placeholder="Enter Google Gemini API key"/);
+  assert.match(
+    optionsHtml,
+    /id="llm-usage-status"[^>]*role="status"[^>]*aria-live="polite"/,
+  );
+  assert.match(
+    optionsHtml,
+    /id="llm-rate-limit-banner"[^>]*class="llm-limit-banner"[^>]*role="alert"[^>]*\bhidden\b/,
+  );
+  assert.match(
+    popupHtml,
+    /id="custom-setup-llm-btn"[^>]*>[\s\S]*Gemini[\s\S]*Ollama[\s\S]*<\/button>/,
+  );
+  assert.match(popupHtml, /id="custom-gen-status"[^>]*>[\s\S]*Gemini[\s\S]*Ollama[\s\S]*<\/div>/);
+  assert.match(popupCss, /\.llm-guide\s*\{/);
+  assert.match(popupCss, /\.llm-limit-banner\s*\{/);
+  assert.match(popupCss, /\.llm-limit-banner\[hidden\]\s*\{[\s\S]*?display:\s*none;/);
+  const ctrlRowMatch = popupCss.match(/\.control-row\s*\{[\s\S]*?display:\s*flex;/);
+  const ctrlRowHiddenMatch = popupCss.match(/\.control-row\[hidden\]\s*\{[\s\S]*?display:\s*none;/);
+  assert.ok(ctrlRowMatch, "Expected .control-row { display: flex; } in popup.css");
+  assert.ok(ctrlRowHiddenMatch, "Expected .control-row[hidden] { display: none; } in popup.css");
+  assert.ok(
+    ctrlRowHiddenMatch.index > ctrlRowMatch.index,
+    ".control-row[hidden] must follow .control-row",
+  );
+  assert.match(popupCss, /@media\s*\(\s*forced-colors:\s*active\s*\)[\s\S]*?\.llm-guide/);
+  assert.match(popupCss, /@media\s*\(\s*forced-colors:\s*active\s*\)[\s\S]*?\.llm-limit-banner/);
   assert.match(optionsHtml, /<option\s+value="horizon">Sonic Horizon<\/option>/);
   assert.match(popupHtml, /id="pause-btn"[^>]*title="Freeze or resume live feed \(P\)"/);
   assert.match(optionsHtml, /id="options-paused"/);

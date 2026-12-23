@@ -21,7 +21,7 @@ import {
   subscribeAvatarSettingsChanges,
 } from "./lib/extension/webext-api.js";
 import { bindLlmConfigForm } from "./lib/custom-shader-panel.js";
-import { testLlmConnection } from "./lib/llm/shader-llm-client.js";
+import { getSessionLlmUsage, testLlmConnection } from "./lib/llm/shader-llm-client.js";
 
 const errorEl = /** @type {HTMLElement} */ (document.getElementById("options-error"));
 const statusEl = /** @type {HTMLElement} */ (document.getElementById("options-status"));
@@ -51,8 +51,13 @@ const importFile = /** @type {HTMLInputElement} */ (document.getElementById("opt
 const resetBtn = /** @type {HTMLButtonElement} */ (document.getElementById("options-reset-btn"));
 const llmProviderEl =
   /** @type {HTMLSelectElement | null} */ (document.getElementById("llm-provider"));
+const llmGuideEl =
+  /** @type {HTMLElement | null} */ (document.getElementById("llm-provider-guide"));
 const llmEndpointEl =
   /** @type {HTMLInputElement | null} */ (document.getElementById("llm-endpoint"));
+const llmModelSelectEl =
+  /** @type {HTMLSelectElement | null} */ (document.getElementById("llm-model-select"));
+const llmModelCustomRowEl = document.getElementById("llm-model-custom-row");
 const llmModelEl = /** @type {HTMLInputElement | null} */ (document.getElementById("llm-model"));
 const llmApiKeyEl = /** @type {HTMLInputElement | null} */ (document.getElementById("llm-api-key"));
 const llmSaveBtn =
@@ -61,14 +66,22 @@ const llmTestBtn =
   /** @type {HTMLButtonElement | null} */ (document.getElementById("llm-test-btn"));
 const llmClearKeyBtn =
   /** @type {HTMLButtonElement | null} */ (document.getElementById("llm-clear-key-btn"));
+const llmUsageEl = /** @type {HTMLElement | null} */ (document.getElementById("llm-usage-status"));
+const llmLimitBannerEl =
+  /** @type {HTMLElement | null} */ (document.getElementById("llm-rate-limit-banner"));
 const llmStatusEl = /** @type {HTMLElement | null} */ (document.getElementById("llm-status"));
 
 let settings = sanitizeAvatarSettings(DEFAULT_AVATAR_SETTINGS);
 const llmForm = bindLlmConfigForm({
   providerEl: llmProviderEl,
   endpointEl: llmEndpointEl,
+  modelSelectEl: llmModelSelectEl,
+  modelCustomRowEl: llmModelCustomRowEl,
   modelEl: llmModelEl,
   apiKeyEl: llmApiKeyEl,
+  guideEl: llmGuideEl,
+  usageEl: llmUsageEl,
+  limitBannerEl: llmLimitBannerEl,
 });
 
 function showError(msg) {
@@ -277,6 +290,11 @@ llmTestBtn?.addEventListener("click", async () => {
   } else {
     res = await testLlmConnection({ config });
   }
+  if (res?.sessionUsage) {
+    llmForm.syncUsage(res.sessionUsage);
+  } else {
+    llmForm.syncUsage(getSessionLlmUsage());
+  }
   if (res?.ok) {
     if (llmStatusEl) llmStatusEl.textContent = res.message || "Connection verified.";
   } else {
@@ -293,6 +311,22 @@ llmClearKeyBtn?.addEventListener("click", async () => {
   if (llmStatusEl) llmStatusEl.textContent = "Cleared stored API key from local storage.";
 });
 
+async function hydrateSessionUsage() {
+  const ext = getWebExtApi();
+  if (ext?.runtime && typeof ext.runtime.sendMessage === "function") {
+    try {
+      const resp = await ext.runtime.sendMessage({ type: "GET_LLM_SESSION_USAGE" });
+      if (resp?.sessionUsage) {
+        llmForm.syncUsage(resp.sessionUsage);
+        return;
+      }
+    } catch {
+      // Fall back to local in-memory snapshot
+    }
+  }
+  llmForm.syncUsage(getSessionLlmUsage());
+}
+
 async function initOptions() {
   showError("");
   const [loadedSettings, loadedLlm] = await Promise.all([
@@ -302,6 +336,7 @@ async function initOptions() {
   settings = loadedSettings;
   syncOptionsUI();
   llmForm.syncForm(loadedLlm);
+  await hydrateSessionUsage();
   subscribeAvatarSettingsChanges((next) => {
     settings = next;
     syncOptionsUI();
@@ -317,6 +352,10 @@ async function initOptions() {
     llmProviderEl?.focus();
     statusEl.textContent =
       "Configure your LLM provider and grant host access below to generate Custom AI avatars.";
+  } else if (window.location.hash === "#llm-model-select") {
+    llmModelSelectEl?.focus();
+    statusEl.textContent =
+      "Switch to an alternate free, low-cost, or local model below to continue generating avatars.";
   }
 }
 

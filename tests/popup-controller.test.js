@@ -1012,7 +1012,7 @@ Deno.test("Custom tab generates GLSL, runs up-to-2x compile repair loop, promote
       [LLM_CONFIG_STORAGE_KEY]: {
         provider: "openai",
         endpointUrl: "https://api.openai.com/v1",
-        model: "gpt-4o-mini",
+        model: "gpt-6-luna",
         apiKey: "sk-test",
       },
       [CUSTOM_SHADER_STORAGE_KEY]: {
@@ -1093,6 +1093,19 @@ Deno.test("Popup init promotes completed background custom generation state afte
   assert.equal(env.ctrl.getSettings().shader, "custom");
   assert.equal(env.localMem.get(CUSTOM_GEN_STATE_KEY).status, "idle");
 
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("Popup shows free Google Gemini BYOK / Ollama guidance when LLM is unconfigured", async () => {
+  const env = createPopupEnv({
+    initialLocal: {
+      [LLM_CONFIG_STORAGE_KEY]: { provider: "gemini", endpointUrl: "", model: "", apiKey: "" },
+    },
+  });
+  await env.ctrl.init();
+  assert.match(env.elements.get("custom-gen-status").textContent, /Google Gemini/i);
+  assert.match(env.elements.get("custom-gen-status").textContent, /Ollama/i);
+  assert.equal(env.elements.get("custom-setup-llm-btn").hidden, false);
   env.win.dispatchEvent("pagehide");
 });
 
@@ -1738,4 +1751,67 @@ Deno.test("popup distinguishes frozen live call status, frozen real camera passt
     );
     env.win.dispatchEvent("pagehide");
   }
+});
+
+Deno.test("popup routes rate-limit Switch Model CTA to options.html#llm-model-select", async () => {
+  const env = createPopupEnv({
+    initialLocal: {
+      [LLM_CONFIG_STORAGE_KEY]: {
+        provider: "gemini",
+        endpointUrl: "https://generativelanguage.googleapis.com/v1beta",
+        model: "gemini-4-hydrogen",
+        apiKey: "gem-key",
+      },
+    },
+    sendRuntimeMessage: async (msg) => {
+      if (msg.type === "GENERATE_CUSTOM_SHADER") {
+        return {
+          ok: false,
+          code: "RATE_LIMIT",
+          limitReached: true,
+          provider: "gemini",
+          model: "gemini-4-hydrogen",
+          error: "Rate limit exceeded (429): quota",
+          sessionUsage: {
+            totalRequests: 2,
+            byModel: [
+              {
+                provider: "gemini",
+                model: "gemini-4-hydrogen",
+                requests: 2,
+                succeeded: 1,
+                rateLimited: 1,
+                lastStatus: "rate_limited",
+                lastLimitReason: "429",
+                retryAfterSeconds: 30,
+                lastRequestAt: 1,
+              },
+            ],
+            lastRateLimited: null,
+          },
+        };
+      }
+      return { ok: true };
+    },
+  });
+  await env.ctrl.init();
+
+  const promptEl = env.elements.get("custom-prompt");
+  promptEl.value = "Glowing owl";
+  promptEl.dispatchEvent("input");
+  await env.elements.get("custom-generate-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+
+  const setupBtn = env.elements.get("custom-setup-llm-btn");
+  assert.equal(setupBtn.hidden, false);
+  assert.equal(setupBtn.textContent, "Switch Model in LLM Setup");
+
+  await setupBtn.dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(
+    env.openedUrls.some((u) => u.endsWith("options.html#llm-model-select")),
+    `Expected options.html#llm-model-select in ${JSON.stringify(env.openedUrls)}`,
+  );
+
+  env.win.dispatchEvent("pagehide");
 });
