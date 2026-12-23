@@ -643,6 +643,25 @@ function uploadCameraTexture(gl, tex, video, generateMipmap = false) {
 }
 
 /**
+ * Builds mipmaps on the existing `TEXTURE1` camera pixels so Privacy Blur can
+ * activate while the feed is paused without uploading a new frame.
+ *
+ * @param {WebGL2RenderingContext | null | undefined} gl - Active WebGL2 rendering context.
+ * @param {WebGLTexture | null | undefined} tex - Camera texture created by {@link initCameraTexture}.
+ * @returns {boolean} `true` if mipmaps were generated, `false` if unavailable.
+ */
+function ensureCameraTextureMipmaps(gl, tex) {
+  if (!gl || !tex || typeof gl.generateMipmap !== "function") {
+    return false;
+  }
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  return true;
+}
+
+/**
  * Resets the WebGL2 camera texture on `TEXTURE1` back to a `1 x 1` black pixel
  * and `LINEAR` filtering so stale webcam pixels are purged when the camera stops.
  *
@@ -814,7 +833,7 @@ function computeFrameCameraUniforms({
   };
 }
 
-  return { CAMERA_BLEND_MODES, DEFAULT_VIDEO_CONSTRAINTS, initCameraTexture, uploadCameraTexture, clearCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms };
+  return { CAMERA_BLEND_MODES, DEFAULT_VIDEO_CONSTRAINTS, initCameraTexture, uploadCameraTexture, ensureCameraTextureMipmaps, clearCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms };
   })();
   // --- src/shaders/avatar-shaders.js ---
   const __mod_src_shaders_avatar_shaders_js = (() => {
@@ -3313,7 +3332,7 @@ function createAvatarAudioPipeline(inputStream, options = {}) {
   const __mod_src_avatar_engine_js = (() => {
 const { AUDIO_TEX_WIDTH, createAudioAnalyzer, packAudioTextureData } = __mod_src_audio_analysis_js;
 const { initAudioTexture, uploadAudioTexture, computeFrameAudioUniforms } = __mod_src_audio_gpu_js;
-const { initCameraTexture, uploadCameraTexture, clearCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms } = __mod_src_camera_gpu_js;
+const { initCameraTexture, uploadCameraTexture, ensureCameraTextureMipmaps, clearCameraTexture, createShaderLayerTarget, resizeShaderLayerTarget, computeFrameCameraUniforms } = __mod_src_camera_gpu_js;
 const { VERTEX_SHADER, HORIZON_FRAGMENT_SHADER, SINGULARITY_FRAGMENT_SHADER, VOICE_ORB_FRAGMENT_SHADER, CAMERA_PREP_FRAGMENT_SHADER, COMPOSITE_FRAGMENT_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER, DEFAULT_HORIZON_CAMERA, DEFAULT_SINGULARITY_CAMERA, DEFAULT_VOICE_CAMERA, DEFAULT_CUSTOM_CAMERA } = __mod_src_shaders_avatar_shaders_js;
 const { validateCustomGlsl } = __mod_src_shaders_custom_shader_validator_js;
 const { DEFAULT_AVATAR_SETTINGS, mergeAvatarSettings, resolveAvatarDimensions, sanitizeAvatarSettings } = __mod_src_avatar_settings_js;
@@ -3580,6 +3599,18 @@ function createAvatarEngine(canvas, options = {}) {
   let measuredFps = 0;
   let userDragging = false;
   let cameraTexHasLivePixels = false;
+  let cameraTexHasMipmaps = false;
+  let lastCameraVideoWidth = 0;
+  let lastCameraVideoHeight = 0;
+  let audioTexHasLiveData = false;
+  /** @type {import("./audio-gpu.js").FrameAudioUniforms} */
+  let frozenFrameAudio = {
+    audio: [0, 0, 0, 0],
+    beatPulse: 0,
+    audioActive: 0,
+    audioReact: settings.audio.reactivity,
+    beatDelta: 0,
+  };
   /** @type {Set<any>} */
   const capturedVideoTracks = new Set();
 
@@ -3845,16 +3876,37 @@ function createAvatarEngine(canvas, options = {}) {
       lastFrameNow = safeNow;
       lastBeatPulse = 0;
       analyzer.reset();
+      frozenFrameAudio = {
+        audio: [0, 0, 0, 0],
+        beatPulse: 0,
+        audioActive: 0,
+        audioReact: settings.audio.reactivity,
+        beatDelta: 0,
+      };
+      if (audioTexHasLiveData) {
+        packAudioTextureData(null, null, settings.audio.gain, false, audioTexBuf);
+        try {
+          uploadAudioTexture(gl, audioTex, audioTexBuf, AUDIO_TEX_WIDTH);
+        } catch {
+          // Ignore transient WebGL audio texture upload errors
+        }
+        audioTexHasLiveData = false;
+      }
 
       let camUploaded = false;
       if (cameraVideo) {
-        try {
-          camUploaded = uploadCameraTexture(gl, cameraTex, cameraVideo, false);
-          if (camUploaded) {
-            cameraTexHasLivePixels = true;
+        if (!settings.paused) {
+          try {
+            camUploaded = uploadCameraTexture(gl, cameraTex, cameraVideo, false);
+            if (camUploaded) {
+              cameraTexHasLivePixels = true;
+              cameraTexHasMipmaps = false;
+              lastCameraVideoWidth = cameraVideo.videoWidth ?? 0;
+              lastCameraVideoHeight = cameraVideo.videoHeight ?? 0;
+            }
+          } catch {
+            camUploaded = false;
           }
-        } catch {
-          camUploaded = false;
         }
       } else if (cameraTexHasLivePixels) {
         try {
@@ -3863,12 +3915,19 @@ function createAvatarEngine(canvas, options = {}) {
           // Ignore transient GPU texture reset errors
         }
         cameraTexHasLivePixels = false;
+        cameraTexHasMipmaps = false;
+        lastCameraVideoWidth = 0;
+        lastCameraVideoHeight = 0;
       }
 
       const hasLiveCamera = camUploaded || (Boolean(cameraVideo) && cameraTexHasLivePixels);
       if (hasLiveCamera) {
-        const camW = cameraVideo?.videoWidth ?? 0;
-        const camH = cameraVideo?.videoHeight ?? 0;
+        const camW = settings.paused
+          ? (lastCameraVideoWidth || cameraVideo?.videoWidth || 0)
+          : (cameraVideo?.videoWidth ?? 0);
+        const camH = settings.paused
+          ? (lastCameraVideoHeight || cameraVideo?.videoHeight || 0)
+          : (cameraVideo?.videoHeight ?? 0);
         if (autoSizeCanvas && camW > 0 && camH > 0) {
           setSize(camW, camH);
         }
@@ -3911,7 +3970,7 @@ function createAvatarEngine(canvas, options = {}) {
     const motionScale = settings.paused ? 0 : settings.reducedMotion ? 0.22 : 1.0;
     const dt = rawDt * motionScale;
     simTime += dt;
-    const smooth = 1.0 - Math.exp(-10.0 * rawDt);
+    const smooth = settings.paused ? 0 : 1.0 - Math.exp(-10.0 * rawDt);
 
     const activeShaderSettings = settings[settings.shader];
     const gain = settings.audio.gain;
@@ -3920,52 +3979,92 @@ function createAvatarEngine(canvas, options = {}) {
       settings.audio.reactive && (activeShaderSettings?.audioReactive ?? true)
     );
 
-    let samples = null;
-    if (shaderAudioEnabled && audioReader) {
+    /** @type {import("./audio-gpu.js").FrameAudioUniforms} */
+    let frameAudio;
+    if (settings.paused) {
+      if (!shaderAudioEnabled) {
+        analyzer.reset();
+        frozenFrameAudio = {
+          audio: [0, 0, 0, 0],
+          beatPulse: 0,
+          audioActive: 0,
+          audioReact,
+          beatDelta: 0,
+        };
+        if (audioTexHasLiveData) {
+          packAudioTextureData(null, null, gain, false, audioTexBuf);
+          try {
+            uploadAudioTexture(gl, audioTex, audioTexBuf, AUDIO_TEX_WIDTH);
+          } catch {
+            // Ignore transient WebGL audio texture upload errors
+          }
+          audioTexHasLiveData = false;
+        }
+      }
+      frameAudio = frozenFrameAudio;
+    } else {
+      let samples = null;
+      if (shaderAudioEnabled && audioReader) {
+        try {
+          samples = audioReader();
+        } catch {
+          samples = null;
+        }
+      }
+      const audioActive = samples !== null;
+
+      let liveAudio = null;
+      if (audioActive && samples) {
+        liveAudio = analyzer.update(
+          samples.freqData,
+          samples.timeData,
+          samples.sampleRate,
+          samples.fftSize,
+          gain,
+          rawDt
+        );
+        packAudioTextureData(samples.freqData, samples.timeData, gain, true, audioTexBuf);
+        audioTexHasLiveData = true;
+      } else {
+        analyzer.reset();
+        packAudioTextureData(null, null, gain, false, audioTexBuf);
+        audioTexHasLiveData = false;
+      }
+
       try {
-        samples = audioReader();
+        uploadAudioTexture(gl, audioTex, audioTexBuf, AUDIO_TEX_WIDTH);
       } catch {
-        samples = null;
+        // Ignore transient WebGL audio texture upload errors
+      }
+
+      frameAudio = computeFrameAudioUniforms({
+        activeShader: settings.shader,
+        audioActive,
+        shaderAudioEnabled,
+        liveAudio,
+        beatCount,
+        audioReact,
+        dt,
+      });
+
+      frozenFrameAudio = {
+        audio: [
+          frameAudio.audio[0],
+          frameAudio.audio[1],
+          frameAudio.audio[2],
+          frameAudio.audio[3],
+        ],
+        beatPulse: frameAudio.beatPulse,
+        audioActive: frameAudio.audioActive,
+        audioReact: frameAudio.audioReact,
+        beatDelta: 0,
+      };
+      if (audioActive && shaderAudioEnabled) {
+        beatCount += frameAudio.beatDelta;
       }
     }
-    const audioActive = samples !== null;
-
-    let liveAudio = null;
-    if (audioActive && samples) {
-      liveAudio = analyzer.update(
-        samples.freqData,
-        samples.timeData,
-        samples.sampleRate,
-        samples.fftSize,
-        gain,
-        rawDt
-      );
-      packAudioTextureData(samples.freqData, samples.timeData, gain, true, audioTexBuf);
-    } else {
-      analyzer.reset();
-      packAudioTextureData(null, null, gain, false, audioTexBuf);
-    }
-
-    try {
-      uploadAudioTexture(gl, audioTex, audioTexBuf, AUDIO_TEX_WIDTH);
-    } catch {
-      // Ignore transient WebGL audio texture upload errors
-    }
-
-    const frameAudio = computeFrameAudioUniforms({
-      activeShader: settings.shader,
-      audioActive,
-      shaderAudioEnabled,
-      liveAudio,
-      beatCount,
-      audioReact,
-      dt,
-    });
 
     lastBeatPulse = frameAudio.beatPulse;
-    if (audioActive && shaderAudioEnabled) {
-      beatCount += frameAudio.beatDelta;
-    }
 
     // Optional camera background layer
     const shaderCameraEnabled = Boolean(
@@ -3974,13 +4073,26 @@ function createAvatarEngine(canvas, options = {}) {
     const camEnabled = shaderCameraEnabled && Boolean(cameraVideo);
     let camUploaded = false;
     if (camEnabled) {
-      try {
-        camUploaded = uploadCameraTexture(gl, cameraTex, cameraVideo, settings.camera.blur);
-        if (camUploaded) {
-          cameraTexHasLivePixels = true;
+      if (settings.paused) {
+        if (settings.camera.blur && cameraTexHasLivePixels && !cameraTexHasMipmaps) {
+          try {
+            cameraTexHasMipmaps = ensureCameraTextureMipmaps(gl, cameraTex);
+          } catch {
+            // Ignore transient GPU mipmap generation errors
+          }
         }
-      } catch {
-        camUploaded = false;
+      } else {
+        try {
+          camUploaded = uploadCameraTexture(gl, cameraTex, cameraVideo, settings.camera.blur);
+          if (camUploaded) {
+            cameraTexHasLivePixels = true;
+            cameraTexHasMipmaps = Boolean(settings.camera.blur);
+            lastCameraVideoWidth = cameraVideo?.videoWidth ?? 0;
+            lastCameraVideoHeight = cameraVideo?.videoHeight ?? 0;
+          }
+        } catch {
+          camUploaded = false;
+        }
       }
     } else if (cameraTexHasLivePixels) {
       try {
@@ -3989,17 +4101,26 @@ function createAvatarEngine(canvas, options = {}) {
         // Ignore transient GPU texture reset errors
       }
       cameraTexHasLivePixels = false;
+      cameraTexHasMipmaps = false;
+      lastCameraVideoWidth = 0;
+      lastCameraVideoHeight = 0;
     }
+    const camVideoW = settings.paused
+      ? (lastCameraVideoWidth || cameraVideo?.videoWidth || 0)
+      : (cameraVideo?.videoWidth ?? 0);
+    const camVideoH = settings.paused
+      ? (lastCameraVideoHeight || cameraVideo?.videoHeight || 0)
+      : (cameraVideo?.videoHeight ?? 0);
     const frameCamera = computeFrameCameraUniforms({
       cameraActive: camEnabled,
       shaderCameraEnabled,
-      hasFrame: camUploaded,
+      hasFrame: camUploaded || (settings.paused && cameraTexHasLivePixels),
       opacity: settings.camera.opacity,
       blendMode: settings.camera.blendMode,
       mirror: settings.camera.mirror,
       blur: settings.camera.blur,
-      videoWidth: cameraVideo?.videoWidth ?? 0,
-      videoHeight: cameraVideo?.videoHeight ?? 0,
+      videoWidth: camVideoW,
+      videoHeight: camVideoH,
     });
 
     gl.bindVertexArray(vao);
@@ -4448,6 +4569,7 @@ const VIRTUAL_GROUP_ID = "shader-avatar-group";
  * @typedef {Object} AvatarBridgeStatus
  * @property {boolean} installed
  * @property {boolean} enabled
+ * @property {boolean} paused
  * @property {string} shader
  * @property {number} activeVideoSessions
  * @property {number} activeAudioPipelines
@@ -4894,6 +5016,7 @@ function createAvatarMediaBridge(options) {
     const activeShaderAudioEnabled = settings[settings.shader]?.audioReactive !== false;
     const audioReactiveRunning = Boolean(
       settings.enabled &&
+      !settings.paused &&
       hasLivePipeline &&
       settings.audio.reactive &&
       activeShaderAudioEnabled &&
@@ -4904,6 +5027,7 @@ function createAvatarMediaBridge(options) {
     return {
       installed,
       enabled: settings.enabled,
+      paused: settings.paused,
       shader: settings.shader,
       activeVideoSessions: videoSessions.size,
       activeAudioPipelines: audioSessions.size,

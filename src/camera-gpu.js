@@ -143,6 +143,25 @@ export function uploadCameraTexture(gl, tex, video, generateMipmap = false) {
 }
 
 /**
+ * Builds mipmaps on the existing `TEXTURE1` camera pixels so Privacy Blur can
+ * activate while the feed is paused without uploading a new frame.
+ *
+ * @param {WebGL2RenderingContext | null | undefined} gl - Active WebGL2 rendering context.
+ * @param {WebGLTexture | null | undefined} tex - Camera texture created by {@link initCameraTexture}.
+ * @returns {boolean} `true` if mipmaps were generated, `false` if unavailable.
+ */
+export function ensureCameraTextureMipmaps(gl, tex) {
+  if (!gl || !tex || typeof gl.generateMipmap !== "function") {
+    return false;
+  }
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  return true;
+}
+
+/**
  * Resets the WebGL2 camera texture on `TEXTURE1` back to a `1 x 1` black pixel
  * and `LINEAR` filtering so stale webcam pixels are purged when the camera stops.
  *

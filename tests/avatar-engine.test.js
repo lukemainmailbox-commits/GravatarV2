@@ -12,6 +12,8 @@ function createFakeWebGL2Canvas(options = {}) {
   const programUniforms = new Map();
   const createdPrograms = [];
   const texImageCalls = [];
+  const texSubImageCalls = [];
+  const generateMipmapCalls = [];
   let nextId = 1;
   let throwOnCameraTexImage = false;
   let throwOnAudioTexSubImage = false;
@@ -135,11 +137,14 @@ function createFakeWebGL2Canvas(options = {}) {
       }
     },
     texSubImage2D() {
+      texSubImageCalls.push(Array.from(arguments));
       if (throwOnAudioTexSubImage) {
         throw new Error("Transient GPU audio upload error");
       }
     },
-    generateMipmap() {},
+    generateMipmap(target) {
+      generateMipmapCalls.push(target);
+    },
     createFramebuffer: () => ({ id: nextId++ }),
     bindFramebuffer(_target, fbo) {
       currentFramebuffer = fbo ?? null;
@@ -249,6 +254,8 @@ function createFakeWebGL2Canvas(options = {}) {
     },
     createdPrograms,
     texImageCalls,
+    texSubImageCalls,
+    generateMipmapCalls,
     deletedPrograms,
     deletedTextures,
     deletedFramebuffers,
@@ -874,48 +881,367 @@ Deno.test("Horizon program compiles, binds all 12 uHorizon uniforms, handles ste
   assert.ok(env.deletedPrograms.includes(horizonProg), "dispose() must delete programs.horizon");
 });
 
-Deno.test("settings.paused freezes u_time while passing rawDt to analyzer.update and exposes beatPulse on getStats()", () => {
-  const envNormal = createFakeWebGL2Canvas();
-  const envPaused = createFakeWebGL2Canvas();
-  const loudSamples = () => ({
-    freqData: new Uint8Array(512).fill(245),
-    timeData: new Uint8Array(1024).fill(225),
-    sampleRate: 48000,
-    fftSize: 1024,
+Deno.test("settings.paused freezes u_time, orbit angles, u_audio, and u_beatPulse while skipping audio polling/uploads and keeping WebRTC pumping", () => {
+  const prevTrackCtor = Object.getOwnPropertyDescriptor(globalThis, "CanvasCaptureMediaStreamTrack");
+  Object.defineProperty(globalThis, "CanvasCaptureMediaStreamTrack", {
+    value: { prototype: { requestFrame() {} } },
+    configurable: true,
+    writable: true,
   });
 
-  const engNormal = createAvatarEngine(/** @type {any} */ (envNormal.canvas), {
-    initialSettings: { paused: false, audio: { reactive: true, gain: 1.0, reactivity: 1.0 } },
-    audioReader: loudSamples,
-    doc: null,
+  try {
+    const env = createFakeWebGL2Canvas();
+    let readerCalls = 0;
+    let level = 240;
+    const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+      initialSettings: { paused: false, audio: { reactive: true, gain: 1.0, reactivity: 1.0 } },
+      audioReader: () => {
+        readerCalls++;
+        return {
+          freqData: new Uint8Array(512).fill(level),
+          timeData: new Uint8Array(1024).fill(level),
+          sampleRate: 48000,
+          fftSize: 1024,
+        };
+      },
+      doc: null,
+    });
+
+    engine.captureStream(30);
+    engine.renderFrame(1000);
+    engine.orbitBy(80, 40);
+    engine.renderFrame(1050);
+
+    const frozenTime = env.uniformValues.get("u_time");
+    const frozenAngles = [...env.uniformValues.get("u_angles")];
+    const frozenAudio = [...env.uniformValues.get("u_audio")];
+    const frozenBeat = env.uniformValues.get("u_beatPulse");
+    assert.ok(frozenTime > 0);
+    assert.ok(frozenAudio[0] > 0);
+    assert.equal(engine.getStats().beatPulse, frozenBeat);
+
+    // Pause with changed audio input and pending orbit target delta
+    engine.setSettings({ paused: true });
+    level = 10;
+    const readerBeforePause = readerCalls;
+    const audioUploadsBeforePause = env.texSubImageCalls.length;
+    const drawsBeforePause = env.drawCalls.length;
+    const framesBeforePause = env.capturedTracks[0].requestFrameCalls;
+
+    engine.renderFrame(1100);
+    engine.renderFrame(1150);
+
+    assert.equal(env.uniformValues.get("u_time"), frozenTime);
+    assert.deepEqual(env.uniformValues.get("u_angles"), frozenAngles);
+    assert.deepEqual(env.uniformValues.get("u_audio"), frozenAudio);
+    assert.equal(env.uniformValues.get("u_beatPulse"), frozenBeat);
+    assert.equal(engine.getStats().beatPulse, frozenBeat);
+    assert.equal(readerCalls, readerBeforePause, "audioReader must not be called while paused");
+    assert.equal(env.texSubImageCalls.length, audioUploadsBeforePause, "audio texture must not upload while paused");
+    assert.equal(env.drawCalls.length, drawsBeforePause + 2, "must continue redrawing for preserveDrawingBuffer: false");
+    assert.equal(env.capturedTracks[0].requestFrameCalls, framesBeforePause + 2);
+
+    engine.dispose();
+  } finally {
+    if (prevTrackCtor) {
+      Object.defineProperty(globalThis, "CanvasCaptureMediaStreamTrack", prevTrackCtor);
+    } else {
+      delete /** @type {any} */ (globalThis).CanvasCaptureMediaStreamTrack;
+    }
+  }
+});
+
+Deno.test("settings.paused freezes camera texture uploads in composite and custom camera-aware modes and resumes smoothly without a time spike", () => {
+  // Built-in composite mode
+  {
+    const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+    const camVideo = { readyState: 4, videoWidth: 1280, videoHeight: 720 };
+    let readerCalls = 0;
+    const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+      initialSettings: {
+        shader: "voice",
+        paused: false,
+        camera: { enabled: true, blur: false },
+        audio: { reactive: true, gain: 1.0, reactivity: 1.0 },
+      },
+      cameraVideo: camVideo,
+      audioReader: () => {
+        readerCalls++;
+        return {
+          freqData: new Uint8Array(512).fill(210),
+          timeData: new Uint8Array(1024).fill(200),
+          sampleRate: 48000,
+          fftSize: 1024,
+        };
+      },
+      doc: null,
+    });
+
+    const compositeProg = env.createdPrograms.find((p) => p.fsSource.includes("u_shaderTex"));
+    assert.ok(compositeProg);
+
+    engine.renderFrame(1000);
+    engine.renderFrame(1050);
+    const timeAtPause = env.uniformValues.get("u_time");
+    assert.equal(compositeProg.drawCount, 2);
+
+    engine.setSettings({ paused: true });
+    camVideo.videoWidth = 640;
+    camVideo.videoHeight = 480;
+    const camUploadsBefore = env.texImageCalls.length;
+    const audioUploadsBefore = env.texSubImageCalls.length;
+    const readerBefore = readerCalls;
+
+    engine.renderFrame(1100);
+    engine.renderFrame(6100);
+
+    assert.equal(env.texImageCalls.length, camUploadsBefore, "must not upload camera frames while paused");
+    assert.equal(compositeProg.drawCount, 4, "must keep compositing frozen camera texture");
+    assert.deepEqual(compositeProg.uniformValues.get("u_cameraResolution"), [1280, 720]);
+
+    // Resume after +5000ms -> dt clamped to <= 0.1s, polling/uploads resume
+    engine.setSettings({ paused: false });
+    engine.renderFrame(6150);
+    const timeAfterResume = env.uniformValues.get("u_time");
+    assert.ok(timeAfterResume > timeAtPause);
+    assert.ok(timeAfterResume - timeAtPause <= 0.1001, "dt must stay clamped on resume");
+    assert.ok(readerCalls > readerBefore);
+    assert.ok(env.texSubImageCalls.length > audioUploadsBefore);
+    assert.ok(env.texImageCalls.length > camUploadsBefore);
+
+    engine.dispose();
+  }
+
+  // Camera-aware custom shader preserves u_cameraActive === 1 and cached resolution while paused
+  {
+    const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+    const cameraAwareGlsl = `#version 300 es
+precision highp float;
+uniform vec2 u_resolution;
+uniform sampler2D u_cameraTex;
+uniform float u_cameraActive;
+uniform vec2 u_cameraResolution;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(texture(u_cameraTex, gl_FragCoord.xy / max(u_resolution, vec2(1.0))).rgb * u_cameraActive, 1.0);
+}`;
+    const camVideo = { readyState: 4, videoWidth: 1280, videoHeight: 720 };
+    const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+      initialSettings: {
+        shader: "custom",
+        paused: false,
+        camera: { enabled: true, blur: false },
+      },
+      initialCustomShader: cameraAwareGlsl,
+      cameraVideo: camVideo,
+      doc: null,
+    });
+    const customProg = env.createdPrograms.find((p) => p.fsSource === cameraAwareGlsl);
+    assert.ok(customProg);
+
+    engine.renderFrame(1000);
+    const camUploadsBefore = env.texImageCalls.length;
+    engine.setSettings({ paused: true });
+    camVideo.videoWidth = 320;
+    camVideo.videoHeight = 240;
+    engine.renderFrame(1050);
+
+    assert.equal(env.texImageCalls.length, camUploadsBefore);
+    assert.equal(customProg.uniformValues.get("u_cameraActive"), 1);
+    assert.deepEqual(customProg.uniformValues.get("u_cameraResolution"), [1280, 720]);
+
+    engine.dispose();
+  }
+});
+
+Deno.test("enabled: false with settings.paused freezes webcam passthrough uploads while keeping cameraPrep and requestFrame pumping", () => {
+  const prevTrackCtor = Object.getOwnPropertyDescriptor(globalThis, "CanvasCaptureMediaStreamTrack");
+  Object.defineProperty(globalThis, "CanvasCaptureMediaStreamTrack", {
+    value: { prototype: { requestFrame() {} } },
+    configurable: true,
+    writable: true,
   });
-  const engPaused = createAvatarEngine(/** @type {any} */ (envPaused.canvas), {
-    initialSettings: { paused: true, audio: { reactive: true, gain: 1.0, reactivity: 1.0 } },
-    audioReader: loudSamples,
-    doc: null,
-  });
 
-  engNormal.renderFrame(1000);
-  engPaused.renderFrame(1000);
-  engNormal.renderFrame(1050);
-  engPaused.renderFrame(1050);
+  try {
+    const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+    const camVideo = { readyState: 4, videoWidth: 1920, videoHeight: 1080 };
+    const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+      initialSettings: { enabled: false, paused: false },
+      cameraVideo: camVideo,
+      doc: null,
+    });
+    const cameraPrepProg = env.createdPrograms.find((p) => p.fsSource === CAMERA_PREP_FRAGMENT_SHADER);
+    assert.ok(cameraPrepProg);
 
-  assert.ok(envNormal.uniformValues.get("u_time") > 0);
-  assert.equal(envPaused.uniformValues.get("u_time"), 0, "paused must freeze u_time");
-  assert.deepEqual(
-    envPaused.uniformValues.get("u_audio"),
-    envNormal.uniformValues.get("u_audio"),
-    "paused must still pass rawDt to analyzer.update()"
-  );
-  assert.equal(typeof engPaused.getStats().beatPulse, "number");
-  assert.equal(engPaused.getStats().beatPulse, envPaused.uniformValues.get("u_beatPulse"));
+    engine.captureStream(30);
+    engine.renderFrame(1000);
+    assert.equal(cameraPrepProg.drawCount, 1);
 
-  engPaused.setSettings({ enabled: false });
-  engPaused.renderFrame(1100);
-  assert.equal(engPaused.getStats().beatPulse, 0);
+    engine.setSettings({ paused: true });
+    camVideo.videoWidth = 640;
+    camVideo.videoHeight = 480;
+    const uploadsBefore = env.texImageCalls.length;
+    const framesBefore = env.capturedTracks[0].requestFrameCalls;
 
-  engNormal.dispose();
-  engPaused.dispose();
+    engine.renderFrame(1033);
+    engine.renderFrame(1066);
+
+    assert.equal(env.texImageCalls.length, uploadsBefore, "passthrough must not upload new camera frames while paused");
+    assert.equal(cameraPrepProg.drawCount, 3, "passthrough must keep redrawing frozen camera texture");
+    assert.deepEqual(cameraPrepProg.uniformValues.get("u_cameraResolution"), [1920, 1080]);
+    assert.equal(env.capturedTracks[0].requestFrameCalls, framesBefore + 2);
+
+    engine.dispose();
+  } finally {
+    if (prevTrackCtor) {
+      Object.defineProperty(globalThis, "CanvasCaptureMediaStreamTrack", prevTrackCtor);
+    } else {
+      delete /** @type {any} */ (globalThis).CanvasCaptureMediaStreamTrack;
+    }
+  }
+});
+
+Deno.test("paused privacy invariants: camera clear, on-demand blur mipmaps without texImage2D, cold-start safety, and audio-off clearing", () => {
+  // 1. Disabling camera while paused clears stale texture immediately and stops compositing
+  {
+    const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+    const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+      initialSettings: { shader: "voice", paused: false, camera: { enabled: true, blur: false } },
+      cameraVideo: { readyState: 4, videoWidth: 1280, videoHeight: 720 },
+      doc: null,
+    });
+    const compositeProg = env.createdPrograms.find((p) => p.fsSource.includes("u_shaderTex"));
+    engine.renderFrame(1000);
+    assert.equal(compositeProg.drawCount, 1);
+
+    engine.setSettings({ paused: true, camera: { enabled: false } });
+    const beforeClear = env.texImageCalls.length;
+    engine.renderFrame(1033);
+
+    const clears = env.texImageCalls
+      .slice(beforeClear)
+      .filter((args) => args[3] === 1 && args[4] === 1 && args[8] instanceof Uint8Array);
+    assert.equal(clears.length, 1);
+    assert.deepEqual(Array.from(clears[0][8]), [0, 0, 0, 255]);
+    assert.equal(compositeProg.drawCount, 1);
+    engine.dispose();
+  }
+
+  // 2. Detaching cameraVideo while paused clears texture in both enabled and passthrough modes
+  {
+    const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+    const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+      initialSettings: { enabled: false, paused: false },
+      cameraVideo: { readyState: 4, videoWidth: 640, videoHeight: 480 },
+      doc: null,
+    });
+    engine.renderFrame(1000);
+    engine.setSettings({ paused: true });
+    engine.setCameraVideo(null);
+    const beforeClear = env.texImageCalls.length;
+    engine.renderFrame(1033);
+    const clears = env.texImageCalls
+      .slice(beforeClear)
+      .filter((args) => args[3] === 1 && args[4] === 1 && args[8] instanceof Uint8Array);
+    assert.equal(clears.length, 1);
+    assert.equal(env.clearCalls.length, 1);
+    engine.dispose();
+  }
+
+  // 3. Enabling Privacy Blur while paused runs generateMipmap once without texImage2D
+  {
+    const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+    const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+      initialSettings: { shader: "voice", paused: false, camera: { enabled: true, blur: false } },
+      cameraVideo: { readyState: 4, videoWidth: 1280, videoHeight: 720 },
+      doc: null,
+    });
+    engine.renderFrame(1000);
+    assert.equal(env.generateMipmapCalls.length, 0);
+
+    engine.setSettings({ paused: true, camera: { blur: true } });
+    const uploadsBefore = env.texImageCalls.length;
+    engine.renderFrame(1033);
+    engine.renderFrame(1066);
+
+    assert.equal(env.texImageCalls.length, uploadsBefore, "blurring frozen frame must not call texImage2D");
+    assert.deepEqual(env.generateMipmapCalls, [env.gl.TEXTURE_2D], "must generate mipmaps once");
+    engine.dispose();
+  }
+
+  // 4. Starting paused before first camera frame never uploads live webcam pixels
+  {
+    const envEnabled = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+    const engEnabled = createAvatarEngine(/** @type {any} */ (envEnabled.canvas), {
+      initialSettings: { enabled: true, paused: true, camera: { enabled: true } },
+      cameraVideo: { readyState: 4, videoWidth: 1280, videoHeight: 720 },
+      doc: null,
+    });
+    const compositeProg = envEnabled.createdPrograms.find((p) => p.fsSource.includes("u_shaderTex"));
+    const uploadsBefore = envEnabled.texImageCalls.length;
+    engEnabled.renderFrame(1000);
+    assert.equal(envEnabled.texImageCalls.length, uploadsBefore);
+    assert.equal(compositeProg.drawCount, 0);
+    engEnabled.dispose();
+
+    const envOff = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+    const engOff = createAvatarEngine(/** @type {any} */ (envOff.canvas), {
+      initialSettings: { enabled: false, paused: true },
+      cameraVideo: { readyState: 4, videoWidth: 1280, videoHeight: 720 },
+      doc: null,
+    });
+    const prepProg = envOff.createdPrograms.find((p) => p.fsSource === CAMERA_PREP_FRAGMENT_SHADER);
+    const offUploadsBefore = envOff.texImageCalls.length;
+    engOff.renderFrame(1000);
+    assert.equal(envOff.texImageCalls.length, offUploadsBefore);
+    assert.equal(prepProg.drawCount, 0);
+    assert.equal(envOff.clearCalls.length, 1);
+    engOff.dispose();
+  }
+
+  // 5. Disabling audio.reactive or per-shader audioReactive while paused clears frozen audio and uploads silence once
+  for (const patch of [
+    { audio: { reactive: false } },
+    { voice: { audioReactive: false } },
+  ]) {
+    const env = createFakeWebGL2Canvas();
+    const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+      initialSettings: {
+        shader: "voice",
+        paused: false,
+        audio: { reactive: true, gain: 1.0, reactivity: 1.0 },
+        voice: { audioReactive: true },
+      },
+      audioReader: () => ({
+        freqData: new Uint8Array(512).fill(245),
+        timeData: new Uint8Array(1024).fill(225),
+        sampleRate: 48000,
+        fftSize: 1024,
+      }),
+      doc: null,
+    });
+
+    engine.renderFrame(1000);
+    engine.renderFrame(1050);
+    assert.ok(env.uniformValues.get("u_audio")[0] > 0);
+
+    engine.setSettings({ paused: true });
+    engine.renderFrame(1100);
+    const uploadsBeforeDisable = env.texSubImageCalls.length;
+
+    engine.setSettings(patch);
+    engine.renderFrame(1150);
+    assert.deepEqual(env.uniformValues.get("u_audio"), [0, 0, 0, 0]);
+    assert.equal(env.uniformValues.get("u_beatPulse"), 0);
+    assert.equal(env.uniformValues.get("u_audioActive"), 0);
+    assert.equal(engine.getStats().beatPulse, 0);
+    assert.equal(env.texSubImageCalls.length, uploadsBeforeDisable + 1);
+
+    engine.renderFrame(1200);
+    assert.equal(env.texSubImageCalls.length, uploadsBeforeDisable + 1, "silence upload must not repeat");
+
+    engine.dispose();
+  }
 });
 
 Deno.test("per-shader audioReactive and cameraEnabled gate polling, compositing, and clearCameraTexture cleanly", () => {

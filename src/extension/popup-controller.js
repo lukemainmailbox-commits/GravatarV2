@@ -364,6 +364,7 @@ export function createPopupController(deps = {}) {
   function updateBeatDot(beatPulse) {
     if (!el.beatDot) return;
     const show = Boolean(
+      !settings.paused &&
       !settings.reducedMotion &&
       isLiveAudioPreviewActive() &&
       isActiveShaderAudioReactive()
@@ -760,6 +761,7 @@ export function createPopupController(deps = {}) {
     el.previewFrame?.classList?.toggle("is-paused", !settings.enabled);
     if (el.previewPausedBadge) {
       el.previewPausedBadge.hidden = settings.enabled && !settings.paused;
+      el.previewPausedBadge.textContent = settings.paused ? "FROZEN" : "OFF";
     }
 
     el.motionBtn.setAttribute("aria-pressed", String(settings.reducedMotion));
@@ -925,11 +927,16 @@ export function createPopupController(deps = {}) {
     }
     if (s.activeVideoSessions > 0 || s.activeAudioPipelines > 0) {
       if (!s.enabled || s.videoPassthroughActive) {
-        el.statusLine.textContent = "Avatar off — passing through real camera/mic";
+        el.statusLine.textContent = s.paused
+          ? "Live feed frozen (real camera)"
+          : "Avatar off — passing through real camera/mic";
         return;
       }
+      const prefix = s.paused
+        ? `Feed frozen in call (${formatShaderLabel(s.shader)})`
+        : `Live in call (${formatShaderLabel(s.shader)})`;
       const parts = [
-        `Live in call (${formatShaderLabel(s.shader)})`,
+        prefix,
         s.activeVideoSessions > 0 ? `${s.activeVideoSessions} video` : null,
         s.activeAudioPipelines > 0 ? `${s.activeAudioPipelines} audio` : null,
         s.cameraLayerRunning ? "cam on" : null,
@@ -938,7 +945,7 @@ export function createPopupController(deps = {}) {
     } else {
       el.statusLine.textContent = s.enabled
         ? "Avatar armed on active tab — join a call to stream"
-        : "Avatar paused on active tab";
+        : "Avatar off on active tab";
     }
   }
 

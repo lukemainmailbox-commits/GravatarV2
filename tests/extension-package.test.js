@@ -264,7 +264,9 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
   assert.match(optionsHtml, /id="llm-model"/);
   assert.match(optionsHtml, /id="llm-api-key"/);
   assert.match(optionsHtml, /<option\s+value="horizon">Sonic Horizon<\/option>/);
+  assert.match(popupHtml, /id="pause-btn"[^>]*title="Freeze or resume live feed \(P\)"/);
   assert.match(optionsHtml, /id="options-paused"/);
+  assert.match(optionsHtml, /<label[^>]*for="options-paused"[^>]*>Freeze Live Feed<\/label>/);
   assert.match(optionsHtml, /id="open-preview-btn"/);
 });
 
