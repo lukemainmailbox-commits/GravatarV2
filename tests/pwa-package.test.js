@@ -36,21 +36,41 @@ function createVirtualFs(files) {
   };
 }
 
-Deno.test("auditPwa passes on the workspace and verifies every HTML module import is precached", async () => {
+Deno.test("auditPwa passes on the workspace and verifies multi-page HTML, CSS, and module imports are precached", async () => {
   const result = await auditPwa();
   assert.equal(result.manifest.display, "standalone");
+  assert.equal(result.manifest.name, "Shader Avatar — Extension & Docs");
+  assert.equal(result.manifest.short_name, "Shader Avatar");
   assert.match(result.cacheVersion, /^[a-f0-9]{12}$/);
 
-  const indexHtml = await Deno.readTextFile(new URL("index.html", ROOT_URL));
-  const swSource = await Deno.readTextFile(new URL("sw.js", ROOT_URL));
-  const moduleGraph = await collectHtmlModuleGraph(indexHtml, (rel) => Deno.readTextFile(new URL(rel, ROOT_URL)));
-  const precached = new Set(parseSwPrecacheAssets(swSource));
+  const shortcutUrls = result.manifest.shortcuts.map((s) => s.url);
+  assert.ok(shortcutUrls.some((u) => u.endsWith("#horizon")));
+  assert.ok(shortcutUrls.some((u) => u.endsWith("#singularity")));
+  assert.ok(shortcutUrls.some((u) => u.endsWith("#voice")));
+  assert.ok(shortcutUrls.includes("./docs.html"));
 
-  assert.ok(moduleGraph.includes("./src/pwa-register.js"));
-  assert.ok(moduleGraph.includes("./src/audio-analysis.js"));
-  for (const modPath of moduleGraph) {
-    assert.equal(precached.has(modPath), true, `Module ${modPath} must be precached in sw.js`);
+  const swSource = await Deno.readTextFile(new URL("sw.js", ROOT_URL));
+  const precached = new Set(parseSwPrecacheAssets(swSource));
+  for (const page of ["./index.html", "./docs.html", "./privacy.html", "./styles/site.css"]) {
+    assert.equal(precached.has(page), true, `${page} must be precached in sw.js`);
   }
+
+  for (const htmlFile of ["index.html", "docs.html", "privacy.html"]) {
+    const html = await Deno.readTextFile(new URL(htmlFile, ROOT_URL));
+    const moduleGraph = await collectHtmlModuleGraph(html, (rel) =>
+      Deno.readTextFile(new URL(rel, ROOT_URL))
+    );
+    assert.ok(
+      moduleGraph.includes("./src/pwa-register.js"),
+      `${htmlFile} must transitively import ./src/pwa-register.js`
+    );
+    for (const modPath of moduleGraph) {
+      assert.equal(precached.has(modPath), true, `Module ${modPath} must be precached in sw.js`);
+    }
+  }
+  assert.ok(result.moduleGraph.includes("./src/site-config.js"));
+  assert.ok(result.moduleGraph.includes("./src/site-ui.js"));
+  assert.ok(result.moduleGraph.includes("./src/docs-search.js"));
 });
 
 Deno.test("generated PWA icons exist with valid PNG dimensions and opaque maskable/apple formats", async () => {
@@ -145,6 +165,8 @@ Deno.test("auditPwa rejects root-relative URLs and imports while allowing relati
   }
 
   const indexText = new TextDecoder().decode(baseFiles["index.html"]);
+  const docsText = new TextDecoder().decode(baseFiles["docs.html"]);
+  const privacyText = new TextDecoder().decode(baseFiles["privacy.html"]);
   const allowedHtml = indexText.replace(
     "</body>",
     '  <a href="https://example.com/docs">Docs</a>\n</body>'
@@ -176,18 +198,38 @@ Deno.test("auditPwa rejects root-relative URLs and imports while allowing relati
     /root-relative path "\/src\/pwa-register\.js"/
   );
 
+  const mutatedIndexImport = indexText.replace(
+    'from "./src/audio-analysis.js"',
+    'from "/src/audio-analysis.js"'
+  );
+  assert.notEqual(mutatedIndexImport, indexText);
   await assert.rejects(
-    () =>
-      auditPwa(
-        createVirtualFs({
-          ...baseFiles,
-          "index.html": indexText.replace(
-            'from "./src/pwa-register.js"',
-            'from "/src/pwa-register.js"'
-          ),
-        })
-      ),
-    /root-relative path "\/src\/pwa-register\.js"/
+    () => auditPwa(createVirtualFs({ ...baseFiles, "index.html": mutatedIndexImport })),
+    /root-relative path "\/src\/audio-analysis\.js"/
+  );
+
+  const mutatedDocsCss = docsText.replace("./styles/site.css", "/styles/site.css");
+  assert.notEqual(mutatedDocsCss, docsText);
+  await assert.rejects(
+    () => auditPwa(createVirtualFs({ ...baseFiles, "docs.html": mutatedDocsCss })),
+    /root-relative path "\/styles\/site\.css"|must start with "\.\/"/
+  );
+
+  const mutatedPrivacyLink = privacyText.replace('href="./docs.html"', 'href="/docs.html"');
+  assert.notEqual(mutatedPrivacyLink, privacyText);
+  await assert.rejects(
+    () => auditPwa(createVirtualFs({ ...baseFiles, "privacy.html": mutatedPrivacyLink })),
+    /root-relative path "\/docs\.html"/
+  );
+
+  const mutatedDocsImport = docsText.replace(
+    'from "./src/docs-search.js"',
+    'from "/src/docs-search.js"'
+  );
+  assert.notEqual(mutatedDocsImport, docsText);
+  await assert.rejects(
+    () => auditPwa(createVirtualFs({ ...baseFiles, "docs.html": mutatedDocsImport })),
+    /root-relative path "\/src\/docs-search\.js"/
   );
 
   const pwaRegText = new TextDecoder().decode(baseFiles["src/pwa-register.js"]);
@@ -203,9 +245,80 @@ Deno.test("auditPwa rejects root-relative URLs and imports while allowing relati
   );
 });
 
-Deno.test("auditPagesBundle passes on dist/pwa/ and verifies .nojekyll and manifest integrity", async () => {
+Deno.test("auditPwa rejects missing docs shortcut, missing secondary metadata, and uncached docs-only assets", async () => {
+  const baseFiles = {};
+  const swText = await Deno.readTextFile(new URL("sw.js", ROOT_URL));
+  for (const rel of [
+    "manifest.webmanifest",
+    "index.html",
+    "docs.html",
+    "privacy.html",
+    "styles/site.css",
+    "sw.js",
+    ...PWA_ICON_SPECS.map((s) => s.relPath),
+  ]) {
+    baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
+  }
+  for (const asset of parseSwPrecacheAssets(swText)) {
+    const rel = asset === "./" ? "index.html" : asset.replace(/^\.\//, "");
+    baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
+  }
+
+  const goodManifest = JSON.parse(await Deno.readTextFile(new URL("manifest.webmanifest", ROOT_URL)));
+  const noDocsShortcut = {
+    ...goodManifest,
+    shortcuts: goodManifest.shortcuts.filter((s) => s.url !== "./docs.html"),
+  };
+  await assert.rejects(
+    () => auditPwa(createVirtualFs({ ...baseFiles, "manifest.webmanifest": JSON.stringify(noDocsShortcut) })),
+    /\.\/docs\.html/
+  );
+
+  const swNoDocsSearch = swText.replace(/\s*"\.\/src\/docs-search\.js",/, "");
+  await assert.rejects(
+    () => auditPwa(createVirtualFs({ ...baseFiles, "sw.js": swNoDocsSearch })),
+    /docs-search\.js.*missing from sw\.js PRECACHE_ASSETS/
+  );
+
+  const swNoCss = swText.replace(/\s*"\.\/styles\/site\.css",/, "");
+  await assert.rejects(
+    () => auditPwa(createVirtualFs({ ...baseFiles, "sw.js": swNoCss })),
+    /styles\/site\.css.*missing from sw\.js PRECACHE_ASSETS/
+  );
+
+  const docsText = new TextDecoder().decode(baseFiles["docs.html"]);
+  await assert.rejects(
+    () =>
+      auditPwa(
+        createVirtualFs({
+          ...baseFiles,
+          "docs.html": docsText.replace(/<link\s+rel="manifest"[^>]*>/, ""),
+        })
+      ),
+    /docs\.html missing manifest link/
+  );
+
+  const privacyText = new TextDecoder().decode(baseFiles["privacy.html"]);
+  await assert.rejects(
+    () =>
+      auditPwa(
+        createVirtualFs({
+          ...baseFiles,
+          "privacy.html": privacyText.replace(/<meta\s+name="theme-color"[^>]*>/, ""),
+        })
+      ),
+    /privacy\.html missing theme-color meta/
+  );
+});
+
+Deno.test("auditPagesBundle passes on dist/pwa/ and verifies multi-page files, .nojekyll, and manifest integrity", async () => {
   const result = await auditPagesBundle({ baseDirUrl: new URL("dist/pwa/", ROOT_URL) });
   assert.match(result.cacheVersion, /^[a-f0-9]{12}$/);
+
+  const stagedPaths = new Set(result.releaseManifest.files.map((f) => f.path));
+  for (const rel of ["index.html", "docs.html", "privacy.html", "styles/site.css", ".nojekyll"]) {
+    assert.equal(stagedPaths.has(rel), true, `Expected ${rel} in dist/pwa/release-manifest.json`);
+  }
 
   const noJekyll = await Deno.readFile(new URL("dist/pwa/.nojekyll", ROOT_URL));
   assert.equal(noJekyll.length, 0);

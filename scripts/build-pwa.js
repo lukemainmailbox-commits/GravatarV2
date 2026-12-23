@@ -129,31 +129,44 @@ function extractModuleImports(source) {
   return imports;
 }
 
-function assertNoRootRelativePaths(indexHtml, moduleScriptBody, moduleSources) {
-  const htmlWithoutBlocks = indexHtml
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/(<script\b[^>]*>)[\s\S]*?(<\/script>)/gi, "$1$2")
-    .replace(/<style\b[\s\S]*?<\/style>/gi, "");
+function assertNoRootRelativePaths(label, htmlText, moduleScriptBody, moduleSources) {
+  if (htmlText) {
+    const htmlWithoutBlocks = htmlText
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/(<script\b[^>]*>)[\s\S]*?(<\/script>)/gi, "$1$2")
+      .replace(/<style\b[\s\S]*?<\/style>/gi, "");
 
-  const attrRe = /\b(?:href|src)\s*=\s*["'](\/(?!\/)[^"']*)["']/i;
-  const attrMatch = htmlWithoutBlocks.match(attrRe);
-  if (attrMatch) {
-    throw new Error(
-      `PWA Audit: index.html root-relative path "${attrMatch[1]}" breaks GitHub Pages subpath hosting.`
-    );
+    const attrRe = /\b(?:href|src)\s*=\s*["'](\/(?!\/)[^"']*)["']/i;
+    const attrMatch = htmlWithoutBlocks.match(attrRe);
+    if (attrMatch) {
+      throw new Error(
+        `PWA Audit: ${label} root-relative path "${attrMatch[1]}" breaks GitHub Pages subpath hosting.`
+      );
+    }
   }
 
   const staticImportRe = /(?:^|\n)\s*import\s+(?:[\s\S]*?\s+from\s+)?["'](\/(?!\/)[^"']+)["']/;
   const dynamicImportRe = /\bimport\s*\(\s*["'](\/(?!\/)[^"']+)["']\s*\)/;
-  const targets = [["index.html", moduleScriptBody], ...moduleSources];
-  for (const [label, source] of targets) {
+  const targets = moduleScriptBody ? [[label, moduleScriptBody], ...moduleSources] : moduleSources;
+  for (const [targetLabel, source] of targets) {
     const match = source.match(staticImportRe) || source.match(dynamicImportRe);
     if (match) {
       throw new Error(
-        `PWA Audit: ${label} root-relative path "${match[1]}" breaks GitHub Pages subpath hosting.`
+        `PWA Audit: ${targetLabel} root-relative path "${match[1]}" breaks GitHub Pages subpath hosting.`
       );
     }
   }
+}
+
+function extractStylesheetLinks(htmlText) {
+  const hrefs = [];
+  const re = /<link\b[^>]*rel=["']stylesheet["'][^>]*>/gi;
+  let tagMatch;
+  while ((tagMatch = re.exec(htmlText)) !== null) {
+    const hrefMatch = tagMatch[0].match(/\bhref=["']([^"']+)["']/i);
+    if (hrefMatch) hrefs.push(hrefMatch[1]);
+  }
+  return hrefs;
 }
 
 async function listFilesRecursive(dirUrl, prefix = "") {
@@ -323,9 +336,13 @@ export async function auditPwa(options = {}) {
     throw new Error("PWA Audit: manifest.webmanifest must declare shader shortcuts.");
   }
   const requiredHashes = new Set(["#horizon", "#singularity", "#voice"]);
+  let hasDocsShortcut = false;
   for (const shortcut of manifest.shortcuts) {
     if (!isRelativeSubpathSafe(shortcut.url)) {
       throw new Error(`PWA Audit: shortcut url must start with "./" (got "${shortcut.url}").`);
+    }
+    if (shortcut.url === "./docs.html") {
+      hasDocsShortcut = true;
     }
     for (const hash of requiredHashes) {
       if (shortcut.url.endsWith(hash)) requiredHashes.delete(hash);
@@ -341,6 +358,9 @@ export async function auditPwa(options = {}) {
   }
   if (requiredHashes.size > 0) {
     throw new Error(`PWA Audit: manifest shortcuts missing ${Array.from(requiredHashes).join(", ")}.`);
+  }
+  if (!hasDocsShortcut) {
+    throw new Error('PWA Audit: manifest shortcuts missing "./docs.html".');
   }
 
   for (const spec of [
@@ -358,29 +378,6 @@ export async function auditPwa(options = {}) {
     }
   }
 
-  const indexHtml = await readTextFile("index.html");
-  const moduleScriptMatches = indexHtml.match(/<script\s+type="module">/g) || [];
-  if (moduleScriptMatches.length !== 1) {
-    throw new Error(
-      `PWA Audit: index.html must contain exactly one <script type="module"> block (found ${moduleScriptMatches.length}).`
-    );
-  }
-  const moduleScriptBodyMatch = indexHtml.match(/<script\s+type="module">([\s\S]*?)<\/script>/);
-  assertNoRootRelativePaths(indexHtml, moduleScriptBodyMatch ? moduleScriptBodyMatch[1] : "", []);
-  const requiredHtmlPatterns = [
-    [/<link\s+rel="manifest"\s+href="\.\/manifest\.webmanifest"/, "manifest link"],
-    [/<meta\s+name="theme-color"\s+content="#0b0d12"/, "theme-color meta"],
-    [/<link\s+rel="apple-touch-icon"[^>]*href="\.\/icons\/apple-touch-icon-180\.png"/, "apple-touch-icon link"],
-    [/<link\s+rel="icon"[^>]*href="\.\/icons\/icon-32\.png"/, "favicon link"],
-    [/viewport-fit=cover/, "viewport-fit=cover"],
-    [/from\s+["']\.\/src\/pwa-register\.js["']/, "pwa-register.js import"],
-  ];
-  for (const [pattern, label] of requiredHtmlPatterns) {
-    if (!pattern.test(indexHtml)) {
-      throw new Error(`PWA Audit: index.html missing ${label}.`);
-    }
-  }
-
   const swSource = await readTextFile("sw.js");
   new Function(swSource);
 
@@ -395,6 +392,12 @@ export async function auditPwa(options = {}) {
   }
 
   const precacheSet = new Set(precacheAssets);
+  for (const requiredAsset of ["./index.html", "./docs.html", "./privacy.html", "./styles/site.css"]) {
+    if (!precacheSet.has(requiredAsset)) {
+      throw new Error(`PWA Audit: required asset "${requiredAsset}" is missing from sw.js PRECACHE_ASSETS.`);
+    }
+  }
+
   for (const asset of precacheAssets) {
     if (!isRelativeSubpathSafe(asset)) {
       throw new Error(`PWA Audit: sw.js precache asset must start with "./" (got "${asset}").`);
@@ -402,7 +405,61 @@ export async function auditPwa(options = {}) {
     await readFile(toPlainRelPath(asset));
   }
 
-  const moduleGraph = await collectHtmlModuleGraph(indexHtml, readTextFile);
+  const htmlPages = Array.from(
+    new Set(precacheAssets.filter((asset) => asset.endsWith(".html")))
+  ).sort();
+  const requiredHtmlPatterns = [
+    [/<link\s+rel="manifest"\s+href="\.\/manifest\.webmanifest"/, "manifest link"],
+    [/<meta\s+name="theme-color"\s+content="#0b0d12"/, "theme-color meta"],
+    [/<link\s+rel="apple-touch-icon"[^>]*href="\.\/icons\/apple-touch-icon-180\.png"/, "apple-touch-icon link"],
+    [/<link\s+rel="icon"[^>]*href="\.\/icons\/icon-32\.png"/, "favicon link"],
+    [/viewport-fit=cover/, "viewport-fit=cover"],
+  ];
+
+  const allModules = new Set();
+  const stylesheets = new Set();
+  for (const pageAsset of htmlPages) {
+    const pageRel = toPlainRelPath(pageAsset);
+    const pageHtml = await readTextFile(pageRel);
+    const moduleScriptMatches = pageHtml.match(/<script\s+type="module">/g) || [];
+    if (moduleScriptMatches.length !== 1) {
+      throw new Error(
+        `PWA Audit: ${pageRel} must contain exactly one <script type="module"> block (found ${moduleScriptMatches.length}).`
+      );
+    }
+    const moduleScriptBodyMatch = pageHtml.match(/<script\s+type="module">([\s\S]*?)<\/script>/);
+    assertNoRootRelativePaths(pageRel, pageHtml, moduleScriptBodyMatch ? moduleScriptBodyMatch[1] : "", []);
+
+    for (const [pattern, label] of requiredHtmlPatterns) {
+      if (!pattern.test(pageHtml)) {
+        throw new Error(`PWA Audit: ${pageRel} missing ${label}.`);
+      }
+    }
+
+    for (const href of extractStylesheetLinks(pageHtml)) {
+      if (!isRelativeSubpathSafe(href)) {
+        throw new Error(`PWA Audit: ${pageRel} stylesheet "${href}" must start with "./".`);
+      }
+      if (!precacheSet.has(href)) {
+        throw new Error(`PWA Audit: stylesheet "${href}" linked by ${pageRel} is missing from sw.js PRECACHE_ASSETS.`);
+      }
+      const cssText = await readTextFile(toPlainRelPath(href));
+      if (/url\(\s*["']?\/(?!\/)/i.test(cssText)) {
+        throw new Error(`PWA Audit: ${toPlainRelPath(href)} contains a root-relative url() path.`);
+      }
+      stylesheets.add(href);
+    }
+
+    const pageModules = await collectHtmlModuleGraph(pageHtml, readTextFile);
+    if (!pageModules.includes("./src/pwa-register.js")) {
+      throw new Error(`PWA Audit: ${pageRel} must transitively import ./src/pwa-register.js.`);
+    }
+    for (const modPath of pageModules) {
+      allModules.add(modPath);
+    }
+  }
+
+  const moduleGraph = Array.from(allModules).sort();
   const moduleSources = [];
   for (const modPath of moduleGraph) {
     if (!precacheSet.has(modPath)) {
@@ -410,13 +467,15 @@ export async function auditPwa(options = {}) {
     }
     moduleSources.push([modPath, await readTextFile(toPlainRelPath(modPath))]);
   }
-  assertNoRootRelativePaths("", "", moduleSources);
+  assertNoRootRelativePaths("modules", "", "", moduleSources);
 
   return {
     manifest,
     cacheVersion: versionMatch[1],
     precacheAssets,
     moduleGraph,
+    htmlPages,
+    stylesheets: Array.from(stylesheets).sort(),
   };
 }
 

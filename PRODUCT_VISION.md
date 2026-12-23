@@ -85,9 +85,9 @@ flowchart LR
   PWA -.->|"OBS / WKWebView"| DESK
 ```
 
-### Tier 1 — Installable Offline PWA & Clean-Feed Web App *(Shipped / Expanding)*
-- **Best for**: Zero-admin install on macOS, Windows, Linux, and mobile; offline launch; screen-share or OBS Virtual Camera capture.
-- **Scope**: W3C `manifest.webmanifest`, offline cache-first Service Worker (`sw.js` with `updateViaCache: "none"`, `!response.redirected`, and trailing-slash scope isolation), committed `any` + `maskable` + Apple Touch PNG icons, subpath-safe relative URLs, automated GitHub Pages deployment via `.github/workflows/deploy-pages.yml` (staging `dist/pwa/` with `.nojekyll` and `auditPagesBundle()`), and local `--subpath` preview (`./build-pwa.sh --serve --subpath <repo>`). Planned expansion adds `16:9` Call HD resolution and `?clean=1` borderless clean-feed pop-out window (pairs immediately with OBS Virtual Camera or `v4l2loopback` for desktop apps).
+### Tier 1 — Installable Offline PWA, Landing Page, Docs & Privacy Hub *(Shipped / Expanding)*
+- **Best for**: Zero-admin install on macOS, Windows, Linux, and mobile; interactive try-before-you-install WebGL2 demo; searchable extension documentation (`./docs.html`); hosted store-ready privacy policy (`./privacy.html`); offline launch; screen-share or OBS Virtual Camera capture.
+- **Scope**: Three-page static multi-page PWA (`index.html`, `docs.html`, `privacy.html`, `styles/site.css`), W3C `manifest.webmanifest` (with `./docs.html` and shader shortcuts), offline cache-first Service Worker (`sw.js` with per-page navigation cache isolation, `updateViaCache: "none"`, `!response.redirected`, and trailing-slash scope isolation), centralized store registry & browser detection (`src/site-config.js`, `src/site-ui.js`), accessible docs search (`src/docs-search.js`), committed `any` + `maskable` + Apple Touch PNG icons, subpath-safe relative URLs, `dist/pwa/` staging with `.nojekyll` and `auditPagesBundle()`, and local `--subpath` preview (`./build-pwa.sh --serve --subpath <repo>`). Planned expansion adds `16:9` Call HD resolution and `?clean=1` borderless clean-feed pop-out window.
 - **Active Plans**: See [`.agents/plans/offline-pwa.plan.md`](./.agents/plans/offline-pwa.plan.md) and [`.agents/plans/pwa-github-pages-deployment.plan.md`](./.agents/plans/pwa-github-pages-deployment.plan.md).
 
 ### Tier 2 — Cross-Browser Manifest V3 Virtual Avatar Extensions *(Shipped)*

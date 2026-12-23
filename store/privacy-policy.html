@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Privacy Policy — Shader Avatar (Voice Orb, Singularity &amp; Custom)</title>
+  <title>Privacy Policy — Shader Avatar (Voice Orb, Singularity, Sonic Horizon &amp; Custom)</title>
   <style>
     :root {
       color-scheme: dark;
@@ -46,12 +46,12 @@
 </head>
 <body>
   <main>
-    <h1>Privacy Policy — Shader Avatar (Voice Orb, Singularity &amp; Custom)</h1>
-    <p class="meta"><strong>Effective Date:</strong> December 15, 2026 &middot; <strong>Version:</strong> 1.0.0</p>
+    <h1>Privacy Policy — Shader Avatar (Voice Orb, Singularity, Sonic Horizon &amp; Custom)</h1>
+    <p class="meta"><strong>Effective Date:</strong> December 23, 2026 &middot; <strong>Version:</strong> 1.0.0</p>
 
     <h2>1. Zero Data Collection</h2>
     <p>
-      <strong>Shader Avatar — Voice Orb, Singularity &amp; Custom</strong> operates locally inside your browser.
+      <strong>Shader Avatar — Voice Orb, Singularity, Sonic Horizon &amp; Custom</strong> operates locally inside your browser.
       We do not collect, store on developer servers, sell, or share any personal data, webcam video, microphone audio,
       browsing history, page DOM contents, cookies, or usage analytics.
     </p>
@@ -60,7 +60,7 @@
     <ul>
       <li><strong>Local GPU &amp; Audio Only:</strong> All WebGL2 shader rendering, FFT/waveform analysis, and optional camera compositing execute exclusively on your device via WebGL2 and the Web Audio API.</li>
       <li><strong>Camera Off by Default:</strong> Your physical webcam is never opened unless you explicitly toggle <em>Enable Camera</em> on.</li>
-      <li><strong>Privacy Blur by Default:</strong> When the optional camera layer is enabled, <em>Privacy Blur</em> downsamples your feed into an ambient color wash.</li>
+      <li><strong>Privacy Blur by Default:</strong> When the optional camera layer is enabled, <em>Privacy Blur</em> downsamples and blurs your feed inside an offscreen WebGL2 texture (<code>TEXTURE3</code>) into an ambient color wash before built-in or custom shaders can sample it.</li>
       <li><strong>Immediate Track Teardown:</strong> Turning off the camera layer or leaving a call immediately stops all underlying hardware camera and microphone tracks.</li>
     </ul>
 
@@ -77,9 +77,17 @@
       <li><code>https://*/*</code> content scripts: Registers the virtual camera/mic wrapper on <code>navigator.mediaDevices</code> across HTTPS video call web apps (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi, and custom WebRTC portals). The content script never reads page content and makes zero external network requests.</li>
     </ul>
 
-    <h2>5. Chrome Web Store Limited Use Policy</h2>
+    <h2>5. Marketplace Privacy Declarations</h2>
+    <ul>
+      <li><strong>Chrome Web Store &amp; Microsoft Edge Add-ons (Limited Use):</strong> Shader Avatar complies with the Chrome Web Store User Data Policy and Limited Use requirements. The extension developer collects no user data, and user data is never sold, shared with third parties, or used for advertising or developer model training.</li>
+      <li><strong>Firefox Add-ons (AMO):</strong> Declared with <code>data_collection_permissions: { required: ["none"] }</code>. Optional Custom AI communicates strictly with an endpoint configured by the user.</li>
+      <li><strong>Apple App Store (Safari):</strong> App Privacy nutrition label is <strong>Data Not Collected</strong>.</li>
+    </ul>
+
+    <h2>6. Support &amp; Updates</h2>
     <p>
-      Shader Avatar complies with the Chrome Web Store User Data Policy and Limited Use requirements. The extension developer collects no user data, and user data is never sold, shared with third parties, or used for advertising or developer model training.
+      Questions, bug reports, or privacy inquiries can be submitted via the public Support URL:
+      <a href="https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues" target="_blank" rel="noopener noreferrer">GitHub Issues Support Tracker</a>.
     </p>
   </main>
 </body>

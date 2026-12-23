@@ -1,6 +1,6 @@
 # WebGL2 Audio-Reactive GLSL Shaders
 
-A zero-build, browser-native suite of **3 interactive WebGL2 (GLSL ES 3.00) fragment shaders** (`index.html`) that installs as an **offline Progressive Web App (PWA)** and is paired with a **Manifest V3 Chrome, Firefox & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, **Sonic Horizon**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
+A zero-build, browser-native **offline Progressive Web App (PWA)** site (`index.html`, `docs.html`, `privacy.html`, `styles/site.css`) featuring the official **Shader Avatar** landing page, **3 interactive WebGL2 (GLSL ES 3.00) fragment shaders**, searchable documentation hub, and store-ready privacy policy—paired with a **Manifest V3 Chrome, Firefox & Safari Video Call Avatar Extension** (`extension/`) supporting **Voice Orb**, **Singularity**, **Sonic Horizon**, and **Custom AI (LLM-generated GLSL)** avatars, real-time device audio sampling, optional privacy-blurred camera compositing, fullscreen mode, and WCAG 2.2 AA accessibility support.
 
 ---
 
@@ -124,8 +124,12 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 ├── .github/
 │   └── workflows/
 │       └── deploy-pages.yml             # Automated GitHub Pages build, audit, test & deploy workflow
-├── index.html                           # Standalone 3-shader WebGL2 showcase UI, CSS, PWA wiring & app logic
-├── manifest.webmanifest                 # W3C Web App Manifest (standalone, icons, shader shortcuts)
+├── index.html                           # Landing page, browser install hub, live 3-shader WebGL2 sandbox & overview
+├── docs.html                            # Searchable multi-section extension documentation hub (sticky ToC)
+├── privacy.html                         # Store-ready standalone HTTPS privacy policy page (all 4 avatar modes)
+├── styles/
+│   └── site.css                         # Shared WCAG 2.2 AA dark-theme stylesheet
+├── manifest.webmanifest                 # W3C Web App Manifest (standalone, icons, shader & docs shortcuts)
 ├── sw.js                                # Offline Service Worker with SHA-256 cache versioning
 ├── icons/                               # Generated PWA PNG icons (32, 180, 192, 512, maskable)
 ├── INSTALL.md                           # Step-by-step setup for local app, offline PWA, Chrome, Firefox, and Safari
@@ -137,6 +141,9 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 │   ├── camera-capture.js                # Dependency-injected optional webcam capture controller & device picker
 │   ├── camera-gpu.js                    # WebGL2 camera texture, offscreen shader layer FBO, & compositing state builder
 │   ├── pwa-register.js                  # Dependency-injected Service Worker, install prompt, & offline controller
+│   ├── site-config.js                   # Marketplace registry, browser detection, & safe store action resolver
+│   ├── site-ui.js                       # Shared nav active state, install card renderer, & PWA header wiring
+│   ├── docs-search.js                   # Accessible multi-term literal documentation search controller
 │   ├── avatar-audio-pipeline.js         # Outgoing WebRTC mic audio pipeline (Passthrough, Studio Voice, Mute)
 │   ├── avatar-engine.js                 # Reusable WebGL2 avatar engine with atomic custom shader hot-swap & TDR fallback
 │   ├── avatar-media-bridge.js           # navigator.mediaDevices virtual camera & mic wrapper with shared audio bus

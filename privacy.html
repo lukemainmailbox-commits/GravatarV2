@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Privacy Policy for Shader Avatar — Voice Orb, Singularity, Sonic Horizon &amp; Custom browser extension and offline PWA." />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Shader Avatar" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/icon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png" />
+  <link rel="stylesheet" href="./styles/site.css" />
+  <title>Privacy Policy — Shader Avatar</title>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to privacy policy</a>
+  <div id="sr-announce" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <header class="site-header">
+    <a class="site-brand" href="./index.html">
+      <img src="./icons/icon-32.png" alt="" width="24" height="24" />
+      <span>Shader Avatar</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="./index.html#demo" data-nav-page="index">Live Demo</a>
+      <a href="./index.html#install">Install</a>
+      <a href="./docs.html" data-nav-page="docs">Docs</a>
+      <a href="./privacy.html" data-nav-page="privacy">Privacy</a>
+    </nav>
+    <div class="site-pwa-controls">
+      <span id="offline-badge" class="offline-badge" role="status" aria-live="polite" hidden>Offline</span>
+      <button id="install-btn" type="button" hidden title="Install this app for offline use">Install App</button>
+      <button id="update-btn" type="button" hidden title="Reload to apply cached app update">Reload to update</button>
+    </div>
+  </header>
+
+  <main id="main-content" class="site-main">
+    <article class="privacy-article">
+      <h1>Privacy Policy — Shader Avatar (Voice Orb, Singularity, Sonic Horizon &amp; Custom)</h1>
+      <p class="privacy-meta">
+        <strong>Effective Date:</strong> December 23, 2026 &middot; <strong>Version:</strong> 1.0.0
+      </p>
+
+      <section>
+        <h2>1. Zero Data Collection</h2>
+        <p>
+          <strong>Shader Avatar — Voice Orb, Singularity, Sonic Horizon &amp; Custom</strong> runs locally inside your browser.
+          We do not collect, transmit to developer servers, store remotely, sell, or share any personal data, webcam video,
+          microphone audio, browsing history, page DOM contents, cookies, meeting IDs, or usage telemetry.
+        </p>
+      </section>
+
+      <section>
+        <h2>2. On-Device Camera &amp; Microphone Processing</h2>
+        <ul>
+          <li><strong>Local GPU &amp; Audio Only:</strong> All WebGL2 shader rendering (Voice Orb, Singularity, Sonic Horizon, and Custom), FFT/waveform analysis, and optional camera compositing execute exclusively on your device via WebGL2 and the Web Audio API.</li>
+          <li><strong>Camera Off by Default:</strong> Your physical webcam is never opened unless you explicitly turn on the optional Camera Layer.</li>
+          <li><strong>Hardware-Enforced Privacy Blur:</strong> When the optional camera layer is enabled with Privacy Blur turned on, frames are downsampled and blurred inside an offscreen WebGL2 texture (<code>TEXTURE3</code>) before built-in or custom shaders can sample them.</li>
+          <li><strong>Immediate Hardware Teardown:</strong> Turning off the camera layer or leaving a call immediately stops the underlying hardware camera and microphone tracks.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>3. Optional Custom AI Shader Generation (BYOK / Local LLM)</h2>
+        <ul>
+          <li><strong>Opt-In Only:</strong> Built-in Voice Orb, Singularity, and Sonic Horizon modes make zero network requests.</li>
+          <li><strong>Direct User-Configured Requests:</strong> If you configure an LLM provider (Gemini, OpenAI, Anthropic, or a local Ollama / OpenAI-compatible endpoint) in <em>Setup &amp; Privacy</em>, only the text description you submit and GLSL compiler error logs during automatic repair are sent directly to your chosen endpoint.</li>
+          <li><strong>Never Sent:</strong> Camera frames, microphone audio, call participants, browsing history, cookies, and web-page DOM content are never sent to any LLM provider.</li>
+          <li><strong>Local-Only Credentials:</strong> API keys and compiled custom GLSL stay strictly in <code>storage.local</code>, are never synced to <code>storage.sync</code>, are never included in exported <code>.json</code> profiles, and are never exposed to web pages.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>4. Local Preferences &amp; Permissions</h2>
+        <ul>
+          <li><code>storage</code>: Saves avatar preferences in <code>storage.sync</code> (with <code>storage.local</code> fallback), and keeps compiled custom GLSL and optional LLM API keys exclusively in <code>storage.local</code>.</li>
+          <li><code>optional_host_permissions</code> (<code>https://*/*</code>, <code>http://localhost/*</code>, <code>http://127.0.0.1/*</code>): Requested on demand only when you configure an LLM endpoint (or grant site access on Firefox).</li>
+          <li><code>https://*/*</code> content scripts: Registers the virtual camera and microphone bridge on <code>navigator.mediaDevices</code> across HTTPS web call apps (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi Meet, Gather, and custom WebRTC apps). The content script never reads page content and makes zero external network requests.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>5. Marketplace Privacy Declarations</h2>
+        <ul>
+          <li><strong>Chrome Web Store &amp; Microsoft Edge Add-ons (Limited Use):</strong> Shader Avatar complies with the Chrome Web Store User Data Policy and Limited Use requirements. No user data is collected, sold, shared with third parties, or used for advertising or developer model training.</li>
+          <li><strong>Firefox Add-ons (AMO):</strong> Declared with <code>data_collection_permissions: { required: ["none"] }</code>. Optional Custom AI communicates strictly with an endpoint configured by the user.</li>
+          <li><strong>Apple App Store (Safari):</strong> App Privacy nutrition label is <strong>Data Not Collected</strong>.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>6. Support &amp; Updates</h2>
+        <p>
+          If this privacy policy changes in a future release, the updated effective date and text will be published here and in the extension release notes.
+          Questions, bug reports, or privacy inquiries can be submitted via the public Support URL:
+          <a href="https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues" target="_blank" rel="noopener noreferrer">GitHub Issues Support Tracker</a>.
+        </p>
+      </section>
+    </article>
+  </main>
+
+  <footer class="hint" role="contentinfo">
+    <span>Shader Avatar &middot; v1.0.0 &middot; 100% client-side WebGL2 &amp; Web Audio</span>
+    <div class="footer-links">
+      <a href="./index.html">Home</a>
+      <a href="./docs.html">Documentation</a>
+      <a href="./privacy.html">Privacy Policy</a>
+      <a href="https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues" target="_blank" rel="noopener noreferrer">Support</a>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { markActiveNavLink, wireSitePwaHeader } from "./src/site-ui.js";
+
+    const srAnnounce = document.getElementById("sr-announce");
+    function announce(message) {
+      if (!srAnnounce) return;
+      srAnnounce.textContent = "";
+      requestAnimationFrame(() => {
+        srAnnounce.textContent = message;
+      });
+    }
+
+    markActiveNavLink();
+    const pwa = wireSitePwaHeader({
+      offlineBadge: document.getElementById("offline-badge"),
+      installBtn: document.getElementById("install-btn"),
+      updateBtn: document.getElementById("update-btn"),
+      announce,
+    });
+    pwa.init();
+    window.addEventListener("pagehide", () => pwa.destroy());
+  </script>
+</body>
+</html>

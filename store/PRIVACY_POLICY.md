@@ -1,11 +1,11 @@
-# Privacy Policy — Shader Avatar (Voice Orb, Singularity & Custom)
+# Privacy Policy — Shader Avatar (Voice Orb, Singularity, Sonic Horizon & Custom)
 
-**Effective Date:** December 15, 2026  
-**Extension Name:** Shader Avatar — Voice Orb, Singularity & Custom  
+**Effective Date:** December 23, 2026  
+**Extension Name:** Shader Avatar — Voice Orb, Singularity, Sonic Horizon & Custom  
 
 ## 1. Overview
 
-**Shader Avatar** is a privacy-first browser extension that renders audio-reactive WebGL2 (GLSL ES 3.00) avatars (**Voice Orb**, **Singularity**, and optional user-described **Custom** shaders) directly into your outgoing WebRTC video and audio streams during browser-based voice and video calls.
+**Shader Avatar** is a privacy-first browser extension that renders audio-reactive WebGL2 (GLSL ES 3.00) avatars (**Voice Orb**, **Singularity**, **Sonic Horizon**, and optional user-described **Custom** shaders) directly into your outgoing WebRTC video and audio streams during browser-based voice and video calls.
 
 Your privacy is built into the architecture: **we do not collect, track, store on developer servers, sell, or share any personal data.**
 
@@ -37,7 +37,7 @@ Shader Avatar does **not** collect, log, or transmit to any external server:
 - You can export your settings as a local `.json` file or reset them to defaults at any time from the popup or **Setup & Privacy** options page.
 
 ### 3.3 Optional Custom AI Shader Generation (BYOK / Local LLM)
-- **Opt-in only:** Built-in **Voice Orb** and **Singularity** modes make **zero** network requests.
+- **Opt-in only:** Built-in **Voice Orb**, **Singularity**, and **Sonic Horizon** modes make **zero** network requests.
 - **What is sent when you click Generate:** Only the text avatar description you type (and any WebGL2 GLSL compiler error log during automatic repair) is sent directly from the extension's background service worker to the LLM endpoint you explicitly configure (such as Gemini, OpenAI, Anthropic, or a local Ollama instance).
 - **What is never sent:** Camera frames, microphone audio, call participants, browsing history, cookies, and web-page DOM content are never sent to any LLM endpoint.
 
@@ -51,12 +51,14 @@ Shader Avatar does **not** collect, log, or transmit to any external server:
 
 ---
 
-## 5. Chrome Web Store Limited Use Compliance
+## 5. Marketplace Privacy Declarations
 
-Shader Avatar adheres strictly to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq/), including the Limited Use requirements. The extension developer collects no telemetry or user data, and user data is never used for advertising, profiling, data brokering, or developer-operated AI/ML training.
+- **Chrome Web Store & Microsoft Edge Add-ons (Limited Use):** Shader Avatar adheres strictly to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq/), including the Limited Use requirements. The extension developer collects no telemetry or user data, and user data is never used for advertising, profiling, data brokering, or developer-operated AI/ML training.
+- **Firefox Add-ons (AMO):** Declared with `data_collection_permissions: { required: ["none"] }`. Optional Custom AI communicates strictly with an endpoint configured by the user.
+- **Apple App Store (Safari):** App Privacy nutrition label is **Data Not Collected**.
 
 ---
 
 ## 6. Contact & Updates
 
-If this privacy policy is updated in a future release, the revised policy will be published alongside the extension release notes and updated effective date. Questions or issues can be reported via the project's public repository issue tracker.
+If this privacy policy is updated in a future release, the revised policy will be published alongside the extension release notes and updated effective date. Questions or issues can be reported via the public Support URL: https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues.

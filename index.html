@@ -3,686 +3,398 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="Offline-ready audio-reactive WebGL2 GLSL shader visualizers with optional privacy-blurred live camera compositing." />
+  <meta name="description" content="Shader Avatar: 100% client-side WebGL2 audio-reactive video and audio avatars for browser calls with an offline live demo, docs, and privacy hub." />
   <meta name="theme-color" content="#0b0d12" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="GLSL Shaders" />
+  <meta name="apple-mobile-web-app-title" content="Shader Avatar" />
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/icon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png" />
-  <title>WebGL2 GLSL Shaders — Audio-Reactive & Camera Layer Visualizers</title>
-  <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    body {
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-      background: #0b0d12;
-      color: #f1f5f9;
-      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      line-height: 1.4;
-    }
-
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
-
-    .skip-link {
-      position: absolute;
-      top: -100px;
-      left: 16px;
-      z-index: 1000;
-      padding: 10px 16px;
-      background: #fde047;
-      color: #0b0d12;
-      font-weight: 700;
-      font-size: 0.9375rem;
-      text-decoration: underline;
-      border-radius: 6px;
-    }
-
-    .skip-link:focus {
-      top: 12px;
-    }
-
-    a:focus-visible,
-    button:focus-visible,
-    select:focus-visible,
-    input:focus-visible,
-    canvas:focus-visible,
-    [tabindex="0"]:focus-visible {
-      outline: 3px solid #fde047;
-      outline-offset: 2px;
-    }
-
-    header,
-    main,
-    footer.hint {
-      width: 100%;
-      max-width: 800px;
-    }
-
-    main {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px 12px;
-    }
-
-    .shader-tabs {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      padding: 4px;
-      border-radius: 9px;
-      background: #111520;
-      border: 1px solid #64748b;
-    }
-
-    .tab-btn {
-      background: transparent;
-      color: #cbd5e1;
-      border: 1px solid transparent;
-      border-radius: 6px;
-      padding: 6px 10px;
-      min-height: 30px;
-      font-size: 0.8125rem;
-      font-weight: 600;
-      letter-spacing: 0.01em;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-    }
-
-    .tab-btn:hover {
-      color: #ffffff;
-      background: #1a2132;
-    }
-
-    .tab-btn.active {
-      background: #1e293b;
-      color: #ffffff;
-      border-color: #38bdf8;
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.18);
-    }
-
-    .meta {
-      font-size: 0.75rem;
-      color: #cbd5e1;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .beat-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #38bdf8;
-      opacity: 0.25;
-      transition: transform 0.06s ease-out, opacity 0.06s ease-out;
-      display: none;
-    }
-
-    .beat-dot.visible {
-      display: inline-block;
-    }
-
-    .offline-badge[hidden],
-    .meta button[hidden] {
-      display: none;
-    }
-
-    .offline-badge {
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: #451a03;
-      border: 1px solid #f59e0b;
-      color: #fef3c7;
-      font-size: 0.75rem;
-      font-weight: 600;
-      line-height: 1.2;
-    }
-
-    .offline-badge.ready {
-      background: #064e3b;
-      border-color: #34d399;
-      color: #d1fae5;
-    }
-
-    .offline-badge.is-offline {
-      background: #451a03;
-      border-color: #f59e0b;
-      color: #fef3c7;
-    }
-
-    .canvas-frame {
-      position: relative;
-      width: 100%;
-      max-width: 800px;
-      aspect-ratio: 4 / 3;
-      border-radius: 10px;
-      overflow: hidden;
-      border: 1px solid #64748b;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
-      background: #05070a;
-    }
-
-    .canvas-frame:fullscreen {
-      width: 100vw;
-      max-width: none;
-      height: 100vh;
-      aspect-ratio: auto;
-      border-radius: 0;
-      border: none;
-      box-shadow: none;
-    }
-
-    .canvas-frame:-webkit-full-screen {
-      width: 100vw;
-      max-width: none;
-      height: 100vh;
-      aspect-ratio: auto;
-      border-radius: 0;
-      border: none;
-      box-shadow: none;
-    }
-
-    canvas#glcanvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      cursor: grab;
-      user-select: none;
-    }
-
-    canvas#glcanvas:active {
-      cursor: grabbing;
-    }
-
-    .fs-exit-btn {
-      position: absolute;
-      top: 16px;
-      right: 16px;
-      z-index: 10;
-      display: none;
-      background: rgba(15, 23, 42, 0.85);
-      backdrop-filter: blur(8px);
-      border: 1px solid #94a3b8;
-      color: #ffffff;
-      padding: 8px 14px;
-      min-height: 36px;
-      border-radius: 8px;
-      font-size: 0.8125rem;
-      font-weight: 600;
-      opacity: 0;
-      transition: opacity 0.25s ease, background 0.15s ease;
-    }
-
-    .canvas-frame:fullscreen .fs-exit-btn,
-    .canvas-frame:-webkit-full-screen .fs-exit-btn {
-      display: inline-block;
-    }
-
-    .canvas-frame.hud-visible .fs-exit-btn,
-    .fs-exit-btn:hover,
-    .fs-exit-btn:focus-visible {
-      opacity: 1;
-    }
-
-    .error-overlay {
-      position: absolute;
-      inset: 0;
-      display: none;
-      padding: 24px;
-      background: rgba(15, 23, 42, 0.96);
-      color: #fecaca;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.875rem;
-      white-space: pre-wrap;
-      overflow: auto;
-    }
-
-    .audio-bar,
-    .camera-bar {
-      width: 100%;
-      max-width: 800px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding: 10px 16px;
-      border-radius: 10px;
-      background: #111520;
-      border: 1px solid #64748b;
-      font-size: 0.8125rem;
-    }
-
-    .audio-row,
-    .camera-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px 10px;
-    }
-
-    .audio-status,
-    .camera-status {
-      flex: 1 1 180px;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.75rem;
-      color: #cbd5e1;
-    }
-
-    .audio-status.live,
-    .camera-status.live {
-      color: #7dd3fc;
-    }
-
-    .audio-status.error,
-    .camera-status.error {
-      color: #fecaca;
-    }
-
-    #audio-device,
-    #camera-device {
-      max-width: 220px;
-      text-overflow: ellipsis;
-    }
-
-    #audio-meter {
-      display: block;
-      width: 140px;
-      height: 24px;
-      border-radius: 5px;
-      background: #070a10;
-      border: 1px solid #64748b;
-      flex-shrink: 0;
-    }
-
-    .controls {
-      width: 100%;
-      max-width: 800px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px 14px;
-      padding: 11px 16px;
-      border-radius: 10px;
-      background: #111520;
-      border: 1px solid #64748b;
-      font-size: 0.8125rem;
-    }
-
-    .controls.hidden,
-    .controls[hidden] {
-      display: none;
-    }
-
-    .control-group {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 7px;
-      min-height: 28px;
-    }
-
-    label {
-      color: #cbd5e1;
-      white-space: nowrap;
-      cursor: pointer;
-    }
-
-    .val {
-      min-width: 30px;
-      text-align: right;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      color: #f8fafc;
-    }
-
-    input[type="range"] {
-      width: 72px;
-      min-height: 24px;
-      accent-color: #38bdf8;
-      cursor: pointer;
-    }
-
-    select, button {
-      background: #1e293b;
-      color: #f8fafc;
-      border: 1px solid #7c90a8;
-      border-radius: 6px;
-      padding: 5px 10px;
-      min-height: 28px;
-      font-size: 0.75rem;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    select:hover, button:hover {
-      background: #283548;
-      border-color: #cbd5e1;
-    }
-
-    button.active-toggle {
-      background: #083344;
-      border-color: #38bdf8;
-      color: #bae6fd;
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);
-    }
-
-    input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      accent-color: #38bdf8;
-      cursor: pointer;
-    }
-
-    footer.hint {
-      font-size: 0.75rem;
-      color: #b6c5d8;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px 12px;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *,
-      *::before,
-      *::after {
-        transition-duration: 0.001ms !important;
-        animation-duration: 0.001ms !important;
-        scroll-behavior: auto !important;
-      }
-    }
-
-    @media (forced-colors: active) {
-      body {
-        background: Canvas;
-        color: CanvasText;
-      }
-      .shader-tabs,
-      .canvas-frame,
-      .audio-bar,
-      .camera-bar,
-      .controls {
-        border: 2px solid ButtonText;
-        background: Canvas;
-        box-shadow: none;
-      }
-      button,
-      select {
-        background: ButtonFace;
-        color: ButtonText;
-        border: 2px solid ButtonText;
-      }
-      .offline-badge {
-        background: Canvas;
-        color: CanvasText;
-        border: 2px solid CanvasText;
-      }
-      .tab-btn.active,
-      button.active-toggle {
-        background: Highlight;
-        color: HighlightText;
-        border-color: Highlight;
-        forced-color-adjust: none;
-      }
-      a:focus-visible,
-      button:focus-visible,
-      select:focus-visible,
-      input:focus-visible,
-      canvas:focus-visible,
-      [tabindex="0"]:focus-visible {
-        outline: 3px solid Highlight;
-      }
-    }
-  </style>
+  <link rel="stylesheet" href="./styles/site.css" />
+  <title>Shader Avatar — WebGL2 Audio-Reactive Avatars for Browser Calls</title>
 </head>
 <body>
-  <a href="#main-content" class="skip-link">Skip to shader canvas</a>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
   <div id="sr-announce" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
-  <header>
-    <h1 class="sr-only">WebGL2 Audio-Reactive Shader Visualizers</h1>
-    <div id="shader-tablist" class="shader-tabs" role="tablist" aria-label="Shader visualizers">
-      <button id="tab-horizon" class="tab-btn active" data-shader="horizon" role="tab" aria-controls="controls-horizon" aria-selected="true" tabindex="0">Sonic Horizon</button>
-      <button id="tab-singularity" class="tab-btn" data-shader="singularity" role="tab" aria-controls="controls-singularity" aria-selected="false" tabindex="-1">Singularity</button>
-      <button id="tab-voice" class="tab-btn" data-shader="voice" role="tab" aria-controls="controls-voice" aria-selected="false" tabindex="-1">Voice Orb</button>
-    </div>
-    <div class="meta">
-      <span id="beat-dot" class="beat-dot" aria-hidden="true"></span>
-      <span id="res-label">800×600</span> &middot; <span id="fps">-- FPS</span>
+  <header class="site-header">
+    <a class="site-brand" href="./index.html">
+      <img src="./icons/icon-32.png" alt="" width="24" height="24" />
+      <span>Shader Avatar</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="./index.html#demo" data-nav-page="index">Live Demo</a>
+      <a href="./index.html#install">Install</a>
+      <a href="./docs.html" data-nav-page="docs">Docs</a>
+      <a href="./privacy.html" data-nav-page="privacy">Privacy</a>
+    </nav>
+    <div class="site-pwa-controls">
       <span id="offline-badge" class="offline-badge" role="status" aria-live="polite" hidden>Offline</span>
       <button id="install-btn" type="button" hidden title="Install this app for offline use">Install App</button>
       <button id="update-btn" type="button" hidden title="Reload to apply cached app update">Reload to update</button>
-      <button id="pause-btn" type="button" aria-pressed="false" title="Pause or resume animation (P)">Pause</button>
-      <button id="motion-btn" type="button" aria-pressed="false" title="Reduce animation speed and disable flashing strobes">Reduce Motion</button>
-      <button id="fullscreen-btn" type="button" aria-pressed="false" title="Toggle fullscreen (F)"><span aria-hidden="true">&#x26F6;</span> Fullscreen</button>
     </div>
   </header>
 
-  <main id="main-content">
-    <div id="canvas-frame" class="canvas-frame">
-      <canvas id="glcanvas" width="800" height="600" tabindex="0" role="img" aria-label="Sonic Horizon WebGL2 shader canvas. Use arrow keys to look around, plus or minus for altitude, and R to reset view."></canvas>
-      <button id="fs-exit-btn" class="fs-exit-btn" type="button" title="Exit fullscreen (Esc or F)">Exit Fullscreen</button>
-      <div id="error" class="error-overlay" role="alert" aria-live="assertive"></div>
-    </div>
-
-    <!-- Shared Live Audio Input Bar (persists across shaders) -->
-    <section id="audio-bar" class="audio-bar" aria-labelledby="audio-heading">
-      <h2 id="audio-heading" class="sr-only">Audio Input Controls</h2>
-      <div class="audio-row">
-        <div class="control-group">
-          <button id="mic-btn" type="button" aria-pressed="false" title="Sample live audio from microphone or loopback input device">Mic / Input</button>
-          <button id="tab-audio-btn" type="button" aria-pressed="false" title="Sample live audio from your device/system or a browser tab">Device / Tab</button>
-          <select id="audio-device" aria-label="Audio input device" title="Select microphone or loopback audio input device">
-            <option value="">Default Input</option>
-          </select>
-        </div>
-        <canvas id="audio-meter" width="140" height="24" aria-hidden="true"></canvas>
+  <main id="main-content" class="site-main">
+    <section class="hero" aria-labelledby="hero-title">
+      <p class="hero-eyebrow">Free &middot; Zero Drivers &middot; Zero Telemetry</p>
+      <h1 id="hero-title">Audio-reactive WebGL2 avatars for your browser calls.</h1>
+      <p class="hero-subtitle">
+        Replace or augment your webcam in Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, and any HTTPS WebRTC app using real-time GLSL shaders processed 100% locally on your GPU and CPU.
+      </p>
+      <div class="hero-actions">
+        <a id="hero-install-cta" class="btn btn-primary" href="#install">Install Extension</a>
+        <a class="btn btn-secondary" href="#demo">Try Live Demo</a>
+        <a class="btn btn-ghost" href="./docs.html">Read Docs</a>
       </div>
-      <div class="audio-row">
-        <span id="audio-status" class="audio-status" role="status" aria-live="polite" aria-atomic="true">Audio Off (Synthetic)</span>
-        <div class="control-group">
-          <label for="audio-gain">Gain</label>
-          <input id="audio-gain" type="range" min="0.2" max="3.0" step="0.05" value="1.2" aria-valuetext="1.2 times" />
-          <span id="audio-gain-val" class="val" aria-hidden="true">1.2x</span>
-        </div>
-        <div class="control-group">
-          <label for="audio-react">Reactivity</label>
-          <input id="audio-react" type="range" min="0.0" max="2.0" step="0.05" value="1.0" aria-valuetext="1.0" />
-          <span id="audio-react-val" class="val" aria-hidden="true">1.0</span>
-        </div>
+      <div class="hero-notes">
+        <span>Works on Chrome, Edge, Brave, Arc, Firefox 140+, and Safari 16.4+</span>
+        <span>Offline-capable PWA &amp; live sandbox</span>
       </div>
     </section>
 
-    <!-- Shared Optional Camera Layer Bar (persists across shaders) -->
-    <section id="camera-bar" class="camera-bar" aria-labelledby="camera-heading">
-      <h2 id="camera-heading" class="sr-only">Camera Layer Controls</h2>
-      <div class="camera-row">
-        <div class="control-group">
-          <button id="camera-btn" type="button" aria-pressed="false" title="Enable optional webcam image underneath the active shader layer">Camera</button>
-          <select id="camera-device" aria-label="Camera input device" title="Select camera input device">
-            <option value="">Default Camera</option>
-          </select>
+    <section id="install" class="page-section" aria-labelledby="install-heading">
+      <div class="section-header">
+        <h2 id="install-heading">Install Shader Avatar</h2>
+        <p>
+          Pick your browser marketplace below. While listings are completing review, every link opens the zero-admin local install guide so you can run the extension immediately.
+        </p>
+      </div>
+      <div id="install-cards" class="install-grid" aria-live="polite">
+        <article class="install-card" data-store-id="chrome">
+          <h3>Chrome Web Store</h3>
+          <p class="install-card-hint">Chrome, Brave, Arc, Opera, Vivaldi &middot; Free</p>
+          <a class="btn btn-secondary" href="./docs.html#install-local">Local install guide</a>
+        </article>
+        <article class="install-card" data-store-id="firefox">
+          <h3>Firefox Add-ons (AMO)</h3>
+          <p class="install-card-hint">Firefox 140+ &middot; Free</p>
+          <a class="btn btn-secondary" href="./docs.html#install-local">Local install guide</a>
+        </article>
+        <article class="install-card" data-store-id="safari">
+          <h3>Apple App Store (Safari)</h3>
+          <p class="install-card-hint">Safari 16.4+ (macOS, iOS &amp; iPadOS) &middot; Free</p>
+          <a class="btn btn-secondary" href="./docs.html#install-local">Local install guide</a>
+        </article>
+        <article class="install-card" data-store-id="edge">
+          <h3>Microsoft Edge Add-ons</h3>
+          <p class="install-card-hint">Microsoft Edge &middot; Free</p>
+          <a class="btn btn-secondary" href="./docs.html#install-local">Local install guide</a>
+        </article>
+      </div>
+    </section>
+
+    <section id="demo" class="page-section demo-section" aria-labelledby="demo-heading">
+      <div class="section-header">
+        <h2 id="demo-heading">Try Before You Install — Live WebGL2 Sandbox</h2>
+        <p>
+          This interactive sandbox runs the exact WebGL2 (GLSL ES 3.00) shader engine used inside the browser extension. Enable optional <strong>Mic / Input</strong>, <strong>Device / Tab</strong>, or <strong>Camera</strong> with <strong>Blur Camera</strong> to test locally—no media ever leaves your device.
+        </p>
+      </div>
+
+      <div class="demo-toolbar">
+        <div id="shader-tablist" class="shader-tabs" role="tablist" aria-label="Shader visualizers">
+          <button id="tab-horizon" class="tab-btn active" data-shader="horizon" role="tab" aria-controls="controls-horizon" aria-selected="true" tabindex="0">Sonic Horizon</button>
+          <button id="tab-singularity" class="tab-btn" data-shader="singularity" role="tab" aria-controls="controls-singularity" aria-selected="false" tabindex="-1">Singularity</button>
+          <button id="tab-voice" class="tab-btn" data-shader="voice" role="tab" aria-controls="controls-voice" aria-selected="false" tabindex="-1">Voice Orb</button>
+        </div>
+        <div class="meta">
+          <span id="beat-dot" class="beat-dot" aria-hidden="true"></span>
+          <span id="res-label">800×600</span> &middot; <span id="fps">-- FPS</span>
+          <button id="pause-btn" type="button" aria-pressed="false" title="Pause or resume animation (P)">Pause</button>
+          <button id="motion-btn" type="button" aria-pressed="false" title="Reduce animation speed and disable flashing strobes">Reduce Motion</button>
+          <button id="fullscreen-btn" type="button" aria-pressed="false" title="Toggle fullscreen (F)"><span aria-hidden="true">&#x26F6;</span> Fullscreen</button>
+        </div>
+      </div>
+
+      <div id="canvas-frame" class="canvas-frame">
+        <canvas id="glcanvas" width="800" height="600" tabindex="0" role="img" aria-label="Sonic Horizon WebGL2 shader canvas. Use arrow keys to look around, plus or minus for altitude, and R to reset view."></canvas>
+        <button id="fs-exit-btn" class="fs-exit-btn" type="button" title="Exit fullscreen (Esc or F)">Exit Fullscreen</button>
+        <div id="error" class="error-overlay" role="alert" aria-live="assertive"></div>
+      </div>
+
+      <section id="audio-bar" class="audio-bar" aria-labelledby="audio-heading">
+        <h3 id="audio-heading" class="sr-only">Audio Input Controls</h3>
+        <div class="audio-row">
           <div class="control-group">
-            <input id="camera-mirror" type="checkbox" checked />
-            <label for="camera-mirror">Mirror</label>
+            <button id="mic-btn" type="button" aria-pressed="false" title="Sample live audio from microphone or loopback input device">Mic / Input</button>
+            <button id="tab-audio-btn" type="button" aria-pressed="false" title="Sample live audio from your device/system or a browser tab">Device / Tab</button>
+            <select id="audio-device" aria-label="Audio input device" title="Select microphone or loopback audio input device">
+              <option value="">Default Input</option>
+            </select>
           </div>
-          <div class="control-group" title="Heavily blur camera pixels beyond recognition for privacy">
-            <input id="camera-blur" type="checkbox" />
-            <label for="camera-blur">Blur Camera</label>
+          <canvas id="audio-meter" width="140" height="24" aria-hidden="true"></canvas>
+        </div>
+        <div class="audio-row">
+          <span id="audio-status" class="audio-status" role="status" aria-live="polite" aria-atomic="true">Audio Off (Synthetic)</span>
+          <div class="control-group">
+            <label for="audio-gain">Gain</label>
+            <input id="audio-gain" type="range" min="0.2" max="3.0" step="0.05" value="1.2" aria-valuetext="1.2 times" />
+            <span id="audio-gain-val" class="val" aria-hidden="true">1.2x</span>
+          </div>
+          <div class="control-group">
+            <label for="audio-react">Reactivity</label>
+            <input id="audio-react" type="range" min="0.0" max="2.0" step="0.05" value="1.0" aria-valuetext="1.0" />
+            <span id="audio-react-val" class="val" aria-hidden="true">1.0</span>
           </div>
         </div>
-        <span id="camera-status" class="camera-status" role="status" aria-live="polite" aria-atomic="true">Camera Off</span>
-      </div>
-      <div class="camera-row">
+      </section>
+
+      <section id="camera-bar" class="camera-bar" aria-labelledby="camera-heading">
+        <h3 id="camera-heading" class="sr-only">Camera Layer Controls</h3>
+        <div class="camera-row">
+          <div class="control-group">
+            <button id="camera-btn" type="button" aria-pressed="false" title="Enable optional webcam image underneath the active shader layer">Camera</button>
+            <select id="camera-device" aria-label="Camera input device" title="Select camera input device">
+              <option value="">Default Camera</option>
+            </select>
+            <div class="control-group">
+              <input id="camera-mirror" type="checkbox" checked />
+              <label for="camera-mirror">Mirror</label>
+            </div>
+            <div class="control-group" title="Heavily blur camera pixels beyond recognition for privacy">
+              <input id="camera-blur" type="checkbox" />
+              <label for="camera-blur">Blur Camera</label>
+            </div>
+          </div>
+          <span id="camera-status" class="camera-status" role="status" aria-live="polite" aria-atomic="true">Camera Off</span>
+        </div>
+        <div class="camera-row">
+          <div class="control-group">
+            <label for="camera-blend">Layer Blend</label>
+            <select id="camera-blend" title="How the active shader layer composites on top of the camera image">
+              <option value="0" selected>Screen (Glow)</option>
+              <option value="1">Additive</option>
+              <option value="2">Luma Key</option>
+              <option value="3">Normal (Alpha)</option>
+              <option value="4">Overlay</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label for="camera-opacity">Shader Opacity</label>
+            <input id="camera-opacity" type="range" min="0.0" max="1.0" step="0.05" value="0.75" aria-valuetext="75 percent" />
+            <span id="camera-opacity-val" class="val" aria-hidden="true">75%</span>
+          </div>
+        </div>
+      </section>
+
+      <div id="controls-horizon" class="controls" role="tabpanel" aria-labelledby="tab-horizon" tabindex="0">
         <div class="control-group">
-          <label for="camera-blend">Layer Blend</label>
-          <select id="camera-blend" title="How the active shader layer composites on top of the camera image">
-            <option value="0" selected>Screen (Glow)</option>
-            <option value="1">Additive</option>
-            <option value="2">Luma Key</option>
-            <option value="3">Normal (Alpha)</option>
-            <option value="4">Overlay</option>
+          <label for="horizon-speed">Speed</label>
+          <input id="horizon-speed" type="range" min="0.2" max="2.5" step="0.05" value="1.0" aria-valuetext="1.0" />
+          <span id="horizon-speed-val" class="val" aria-hidden="true">1.0</span>
+        </div>
+
+        <div class="control-group">
+          <label for="horizon-peaks">Peaks</label>
+          <input id="horizon-peaks" type="range" min="0.4" max="2.2" step="0.05" value="1.0" aria-valuetext="1.0" />
+          <span id="horizon-peaks-val" class="val" aria-hidden="true">1.0</span>
+        </div>
+
+        <div class="control-group">
+          <label for="horizon-palette">Palette</label>
+          <select id="horizon-palette">
+            <option value="0" selected>Synthwave Sunset</option>
+            <option value="1">Cyber Teal</option>
+            <option value="2">Solar Flare</option>
+            <option value="3">Aurora Borealis</option>
+            <option value="4">Midnight Moon (Night)</option>
           </select>
         </div>
-        <div class="control-group">
-          <label for="camera-opacity">Shader Opacity</label>
-          <input id="camera-opacity" type="range" min="0.0" max="1.0" step="0.05" value="0.75" aria-valuetext="75 percent" />
-          <span id="camera-opacity-val" class="val" aria-hidden="true">75%</span>
+
+        <div class="control-group" title="Toggle live device sound reactivity for Sonic Horizon">
+          <input id="horizon-audio-toggle" type="checkbox" data-audio-toggle="horizon" checked />
+          <label for="horizon-audio-toggle">Sound</label>
         </div>
+
+        <div class="control-group" title="Toggle optional live camera background under Sonic Horizon">
+          <input id="horizon-camera-toggle" type="checkbox" data-camera-toggle="horizon" checked />
+          <label for="horizon-camera-toggle">Camera</label>
+        </div>
+
+        <button id="horizon-reset-btn" type="button">Reset View</button>
+      </div>
+
+      <div id="controls-singularity" class="controls hidden" role="tabpanel" aria-labelledby="tab-singularity" tabindex="0" hidden>
+        <div class="control-group">
+          <label for="singularity-spin">Spin</label>
+          <input id="singularity-spin" type="range" min="0.2" max="2.5" step="0.05" value="1.0" aria-valuetext="1.0" />
+          <span id="singularity-spin-val" class="val" aria-hidden="true">1.0</span>
+        </div>
+
+        <div class="control-group">
+          <label for="singularity-gravity">Gravity</label>
+          <input id="singularity-gravity" type="range" min="0.5" max="1.8" step="0.05" value="1.0" aria-valuetext="1.0" />
+          <span id="singularity-gravity-val" class="val" aria-hidden="true">1.0</span>
+        </div>
+
+        <div class="control-group">
+          <label for="singularity-palette">Palette</label>
+          <select id="singularity-palette">
+            <option value="0" selected>Gargantua Gold</option>
+            <option value="1">Quasar Cyan</option>
+            <option value="2">Event Crimson</option>
+            <option value="3">Void Violet</option>
+          </select>
+        </div>
+
+        <div class="control-group" title="Toggle live device sound reactivity for Singularity">
+          <input id="singularity-audio-toggle" type="checkbox" data-audio-toggle="singularity" checked />
+          <label for="singularity-audio-toggle">Sound</label>
+        </div>
+
+        <div class="control-group" title="Toggle optional live camera background under Singularity">
+          <input id="singularity-camera-toggle" type="checkbox" data-camera-toggle="singularity" checked />
+          <label for="singularity-camera-toggle">Camera</label>
+        </div>
+
+        <button id="singularity-reset-btn" type="button">Reset View</button>
+      </div>
+
+      <div id="controls-voice" class="controls hidden" role="tabpanel" aria-labelledby="tab-voice" tabindex="0" hidden>
+        <div class="control-group">
+          <label for="voice-fluid">Fluidity</label>
+          <input id="voice-fluid" type="range" min="0.3" max="2.0" step="0.05" value="1.0" aria-valuetext="1.0" />
+          <span id="voice-fluid-val" class="val" aria-hidden="true">1.0</span>
+        </div>
+
+        <div class="control-group">
+          <label for="voice-glow">Glow</label>
+          <input id="voice-glow" type="range" min="0.3" max="2.0" step="0.05" value="1.0" aria-valuetext="1.0" />
+          <span id="voice-glow-val" class="val" aria-hidden="true">1.0</span>
+        </div>
+
+        <div class="control-group">
+          <label for="voice-palette">Palette</label>
+          <select id="voice-palette">
+            <option value="0" selected>Studio Azure</option>
+            <option value="1">Aurora Silk</option>
+            <option value="2">Warm Amber</option>
+            <option value="3">Iridescent Pearl</option>
+          </select>
+        </div>
+
+        <div class="control-group" title="Toggle live device sound reactivity for Voice Orb">
+          <input id="voice-audio-toggle" type="checkbox" data-audio-toggle="voice" checked />
+          <label for="voice-audio-toggle">Sound</label>
+        </div>
+
+        <div class="control-group" title="Toggle optional live camera background under Voice Orb">
+          <input id="voice-camera-toggle" type="checkbox" data-camera-toggle="voice" checked />
+          <label for="voice-camera-toggle">Camera</label>
+        </div>
+
+        <button id="voice-reset-btn" type="button">Reset View</button>
+      </div>
+
+      <div class="demo-callout">
+        <div>
+          <h3>4th Extension Mode: Custom AI (GLSL Generator)</h3>
+          <p>
+            In the browser extension, describe any avatar in plain English using BYOK (Gemini, OpenAI, Anthropic) or local Ollama—with static validation, 2-retry auto-repair, and a built-in GLSL editor.
+          </p>
+        </div>
+        <a class="btn btn-secondary" href="./docs.html#custom-ai">Learn about Custom AI</a>
       </div>
     </section>
 
-    <!-- Controls: Sonic Horizon -->
-    <div id="controls-horizon" class="controls" role="tabpanel" aria-labelledby="tab-horizon" tabindex="0">
-      <div class="control-group">
-        <label for="horizon-speed">Speed</label>
-        <input id="horizon-speed" type="range" min="0.2" max="2.5" step="0.05" value="1.0" aria-valuetext="1.0" />
-        <span id="horizon-speed-val" class="val" aria-hidden="true">1.0</span>
+    <section id="features" class="page-section" aria-labelledby="features-heading">
+      <div class="section-header">
+        <h2 id="features-heading">How It Works &amp; Key Features</h2>
+        <p>Built for instant browser calls without OS-level virtual camera drivers or background daemons.</p>
       </div>
-
-      <div class="control-group">
-        <label for="horizon-peaks">Peaks</label>
-        <input id="horizon-peaks" type="range" min="0.4" max="2.2" step="0.05" value="1.0" aria-valuetext="1.0" />
-        <span id="horizon-peaks-val" class="val" aria-hidden="true">1.0</span>
+      <ol class="steps-list">
+        <li>
+          <strong>Install &amp; pin</strong>
+          <span>Add Shader Avatar to Chrome, Edge, Brave, Arc, Firefox, or Safari and pin the toolbar icon.</span>
+        </li>
+        <li>
+          <strong>Pick your avatar</strong>
+          <span>Choose Voice Orb, Singularity, Sonic Horizon (including Midnight Moon), or Custom AI GLSL.</span>
+        </li>
+        <li>
+          <strong>Join any web call</strong>
+          <span>Switch live between avatar and raw camera/mic mid-call without refreshing your meeting tab.</span>
+        </li>
+      </ol>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <h3>Four Avatar Modes</h3>
+          <p>Voice Orb with speech silence dimming, Singularity black hole, Sonic Horizon wireframe canyon, and opt-in Custom AI shaders.</p>
+        </article>
+        <article class="feature-card">
+          <h3>Two Call Modes</h3>
+          <p><strong>Replace Default Camera</strong> for zero-setup interception, or <strong>Virtual Device Only</strong> to expose selectable virtual devices per app.</p>
+        </article>
+        <article class="feature-card">
+          <h3>Three Mic Modes</h3>
+          <p><strong>Clean Passthrough</strong> (preserves WebRTC AEC), <strong>Studio Voice</strong> processing, or <strong>Mute / Standby</strong> with call-mute safety.</p>
+        </article>
+        <article class="feature-card">
+          <h3>Hardware-Enforced Camera Blur</h3>
+          <p>Camera starts off. When enabled with Privacy Blur, frames are downsampled in <code>TEXTURE3</code> before built-in or custom shaders sample them.</p>
+        </article>
+        <article class="feature-card">
+          <h3>Portable .json Profiles</h3>
+          <p>Export and import shader settings and validated custom GLSL across devices. API keys stay strictly local and are never exported.</p>
+        </article>
+        <article class="feature-card">
+          <h3>Accessible by Design</h3>
+          <p>WCAG 2.2 AA landmarks, roving tabs, high-contrast <code>#fde047</code> focus rings, 400% zoom reflow, Pause, Reduce Motion, and toggleable shortcuts.</p>
+        </article>
       </div>
+    </section>
 
-      <div class="control-group">
-        <label for="horizon-palette">Palette</label>
-        <select id="horizon-palette">
-          <option value="0" selected>Synthwave Sunset</option>
-          <option value="1">Cyber Teal</option>
-          <option value="2">Solar Flare</option>
-          <option value="3">Aurora Borealis</option>
-          <option value="4">Midnight Moon (Night)</option>
-        </select>
+    <section id="compatibility" class="page-section" aria-labelledby="compatibility-heading">
+      <div class="section-header">
+        <h2 id="compatibility-heading">Call Platform Compatibility</h2>
+        <p>Works wherever browser-based HTTPS WebRTC calls run—no plugins or OS drivers required.</p>
       </div>
-
-      <div class="control-group" title="Toggle live device sound reactivity for Sonic Horizon">
-        <input id="horizon-audio-toggle" type="checkbox" data-audio-toggle="horizon" checked />
-        <label for="horizon-audio-toggle">Sound</label>
+      <div class="platform-grid">
+        <article class="platform-card">
+          <h3>Google Meet</h3>
+          <p>Works out of the box in Chrome, Edge, Firefox &amp; Safari.</p>
+        </article>
+        <article class="platform-card">
+          <h3>Zoom Web</h3>
+          <p>Use the browser client via <em>Join from Your Browser</em>.</p>
+        </article>
+        <article class="platform-card">
+          <h3>Microsoft Teams Web</h3>
+          <p>Works directly in browser-based meetings and calls.</p>
+        </article>
+        <article class="platform-card">
+          <h3>Discord Web &amp; Slack Huddles</h3>
+          <p>Supports camera and voice channels inside browser tabs.</p>
+        </article>
+        <article class="platform-card">
+          <h3>Jitsi Meet &amp; Gather</h3>
+          <p>Drop-in avatar support on hosted or self-hosted HTTPS instances.</p>
+        </article>
+        <article class="platform-card">
+          <h3>Native Desktop Clients</h3>
+          <p>Browser extensions only run inside browser tabs. For desktop Zoom/Teams/FaceTime, capture the fullscreen web demo via OBS Virtual Camera.</p>
+        </article>
       </div>
+    </section>
 
-      <div class="control-group" title="Toggle optional live camera background under Sonic Horizon">
-        <input id="horizon-camera-toggle" type="checkbox" data-camera-toggle="horizon" checked />
-        <label for="horizon-camera-toggle">Camera</label>
+    <section id="privacy-summary" class="page-section" aria-labelledby="privacy-heading">
+      <div class="privacy-panel">
+        <h2 id="privacy-heading">Privacy &amp; Security by Architecture</h2>
+        <ul class="privacy-bullets">
+          <li>Zero developer servers, zero analytics, zero crash telemetry, and zero third-party tracking.</li>
+          <li>WebGL2 shader rendering, FFT/waveform analysis, and optional camera blurring run 100% locally in your browser.</li>
+          <li>Camera stays off until you turn it on, and disabling it immediately turns off your webcam LED.</li>
+          <li>Optional Custom AI (BYOK / Ollama) credentials stay strictly in <code>storage.local</code> and are never synced or exposed to web pages.</li>
+        </ul>
+        <div class="hero-actions">
+          <a class="btn btn-secondary" href="./privacy.html">Read Full Privacy Policy</a>
+          <a class="btn btn-ghost" href="./docs.html#permissions">Permissions Explained</a>
+        </div>
       </div>
-
-      <button id="horizon-reset-btn" type="button">Reset View</button>
-    </div>
-
-    <!-- Controls: Singularity -->
-    <div id="controls-singularity" class="controls hidden" role="tabpanel" aria-labelledby="tab-singularity" tabindex="0" hidden>
-      <div class="control-group">
-        <label for="singularity-spin">Spin</label>
-        <input id="singularity-spin" type="range" min="0.2" max="2.5" step="0.05" value="1.0" aria-valuetext="1.0" />
-        <span id="singularity-spin-val" class="val" aria-hidden="true">1.0</span>
-      </div>
-
-      <div class="control-group">
-        <label for="singularity-gravity">Gravity</label>
-        <input id="singularity-gravity" type="range" min="0.5" max="1.8" step="0.05" value="1.0" aria-valuetext="1.0" />
-        <span id="singularity-gravity-val" class="val" aria-hidden="true">1.0</span>
-      </div>
-
-      <div class="control-group">
-        <label for="singularity-palette">Palette</label>
-        <select id="singularity-palette">
-          <option value="0" selected>Gargantua Gold</option>
-          <option value="1">Quasar Cyan</option>
-          <option value="2">Event Crimson</option>
-          <option value="3">Void Violet</option>
-        </select>
-      </div>
-
-      <div class="control-group" title="Toggle live device sound reactivity for Singularity">
-        <input id="singularity-audio-toggle" type="checkbox" data-audio-toggle="singularity" checked />
-        <label for="singularity-audio-toggle">Sound</label>
-      </div>
-
-      <div class="control-group" title="Toggle optional live camera background under Singularity">
-        <input id="singularity-camera-toggle" type="checkbox" data-camera-toggle="singularity" checked />
-        <label for="singularity-camera-toggle">Camera</label>
-      </div>
-
-      <button id="singularity-reset-btn" type="button">Reset View</button>
-    </div>
-
-    <!-- Controls: Voice Orb -->
-    <div id="controls-voice" class="controls hidden" role="tabpanel" aria-labelledby="tab-voice" tabindex="0" hidden>
-      <div class="control-group">
-        <label for="voice-fluid">Fluidity</label>
-        <input id="voice-fluid" type="range" min="0.3" max="2.0" step="0.05" value="1.0" aria-valuetext="1.0" />
-        <span id="voice-fluid-val" class="val" aria-hidden="true">1.0</span>
-      </div>
-
-      <div class="control-group">
-        <label for="voice-glow">Glow</label>
-        <input id="voice-glow" type="range" min="0.3" max="2.0" step="0.05" value="1.0" aria-valuetext="1.0" />
-        <span id="voice-glow-val" class="val" aria-hidden="true">1.0</span>
-      </div>
-
-      <div class="control-group">
-        <label for="voice-palette">Palette</label>
-        <select id="voice-palette">
-          <option value="0" selected>Studio Azure</option>
-          <option value="1">Aurora Silk</option>
-          <option value="2">Warm Amber</option>
-          <option value="3">Iridescent Pearl</option>
-        </select>
-      </div>
-
-      <div class="control-group" title="Toggle live device sound reactivity for Voice Orb">
-        <input id="voice-audio-toggle" type="checkbox" data-audio-toggle="voice" checked />
-        <label for="voice-audio-toggle">Sound</label>
-      </div>
-
-      <div class="control-group" title="Toggle optional live camera background under Voice Orb">
-        <input id="voice-camera-toggle" type="checkbox" data-camera-toggle="voice" checked />
-        <label for="voice-camera-toggle">Camera</label>
-      </div>
-
-      <button id="voice-reset-btn" type="button">Reset View</button>
-    </div>
+    </section>
   </main>
 
   <footer class="hint" role="contentinfo">
@@ -691,8 +403,13 @@
       <input id="shortcuts-toggle" type="checkbox" checked />
       <label for="shortcuts-toggle">Single-key shortcuts (1–3, F, P)</label>
     </div>
+    <div class="footer-links">
+      <span>v1.0.0</span>
+      <a href="./docs.html">Docs</a>
+      <a href="./privacy.html">Privacy</a>
+      <a href="https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues" target="_blank" rel="noopener noreferrer">Support</a>
+    </div>
   </footer>
-
 
   <script type="module">
     import {
@@ -721,7 +438,11 @@
       VOICE_ORB_FRAGMENT_SHADER,
       COMPOSITE_FRAGMENT_SHADER,
     } from "./src/shaders/avatar-shaders.js";
-    import { createPwaController } from "./src/pwa-register.js";
+    import {
+      markActiveNavLink,
+      renderInstallCards,
+      wireSitePwaHeader,
+    } from "./src/site-ui.js";
 
     const canvasFrame = document.getElementById("canvas-frame");
     const canvas = document.getElementById("glcanvas");
@@ -742,7 +463,28 @@
     const tabButtons = [...document.querySelectorAll(".tab-btn")];
     const hintLeft = document.getElementById("hint-left");
 
-    // Shared Audio Bar UI
+    function announce(message) {
+      if (!srAnnounce) return;
+      srAnnounce.textContent = "";
+      requestAnimationFrame(() => {
+        srAnnounce.textContent = message;
+      });
+    }
+
+    markActiveNavLink();
+    renderInstallCards({
+      container: document.getElementById("install-cards"),
+      heroCta: document.getElementById("hero-install-cta"),
+    });
+
+    const pwa = wireSitePwaHeader({
+      offlineBadge,
+      installBtn,
+      updateBtn,
+      announce,
+    });
+    pwa.init();
+
     const micBtn = document.getElementById("mic-btn");
     const tabAudioBtn = document.getElementById("tab-audio-btn");
     const audioDeviceSelect = document.getElementById("audio-device");
@@ -754,7 +496,6 @@
     const audioStatusEl = document.getElementById("audio-status");
     const meterCtx = audioMeterCanvas.getContext("2d");
 
-    // Shared Camera Layer Bar UI
     const cameraBtn = document.getElementById("camera-btn");
     const cameraDeviceSelect = document.getElementById("camera-device");
     const cameraMirrorCheckbox = document.getElementById("camera-mirror");
@@ -764,7 +505,6 @@
     const cameraOpacityVal = document.getElementById("camera-opacity-val");
     const cameraStatusEl = document.getElementById("camera-status");
 
-    // Sonic Horizon UI
     const controlsHorizon = document.getElementById("controls-horizon");
     const horizonSpeedInput = document.getElementById("horizon-speed");
     const horizonSpeedVal = document.getElementById("horizon-speed-val");
@@ -773,7 +513,6 @@
     const horizonPaletteSelect = document.getElementById("horizon-palette");
     const horizonResetBtn = document.getElementById("horizon-reset-btn");
 
-    // Singularity UI
     const controlsSingularity = document.getElementById("controls-singularity");
     const singularitySpinInput = document.getElementById("singularity-spin");
     const singularitySpinVal = document.getElementById("singularity-spin-val");
@@ -782,7 +521,6 @@
     const singularityPaletteSelect = document.getElementById("singularity-palette");
     const singularityResetBtn = document.getElementById("singularity-reset-btn");
 
-    // Voice Orb UI
     const controlsVoice = document.getElementById("controls-voice");
     const voiceFluidInput = document.getElementById("voice-fluid");
     const voiceFluidVal = document.getElementById("voice-fluid-val");
@@ -791,7 +529,6 @@
     const voicePaletteSelect = document.getElementById("voice-palette");
     const voiceResetBtn = document.getElementById("voice-reset-btn");
 
-    // Per-shader Sound Reactive toggles (allows every shader to opt in/out independently)
     const audioToggles = {
       horizon: document.getElementById("horizon-audio-toggle"),
       singularity: document.getElementById("singularity-audio-toggle"),
@@ -803,7 +540,6 @@
       return el ? el.checked : true;
     }
 
-    // Per-shader Camera Layer toggles (allows every shader to opt in/out independently)
     const cameraToggles = {
       horizon: document.getElementById("horizon-camera-toggle"),
       singularity: document.getElementById("singularity-camera-toggle"),
@@ -873,16 +609,13 @@
       throw err;
     }
 
-    // Bind an empty VAO for attribute-less draws
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     gl.viewport(0, 0, canvas.width, canvas.height);
 
-    // Initialize 512x2 R8 audio data texture on TEXTURE0
     const audioTex = initAudioTexture(gl, AUDIO_TEX_WIDTH);
     const audioTexBuf = new Uint8Array(AUDIO_TEX_WIDTH * 2);
 
-    // Initialize optional camera texture on TEXTURE1 & offscreen shader layer target on TEXTURE2
     const cameraTex = initCameraTexture(gl);
     const shaderLayerTarget = createShaderLayerTarget(gl, canvas.width, canvas.height);
 
@@ -942,7 +675,6 @@
       cameraBlur:       gl.getUniformLocation(programs.composite, "u_cameraBlur"),
     };
 
-    // Active shader mode & accessibility state
     const SHADER_META = {
       horizon: {
         name: "Sonic Horizon",
@@ -970,14 +702,6 @@
     }
 
     let activeShader = shaderFromHash(location.hash) ?? (reducedMotion ? "voice" : "horizon");
-
-    function announce(message) {
-      if (!srAnnounce) return;
-      srAnnounce.textContent = "";
-      requestAnimationFrame(() => {
-        srAnnounce.textContent = message;
-      });
-    }
 
     function updateCanvasAccessibleName() {
       const meta = SHADER_META[activeShader] || SHADER_META.horizon;
@@ -1058,7 +782,6 @@
       }
     }
 
-    // WAI-ARIA Tabs keyboard navigation (ArrowLeft / ArrowRight / Home / End)
     tabList.addEventListener("keydown", (e) => {
       const currentIdx = tabButtons.findIndex((b) => b.dataset.shader === activeShader);
       if (currentIdx === -1) return;
@@ -1087,7 +810,6 @@
       });
     }
 
-    // --- Live Audio Analyzer & Capture Controller ---
     const analyzer = createAudioAnalyzer();
     let isStatusError = false;
 
@@ -1109,19 +831,19 @@
 
     function populateDeviceDropdown(devices) {
       const prevValue = audioDeviceSelect.value;
-      audioDeviceSelect.innerHTML = "";
       const defaultOpt = document.createElement("option");
       defaultOpt.value = "";
       defaultOpt.textContent = "Default Input";
-      audioDeviceSelect.appendChild(defaultOpt);
+      const opts = [defaultOpt];
 
       devices.forEach((dev, idx) => {
         const opt = document.createElement("option");
         opt.value = dev.deviceId;
         opt.textContent = dev.label || `Audio Input ${idx + 1}`;
-        audioDeviceSelect.appendChild(opt);
+        opts.push(opt);
       });
 
+      audioDeviceSelect.replaceChildren(...opts);
       if ([...audioDeviceSelect.options].some((o) => o.value === prevValue)) {
         audioDeviceSelect.value = prevValue;
       }
@@ -1175,7 +897,6 @@
 
     audioCapture.refreshDevices();
 
-    // --- Optional Live Camera Capture Controller ---
     let isCameraStatusError = false;
 
     function renderCameraStatus(state, isError = false) {
@@ -1192,19 +913,19 @@
 
     function populateCameraDropdown(devices) {
       const prevValue = cameraDeviceSelect.value;
-      cameraDeviceSelect.innerHTML = "";
       const defaultOpt = document.createElement("option");
       defaultOpt.value = "";
       defaultOpt.textContent = "Default Camera";
-      cameraDeviceSelect.appendChild(defaultOpt);
+      const opts = [defaultOpt];
 
       devices.forEach((dev, idx) => {
         const opt = document.createElement("option");
         opt.value = dev.deviceId;
         opt.textContent = dev.label || `Camera ${idx + 1}`;
-        cameraDeviceSelect.appendChild(opt);
+        opts.push(opt);
       });
 
+      cameraDeviceSelect.replaceChildren(...opts);
       if ([...cameraDeviceSelect.options].some((o) => o.value === prevValue)) {
         cameraDeviceSelect.value = prevValue;
       }
@@ -1246,64 +967,12 @@
 
     cameraCapture.refreshDevices();
 
-    let prevPwaState = {
-      offlineReady: false,
-      updateAvailable: false,
-      isStandalone: false,
-      isOnline: navigator.onLine !== false,
-    };
-
-    const pwa = createPwaController({
-      onStateChange: (state) => {
-        if (!state.isOnline) {
-          offlineBadge.hidden = false;
-          offlineBadge.textContent = "Offline";
-          offlineBadge.classList.add("is-offline");
-          offlineBadge.classList.remove("ready");
-        } else if (state.offlineReady) {
-          offlineBadge.hidden = false;
-          offlineBadge.textContent = "Offline ready";
-          offlineBadge.classList.add("ready");
-          offlineBadge.classList.remove("is-offline");
-        } else {
-          offlineBadge.hidden = true;
-          offlineBadge.classList.remove("is-offline", "ready");
-        }
-        installBtn.hidden = !state.canInstall || state.isStandalone;
-        updateBtn.hidden = !state.updateAvailable;
-
-        if (state.updateAvailable && !prevPwaState.updateAvailable) {
-          announce("App update available");
-        } else if (state.offlineReady && !prevPwaState.offlineReady) {
-          announce("App ready for offline use");
-        }
-        if (state.isStandalone && !prevPwaState.isStandalone) {
-          announce("App installed");
-        }
-        if (state.isOnline !== prevPwaState.isOnline) {
-          announce(state.isOnline ? "Back online" : "Offline mode active");
-        }
-
-        prevPwaState = state;
-      },
-    });
-
-    installBtn.addEventListener("click", async () => {
-      await pwa.promptInstall();
-    });
-
-    updateBtn.addEventListener("click", () => {
-      pwa.applyUpdate();
-    });
-
     window.addEventListener("hashchange", () => {
       const targetShader = shaderFromHash(location.hash);
       if (targetShader && targetShader !== activeShader) {
         setShader(targetShader);
       }
     });
-
-    pwa.init();
 
     window.addEventListener("pagehide", () => {
       pwa.destroy();
@@ -1349,17 +1018,14 @@
 
     let beatCount = 0.0;
 
-    // --- Sonic Horizon camera state ---
     const DEFAULT_HORIZON = { x: 0, y: 0, altitude: 1.55 };
     const horizonCam = { ...DEFAULT_HORIZON };
     const horizonTarget = { ...DEFAULT_HORIZON };
 
-    // --- Singularity camera state ---
     const DEFAULT_SINGULARITY = { yaw: 0.0, pitch: 0.21, distance: 8.2 };
     const singCam = { ...DEFAULT_SINGULARITY };
     const singTarget = { ...DEFAULT_SINGULARITY };
 
-    // --- Voice Orb camera state ---
     const DEFAULT_VOICE = { yaw: 0.0, pitch: 0.08, distance: 3.35 };
     const voiceCam = { ...DEFAULT_VOICE };
     const voiceTarget = { ...DEFAULT_VOICE };
@@ -1379,7 +1045,6 @@
       });
     });
 
-    // Pointer & wheel interaction
     let isDragging = false;
     let lastX = 0;
     let lastY = 0;
@@ -1449,7 +1114,6 @@
     singularityResetBtn.addEventListener("click", resetView);
     voiceResetBtn.addEventListener("click", resetView);
 
-    // Keyboard camera alternative when canvas is focused (WCAG 2.1.1 & 2.5.1)
     canvas.addEventListener("keydown", (e) => {
       const step = e.shiftKey ? 2.5 : 1.0;
       if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
@@ -1483,7 +1147,6 @@
       }
     });
 
-    // --- Fullscreen mode & responsive WebGL2 viewport resize ---
     let hudTimer = null;
 
     function isFullscreen() {
@@ -1540,7 +1203,7 @@
           }
         }
       } catch {
-        // Ignore fullscreen rejection if blocked by browser policy
+        // Ignore fullscreen rejection if blocked by browser policy.
       }
     }
 
@@ -1568,7 +1231,16 @@
     resizeCanvas();
 
     window.addEventListener("keydown", (e) => {
-      if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA") return;
+      const target = e.target;
+      if (
+        !target ||
+        target.tagName === "INPUT" ||
+        target.tagName === "SELECT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable
+      ) {
+        return;
+      }
       if (!shortcutsToggle.checked) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
@@ -1583,7 +1255,6 @@
       else if (e.key === "3") setShader("voice");
     });
 
-    // Range readouts + accessible aria-valuetext updates
     function bindRangeReadout(input, valEl, formatText, formatAria = formatText) {
       const sync = () => {
         const v = Number(input.value);
@@ -1609,7 +1280,6 @@
       (v) => `${Math.round(v * 100)} percent`
     );
 
-    // Animation loop
     let startTime = performance.now();
     let lastFrameTime = startTime;
     let simTime = 0;
@@ -1663,12 +1333,10 @@
         beatCount += frameAudio.beatDelta;
       }
 
-      // Pulse the header beat indicator
       const dotPulse = Math.max(frameAudio.audio[0], frameAudio.beatPulse);
       beatDot.style.opacity = String(0.2 + 0.8 * dotPulse);
       beatDot.style.transform = `scale(${1.0 + 0.55 * dotPulse})`;
 
-      // Optional live camera frame upload & compositing state
       const cameraState = cameraCapture.getState();
       const shaderCameraEnabled = isShaderCameraEnabled(activeShader);
       const cameraBlurEnabled = cameraBlurCheckbox.checked;
@@ -1787,7 +1455,6 @@
 
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-      // Composite the rendered shader layer on top of the live camera feed when active
       if (frameCamera.active) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, canvas.width, canvas.height);

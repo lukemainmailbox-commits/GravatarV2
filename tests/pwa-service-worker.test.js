@@ -362,3 +362,112 @@ Deno.test("sw fetch skips caching redirected responses on asset and navigate req
   assert.equal(cacheMap.has(`${scope}index.html`), false);
   assert.equal(cacheMap.has(`${scope}redirected.js`), false);
 });
+
+Deno.test("sw install precaches multi-page HTML, shared CSS, and site modules", async () => {
+  const scope = "https://example.github.io/Shader-Avatar-Manager/";
+  const h = createSwHarness({ scope, hasActiveWorker: false });
+
+  await h.dispatch("install");
+
+  const urls = new Set(h.mockCaches.addedRequests.map((req) => req.url));
+  for (const rel of [
+    "docs.html",
+    "privacy.html",
+    "styles/site.css",
+    "src/site-config.js",
+    "src/site-ui.js",
+    "src/docs-search.js",
+  ]) {
+    assert.equal(urls.has(`${scope}${rel}`), true, `Expected ${rel} to be precached`);
+  }
+});
+
+Deno.test("sw fetch serves cached docs.html and privacy.html offline without overwriting index.html", async () => {
+  const scope = "https://example.github.io/Shader-Avatar-Manager/";
+  const versionMatch = SW_SRC.match(/const\s+CACHE_VERSION\s*=\s*["']([^"']+)["']/);
+  const currentCache = `shaders-pwa-${versionMatch[1]}`;
+
+  const h = createSwHarness({
+    scope,
+    fetchImpl: () => {
+      throw new Error("offline");
+    },
+  });
+
+  await h.dispatch("install");
+
+  const docsRes = await h.dispatch("fetch", {
+    request: new h.MockRequest(`${scope}docs.html?q=blur#camera-privacy`, {
+      method: "GET",
+      mode: "navigate",
+    }),
+  });
+  assert.equal(docsRes.handled, true);
+  assert.equal(docsRes.response.status, 200);
+  assert.equal(await docsRes.response.text(), `cached:${scope}docs.html`);
+
+  const privacyRes = await h.dispatch("fetch", {
+    request: new h.MockRequest(`${scope}privacy.html`, {
+      method: "GET",
+      mode: "navigate",
+    }),
+  });
+  assert.equal(privacyRes.handled, true);
+  assert.equal(privacyRes.response.status, 200);
+  assert.equal(await privacyRes.response.text(), `cached:${scope}privacy.html`);
+
+  const unknownRes = await h.dispatch("fetch", {
+    request: new h.MockRequest(`${scope}unknown-route`, {
+      method: "GET",
+      mode: "navigate",
+    }),
+  });
+  assert.equal(unknownRes.handled, true);
+  assert.equal(unknownRes.response.status, 200);
+  assert.equal(await unknownRes.response.text(), `cached:${scope}index.html`);
+
+  const cacheMap = h.mockCaches.store.get(currentCache);
+  assert.equal(await cacheMap.get(`${scope}index.html`).text(), `cached:${scope}index.html`);
+});
+
+Deno.test("sw fetch caches uncached secondary navigation under its normalized pathname and preserves index.html", async () => {
+  const scope = "https://example.github.io/Shader-Avatar-Manager/";
+  const versionMatch = SW_SRC.match(/const\s+CACHE_VERSION\s*=\s*["']([^"']+)["']/);
+  const currentCache = `shaders-pwa-${versionMatch[1]}`;
+
+  const h = createSwHarness({
+    scope,
+    initialCaches: {
+      [currentCache]: {
+        [`${scope}index.html`]: new Response("home-page", { status: 200 }),
+      },
+    },
+    fetchImpl: (req) => {
+      if (req.url.includes("docs.html")) {
+        return new h.MockResponse("fresh-docs", { status: 200, type: "basic" });
+      }
+      return new h.MockResponse("redir-privacy", { status: 200, type: "basic", redirected: true });
+    },
+  });
+
+  const docsRes = await h.dispatch("fetch", {
+    request: new h.MockRequest(`${scope}docs.html?tab=1#custom-ai`, {
+      method: "GET",
+      mode: "navigate",
+    }),
+  });
+  assert.equal(docsRes.handled, true);
+  assert.equal(await docsRes.response.text(), "fresh-docs");
+
+  await h.dispatch("fetch", {
+    request: new h.MockRequest(`${scope}privacy.html`, {
+      method: "GET",
+      mode: "navigate",
+    }),
+  });
+
+  const cacheMap = h.mockCaches.store.get(currentCache);
+  assert.equal(cacheMap.has(`${scope}docs.html`), true);
+  assert.equal(cacheMap.has(`${scope}privacy.html`), false);
+  assert.equal(await cacheMap.get(`${scope}index.html`).text(), "home-page");
+});

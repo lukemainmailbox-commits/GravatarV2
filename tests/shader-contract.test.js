@@ -13,6 +13,7 @@ import {
 
 const htmlPath = new URL("../index.html", import.meta.url);
 const html = await Deno.readTextFile(htmlPath);
+const css = await Deno.readTextFile(new URL("../styles/site.css", import.meta.url));
 
 const EXTRACTED_SHADERS = {
   "vs": VERTEX_SHADER,
@@ -181,7 +182,7 @@ Deno.test("Voice Orb shader dims light intensity on silence only when live audio
 
 Deno.test("index.html supports fullscreen mode with dynamic viewport resizing and F shortcut", () => {
   assert.match(html, /id="fullscreen-btn"/, "Missing #fullscreen-btn button");
-  assert.match(html, /\.canvas-frame:fullscreen\b/, "Missing .canvas-frame:fullscreen CSS rule");
+  assert.match(css, /\.canvas-frame:fullscreen\b/, "Missing .canvas-frame:fullscreen CSS rule");
 
   const js = extractModuleScript(html);
   assert.match(js, /requestFullscreen/, "Missing requestFullscreen call");
