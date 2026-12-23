@@ -8,6 +8,7 @@ import {
   MAX_REFINED_PROMPT_LENGTH,
   PROMPT_REFINEMENT_SYSTEM_PROMPT,
   SHADER_SYSTEM_PROMPT,
+  STARTER_AVATAR_PROMPTS,
   buildGenerationMessages,
   buildRefinementMessages,
   buildRepairMessages,
@@ -283,9 +284,19 @@ Deno.test("PROMPT_REFINEMENT_SYSTEM_PROMPT and buildRefinementMessages focus on 
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /NO #version 300 es/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /NO markdown code fences/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /<user_prompt>/);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /another LLM/i);
   assert.ok(
-    PROMPT_REFINEMENT_SYSTEM_PROMPT.length < 1500,
-    `PROMPT_REFINEMENT_SYSTEM_PROMPT exceeds 1500 chars (${PROMPT_REFINEMENT_SYSTEM_PROMPT.length})`
+    PROMPT_REFINEMENT_SYSTEM_PROMPT.includes("Here are some examples of what we want you to generate:")
+  );
+  for (const item of STARTER_AVATAR_PROMPTS) {
+    assert.ok(
+      PROMPT_REFINEMENT_SYSTEM_PROMPT.includes(item.prompt),
+      `Missing starter example "${item.label}" in PROMPT_REFINEMENT_SYSTEM_PROMPT`
+    );
+  }
+  assert.ok(
+    PROMPT_REFINEMENT_SYSTEM_PROMPT.length < 2500,
+    `PROMPT_REFINEMENT_SYSTEM_PROMPT exceeds 2500 chars (${PROMPT_REFINEMENT_SYSTEM_PROMPT.length})`
   );
 
   const msg = buildRefinementMessages("Neon owl mask");
