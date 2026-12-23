@@ -8,12 +8,25 @@ import {
   isLlmConfigured,
 } from "../src/custom-shader-panel.js";
 
-function makeElement(id, tag = "div") {
+function makeDoc() {
+  return {
+    createElement(tag) {
+      return makeElement("", tag);
+    },
+    createTextNode(text) {
+      return { nodeType: 3, textContent: String(text) };
+    },
+  };
+}
+
+function makeElement(id, tag = "div", ownerDocument = null) {
   const listeners = new Map();
   const attrs = new Map();
+  const children = [];
   return {
     id,
     tagName: tag.toUpperCase(),
+    className: "",
     value: "",
     placeholder: "",
     textContent: "",
@@ -21,6 +34,8 @@ function makeElement(id, tag = "div") {
     hidden: false,
     focused: false,
     dataset: {},
+    children,
+    ownerDocument,
     listenerCount(type) {
       return listeners.get(type)?.size ?? 0;
     },
@@ -29,6 +44,14 @@ function makeElement(id, tag = "div") {
     },
     getAttribute(k) {
       return attrs.get(k) ?? null;
+    },
+    appendChild(child) {
+      children.push(child);
+      return child;
+    },
+    replaceChildren(...nodes) {
+      children.length = 0;
+      children.push(...nodes);
     },
     addEventListener(type, fn) {
       const set = listeners.get(type) ?? new Set();
@@ -88,7 +111,7 @@ function createPanelEnv(overrides = {}) {
   let llmConfig = overrides.initialLlmConfig ?? {
     provider: "openai",
     endpointUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     apiKey: "sk-test",
   };
   const errors = [];
@@ -178,15 +201,27 @@ Deno.test("deriveTitleFromPrompt and isLlmConfigured handle valid and edge input
   );
 });
 
-Deno.test("bindLlmConfigForm switches defaults without overwriting custom edits, tests connections, and clears key on destroy", async () => {
-  const providerEl = makeElement("llm-provider", "select");
-  const endpointEl = makeElement("llm-endpoint", "input");
-  const modelEl = makeElement("llm-model", "input");
-  const apiKeyEl = makeElement("llm-api-key", "input");
-  const testBtn = makeElement("llm-test-btn", "button");
-  const clearKeyBtn = makeElement("llm-clear-key-btn", "button");
-  const statusEl = makeElement("llm-status", "div");
+Deno.test("bindLlmConfigForm switches defaults without overwriting custom edits, renders safe DOM guideEl, emits onChange, tests connections, and clears key on destroy", async () => {
+  const mockDoc = makeDoc();
+  const providerEl = makeElement("llm-provider", "select", mockDoc);
+  const endpointEl = makeElement("llm-endpoint", "input", mockDoc);
+  const modelEl = makeElement("llm-model", "input", mockDoc);
+  const apiKeyEl = makeElement("llm-api-key", "input", mockDoc);
+  const guideEl = makeElement("llm-provider-guide", "div", mockDoc);
+  const testBtn = makeElement("llm-test-btn", "button", mockDoc);
+  const clearKeyBtn = makeElement("llm-clear-key-btn", "button", mockDoc);
+  const statusEl = makeElement("llm-status", "div", mockDoc);
+  Object.defineProperty(guideEl, "innerHTML", {
+    configurable: true,
+    get() {
+      return "";
+    },
+    set() {
+      throw new Error("guideEl must never assign innerHTML");
+    },
+  });
   const errors = [];
+  const changes = [];
   let clearKeyCalls = 0;
   let resolveTest;
   let testCalls = 0;
@@ -196,10 +231,12 @@ Deno.test("bindLlmConfigForm switches defaults without overwriting custom edits,
     endpointEl,
     modelEl,
     apiKeyEl,
+    guideEl,
     testBtn,
     clearKeyBtn,
     statusEl,
     clearOnDestroy: true,
+    onChange: (cfg) => changes.push(cfg),
     onError: (msg) => errors.push(msg),
     onClearKey: () => {
       clearKeyCalls++;
@@ -214,21 +251,53 @@ Deno.test("bindLlmConfigForm switches defaults without overwriting custom edits,
   });
 
   assert.equal(endpointEl.value, "https://generativelanguage.googleapis.com/v1beta");
-  assert.equal(modelEl.value, "gemini-3.5-flash-lite");
+  assert.equal(modelEl.value, "gemini-4-hydrogen");
+  assert.equal(apiKeyEl.placeholder, "Enter Google Gemini API key");
+  assert.equal(guideEl.children[0].tagName, "OL");
+  assert.equal(guideEl.children[0].children.length, 3);
+  const gemLinks = guideEl.children[1].children.filter((c) => c.tagName === "A");
+  assert.equal(gemLinks[0].getAttribute("href"), "https://aistudio.google.com/app/apikey");
+  assert.equal(gemLinks[0].getAttribute("target"), "_blank");
+  assert.equal(gemLinks[0].getAttribute("rel"), "noopener noreferrer");
+  assert.equal(gemLinks[1].getAttribute("href"), "https://aistudio.google.com/rate-limit");
+  assert.match(guideEl.children[2].textContent, /Free Tier/i);
 
-  // Switching provider swaps untouched defaults
+  // Switching provider swaps untouched defaults and updates guideEl & onChange
   providerEl.value = "openai";
   await providerEl.dispatchEvent("change");
   assert.equal(endpointEl.value, "https://api.openai.com/v1");
-  assert.equal(modelEl.value, "gpt-4o-mini");
+  assert.equal(modelEl.value, "gpt-6-luna");
+  assert.equal(apiKeyEl.placeholder, "Enter OpenAI API key");
+  assert.equal(
+    guideEl.children[1].children[0].getAttribute("href"),
+    "https://platform.openai.com/api-keys",
+  );
+  assert.equal(changes.at(-1)?.provider, "openai");
+
+  providerEl.value = "anthropic";
+  await providerEl.dispatchEvent("change");
+  assert.equal(modelEl.value, "claude-sonnet-5-6");
+  assert.equal(apiKeyEl.placeholder, "Enter Anthropic Claude API key");
 
   // Custom non-default endpoint survives provider switch
   endpointEl.value = "https://my-proxy.example/v1";
+  await endpointEl.dispatchEvent("input");
+  assert.equal(changes.at(-1)?.endpointUrl, "https://my-proxy.example/v1");
+
   providerEl.value = "custom";
   await providerEl.dispatchEvent("change");
   assert.equal(endpointEl.value, "https://my-proxy.example/v1");
-  assert.equal(modelEl.value, "llama3.1");
-  assert.match(apiKeyEl.placeholder, /Ollama/i);
+  assert.equal(modelEl.value, "qwen2.5-coder");
+  assert.equal(apiKeyEl.placeholder, "Optional for local Ollama");
+  assert.match(guideEl.children[0].children[0].textContent, /qwen2\.5-coder/);
+
+  // Model & API key input emit onChange
+  modelEl.value = "llama3.1";
+  await modelEl.dispatchEvent("input");
+  assert.equal(changes.at(-1)?.model, "llama3.1");
+  apiKeyEl.value = "new-key";
+  await apiKeyEl.dispatchEvent("input");
+  assert.equal(changes.at(-1)?.apiKey, "new-key");
 
   // Test Connection guards concurrent clicks
   const pendingClick = testBtn.dispatchEvent("click");
@@ -241,19 +310,50 @@ Deno.test("bindLlmConfigForm switches defaults without overwriting custom edits,
   assert.equal(testBtn.disabled, false);
   assert.equal(statusEl.textContent, "OK!");
 
-  // Clear API key wipes input and invokes callback
+  // Clear API key wipes input, invokes callback, and notifies onChange
   await clearKeyBtn.dispatchEvent("click");
   assert.equal(apiKeyEl.value, "");
   assert.equal(clearKeyCalls, 1);
+  assert.equal(changes.at(-1)?.apiKey, "");
   assert.match(statusEl.textContent, /Cleared API key/);
 
   // destroy() clears key when clearOnDestroy is true and removes listeners
+  const countBeforeDestroy = changes.length;
   apiKeyEl.value = "ephemeral-key";
   form.destroy();
   assert.equal(apiKeyEl.value, "");
   assert.equal(providerEl.listenerCount("change"), 0);
+  assert.equal(endpointEl.listenerCount("input"), 0);
+  assert.equal(modelEl.listenerCount("input"), 0);
+  assert.equal(apiKeyEl.listenerCount("input"), 0);
   assert.equal(testBtn.listenerCount("click"), 0);
   assert.equal(clearKeyBtn.listenerCount("click"), 0);
+  await apiKeyEl.dispatchEvent("input");
+  assert.equal(changes.length, countBeforeDestroy);
+});
+
+Deno.test("bindLlmConfigForm tolerates null guideEl and minimal mock without replaceChildren", () => {
+  const providerEl = makeElement("llm-provider", "select");
+  const formNull = bindLlmConfigForm({ providerEl, guideEl: null });
+  formNull.syncPlaceholders("gemini");
+  formNull.destroy();
+
+  const minimalGuide = {
+    children: [],
+    ownerDocument: makeDoc(),
+    set textContent(v) {
+      if (v === "") this.children.length = 0;
+    },
+    appendChild(child) {
+      this.children.push(child);
+    },
+  };
+  const formMin = bindLlmConfigForm({
+    providerEl: makeElement("llm-provider", "select"),
+    guideEl: /** @type {any} */ (minimalGuide),
+  });
+  assert.ok(minimalGuide.children.length > 0);
+  formMin.destroy();
 });
 
 Deno.test("createDirectLlmRunner retries once on INVALID_GLSL, cancels via AbortController, and appends CORS guidance on network errors", async () => {
@@ -264,7 +364,7 @@ Deno.test("createDirectLlmRunner retries once on INVALID_GLSL, cancels via Abort
     getConfig: () => ({
       provider: "custom",
       endpointUrl: "http://localhost:11434/v1",
-      model: "llama3.1",
+      model: "qwen2.5-coder",
       apiKey: "",
     }),
     async generateShaderFn(params) {
@@ -360,11 +460,22 @@ Deno.test("createCustomShaderPanel handles prompt counter, chips, validation, 2-
   assert.equal(env.elements.promptEl.value, "Neon glowing fox");
   assert.equal(env.elements.promptCountEl.textContent, "16/500");
 
-  // Unconfigured LLM reveals setup button
-  env.setLlmConfig({ provider: "openai", apiKey: "" });
+  // Unconfigured LLM with no custom shader shows free Gemini BYOK / Ollama idle guidance
+  const emptyEnv = createPanelEnv({ initialLlmConfig: { provider: "gemini", apiKey: "" } });
+  assert.equal(emptyEnv.elements.setupLlmBtn.hidden, false);
+  assert.match(emptyEnv.elements.genStatusEl.textContent, /Google Gemini/i);
+  assert.match(emptyEnv.elements.genStatusEl.textContent, /Ollama/i);
+  emptyEnv.panel.destroy();
+
+  // Unconfigured LLM with an active shader preserves status and reports setup error on generate
+  env.setLlmConfig({ provider: "gemini", apiKey: "" });
+  env.panel.syncUI();
+  assert.equal(env.elements.genStatusEl.textContent, "Custom AI shader active.");
   await env.elements.generateBtn.dispatchEvent("click");
   assert.equal(env.elements.setupLlmBtn.hidden, false);
   assert.match(env.errors.at(-1), /configure an llm/i);
+  assert.match(env.errors.at(-1), /Google Gemini/i);
+  assert.match(env.errors.at(-1), /Ollama/i);
 
   // Configure LLM and run 2-retry GPU compile-error repair loop
   env.setLlmConfig({ provider: "openai", apiKey: "sk-valid" });

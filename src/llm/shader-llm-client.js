@@ -20,6 +20,12 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {string} defaultEndpoint - Default API base URL.
  * @property {string} defaultModel - Default model identifier.
  * @property {boolean} requiresApiKey - Whether requests require an API key.
+ * @property {readonly string[]} setupSteps - Ordered onboarding steps shown in setup UI.
+ * @property {string} keyUrl - Official API key portal or model library URL.
+ * @property {string} keyLinkLabel - Link text for {@link keyUrl}.
+ * @property {string} hint - Concise provider-specific tip or disclosure.
+ * @property {string} [hintUrl] - Optional secondary documentation or rate-limit URL.
+ * @property {string} [hintLinkLabel] - Optional link text for {@link hintUrl}.
  */
 
 /**
@@ -36,6 +42,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @typedef {Object} ProviderRequestOptions
  * @property {number} [temperature=0.35] - Sampling temperature.
  * @property {number} [maxTokens=4096] - Maximum output token budget.
+ * @property {"LOW" | "MEDIUM" | "HIGH"} [thinkingLevel] - Optional Gemini reasoning level.
  */
 
 /**
@@ -107,33 +114,94 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
 export const LLM_PROVIDERS = Object.freeze({
   gemini: Object.freeze({
     id: "gemini",
-    label: "Google Gemini API",
+    label: "Google Gemini API (Recommended — Free Tier)",
     defaultEndpoint: "https://generativelanguage.googleapis.com/v1beta",
-    defaultModel: "gemini-3.5-flash-lite",
+    defaultModel: "gemini-4-hydrogen",
     requiresApiKey: true,
+    setupSteps: Object.freeze([
+      "Create a free API key in Google AI Studio (no credit card required).",
+      "Paste your API key in the field below.",
+      "Click Test Connection (or Save & Grant Host Access in the extension).",
+    ]),
+    keyUrl: "https://aistudio.google.com/app/apikey",
+    keyLinkLabel: "Get a free Gemini API key (Google AI Studio)",
+    hint:
+      "Free Tier prompts/outputs may be used by Google to improve its products and have rate limits. Alternate free models: gemini-3.8-flash or gemini-3.5-flash-lite.",
+    hintUrl: "https://aistudio.google.com/rate-limit",
+    hintLinkLabel: "View Gemini rate limits",
   }),
   openai: Object.freeze({
     id: "openai",
     label: "OpenAI",
     defaultEndpoint: "https://api.openai.com/v1",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
     requiresApiKey: true,
+    setupSteps: Object.freeze([
+      "Create an API key in the OpenAI dashboard.",
+      "Paste your API key below.",
+      "Click Test Connection (or Save & Grant Host Access in the extension).",
+    ]),
+    keyUrl: "https://platform.openai.com/api-keys",
+    keyLinkLabel: "OpenAI API Keys",
+    hint: "Requires a paid OpenAI API key. Reasoning models omit custom temperature automatically.",
   }),
   anthropic: Object.freeze({
     id: "anthropic",
     label: "Anthropic Claude",
     defaultEndpoint: "https://api.anthropic.com/v1/messages",
-    defaultModel: "claude-3-5-sonnet-latest",
+    defaultModel: "claude-sonnet-5-6",
     requiresApiKey: true,
+    setupSteps: Object.freeze([
+      "Create an API key in the Anthropic Console.",
+      "Paste your API key below.",
+      "Click Test Connection (or Save & Grant Host Access in the extension).",
+    ]),
+    keyUrl: "https://console.anthropic.com/settings/keys",
+    keyLinkLabel: "Anthropic Console API Keys",
+    hint: "Requires a paid Anthropic API key. Uses direct browser access header.",
   }),
   custom: Object.freeze({
     id: "custom",
     label: "OpenAI-Compatible / Ollama / Proxy",
     defaultEndpoint: "http://localhost:11434/v1",
-    defaultModel: "llama3.1",
+    defaultModel: "qwen2.5-coder",
     requiresApiKey: false,
+    setupSteps: Object.freeze([
+      "Install Ollama and pull the default coding model: ollama pull qwen2.5-coder",
+      "Allow browser CORS by setting OLLAMA_ORIGINS to your page or extension origin.",
+      "Leave API Key blank for local Ollama, then click Test Connection.",
+    ]),
+    keyUrl: "https://ollama.com/library/qwen2.5-coder",
+    keyLinkLabel: "Ollama qwen2.5-coder library",
+    hint:
+      "Works with local Ollama (http://localhost:11434/v1) or any HTTPS OpenAI-compatible proxy.",
   }),
 });
+
+const LEGACY_MODEL_MIGRATIONS = Object.freeze({
+  gemini: Object.freeze({
+    "gemini-2.5-flash": "gemini-4-hydrogen",
+    "gemini-2.0-flash": "gemini-4-hydrogen",
+    "gemini-1.5-flash": "gemini-4-hydrogen",
+    "gemini-1.5-pro": "gemini-4-hydrogen",
+  }),
+  openai: Object.freeze({
+    "gpt-4o-mini": "gpt-6-luna",
+  }),
+  anthropic: Object.freeze({
+    "claude-3-5-sonnet-latest": "claude-sonnet-5-6",
+    "claude-3-5-sonnet-20241022": "claude-sonnet-5-6",
+    "claude-3-5-sonnet-20240620": "claude-sonnet-5-6",
+  }),
+});
+
+function supportsGeminiThinkingLevel(model) {
+  return /^gemini-(?:3|4|helium)/i.test(model);
+}
+
+function isOpenAiReasoningModel(model) {
+  return /^(?:o[134]|gpt-5|gpt-6)/i.test(model);
+}
 
 /**
  * @param {string} code
@@ -162,9 +230,14 @@ export function sanitizeLlmConfig(raw) {
     ? src.endpointUrl.trim().slice(0, 500)
     : meta.defaultEndpoint;
   const rawModel = typeof src.model === "string" ? src.model.trim().slice(0, 120) : "";
-  const model = !rawModel || (provider === "gemini" && rawModel === "gemini-2.5-flash")
-    ? meta.defaultModel
-    : rawModel;
+  const normalizedModel = provider === "gemini" ? rawModel.replace(/^models\//i, "") : rawModel;
+  const migrations = /** @type {Record<string, Record<string, string>>} */ (
+    LEGACY_MODEL_MIGRATIONS
+  )[provider];
+  const migrated = migrations && Object.hasOwn(migrations, normalizedModel)
+    ? migrations[normalizedModel]
+    : normalizedModel;
+  const model = migrated || meta.defaultModel;
   const apiKey = typeof src.apiKey === "string" ? src.apiKey.trim().slice(0, 512) : "";
   return { provider, endpointUrl, model, apiKey };
 }
@@ -210,7 +283,7 @@ export function buildProviderRequest(rawConfig, messages, opts = {}) {
   if (meta.requiresApiKey && !config.apiKey) {
     throw makeClientError(
       "CONFIG_ERROR",
-      `${meta.label} requires an API key. Configure it in Setup & Privacy.`,
+      `${meta.label} requires an API key. Add one in LLM Setup.`,
     );
   }
 
@@ -218,10 +291,19 @@ export function buildProviderRequest(rawConfig, messages, opts = {}) {
   const maxTokens = opts.maxTokens ?? 4096;
 
   if (config.provider === "gemini") {
+    const cleanModel = config.model.replace(/^models\//i, "") || meta.defaultModel;
     const cleanBase = baseUrl.replace(/\/+$/, "");
     const url = cleanBase.endsWith(":generateContent")
       ? cleanBase
-      : `${cleanBase}/models/${encodeURIComponent(config.model)}:generateContent`;
+      : `${cleanBase}/models/${encodeURIComponent(cleanModel)}:generateContent`;
+    /** @type {Record<string, any>} */
+    const generationConfig = {
+      temperature,
+      maxOutputTokens: maxTokens,
+    };
+    if (opts.thinkingLevel && supportsGeminiThinkingLevel(cleanModel)) {
+      generationConfig.thinkingConfig = { thinkingLevel: opts.thinkingLevel };
+    }
     return {
       url,
       init: {
@@ -233,10 +315,7 @@ export function buildProviderRequest(rawConfig, messages, opts = {}) {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: messages.system }] },
           contents: [{ role: "user", parts: [{ text: messages.user }] }],
-          generationConfig: {
-            temperature,
-            maxOutputTokens: maxTokens,
-          },
+          generationConfig,
         }),
       },
     };
@@ -272,20 +351,29 @@ export function buildProviderRequest(rawConfig, messages, opts = {}) {
   if (config.apiKey) {
     headers.Authorization = `Bearer ${config.apiKey}`;
   }
+  /** @type {Record<string, any>} */
+  const payload = {
+    model: config.model,
+    messages: [
+      { role: "system", content: messages.system },
+      { role: "user", content: messages.user },
+    ],
+  };
+  if (config.provider === "openai") {
+    payload.max_completion_tokens = maxTokens;
+    if (!isOpenAiReasoningModel(config.model)) {
+      payload.temperature = temperature;
+    }
+  } else {
+    payload.temperature = temperature;
+    payload.max_tokens = maxTokens;
+  }
   return {
     url,
     init: {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        model: config.model,
-        messages: [
-          { role: "system", content: messages.system },
-          { role: "user", content: messages.user },
-        ],
-        temperature,
-        max_tokens: maxTokens,
-      }),
+      body: JSON.stringify(payload),
     },
   };
 }
@@ -303,7 +391,11 @@ export function extractTextFromProviderResponse(provider, data) {
   if (provider === "gemini") {
     const parts = data?.candidates?.[0]?.content?.parts;
     if (Array.isArray(parts)) {
-      return parts.map((p) => (typeof p?.text === "string" ? p.text : "")).join("\n").trim();
+      return parts
+        .filter((p) => p && p.thought !== true && typeof p.text === "string")
+        .map((p) => p.text)
+        .join("\n")
+        .trim();
     }
     return "";
   }
@@ -346,6 +438,7 @@ async function executeLlmRequest({
   timeoutMs,
   maxTokens,
   temperature = undefined,
+  thinkingLevel = undefined,
 }) {
   if (typeof fetchFn !== "function") {
     return { ok: false, code: "NETWORK", error: "fetch API is unavailable." };
@@ -354,7 +447,7 @@ async function executeLlmRequest({
   const cleanConfig = sanitizeLlmConfig(config);
   let req;
   try {
-    req = buildProviderRequest(cleanConfig, messages, { maxTokens, temperature });
+    req = buildProviderRequest(cleanConfig, messages, { maxTokens, temperature, thinkingLevel });
   } catch (err) {
     const code = err && typeof err === "object" && "code" in err
       ? String(err.code)
@@ -428,6 +521,17 @@ async function executeLlmRequest({
 
     const rawText = extractTextFromProviderResponse(cleanConfig.provider, data);
     if (!rawText) {
+      if (
+        cleanConfig.provider === "gemini" &&
+        data?.candidates?.[0]?.finishReason === "MAX_TOKENS"
+      ) {
+        return {
+          ok: false,
+          code: "EMPTY_RESPONSE",
+          error:
+            "Gemini reached its output/thinking token limit before returning text. Try a shorter prompt or another model.",
+        };
+      }
       return { ok: false, code: "EMPTY_RESPONSE", error: "Provider returned an empty response." };
     }
 
@@ -475,14 +579,16 @@ export async function refineShaderPrompt({
     };
   }
 
+  const isGemini = sanitizeLlmConfig(config).provider === "gemini";
   const response = await executeLlmRequest({
     config,
     messages: buildRefinementMessages(safePrompt),
     signal,
     fetchFn,
     timeoutMs,
-    maxTokens: 1024,
+    maxTokens: isGemini ? 2048 : 1024,
     temperature: 0.65,
+    thinkingLevel: isGemini ? "LOW" : undefined,
   });
 
   if (!response.ok) {
@@ -567,13 +673,15 @@ export async function generateShader({
     })
     : buildGenerationMessages(safePrompt, effectiveRefinedPrompt);
 
+  const isGemini = sanitizeLlmConfig(config).provider === "gemini";
   const response = await executeLlmRequest({
     config,
     messages,
     signal,
     fetchFn,
     timeoutMs,
-    maxTokens: 4096,
+    maxTokens: 8192,
+    thinkingLevel: isGemini ? "MEDIUM" : undefined,
   });
 
   if (!response.ok) {
@@ -611,6 +719,7 @@ export async function testLlmConnection({
   fetchFn = globalThis.fetch,
   timeoutMs = 15000,
 }) {
+  const isGemini = sanitizeLlmConfig(config).provider === "gemini";
   const res = await executeLlmRequest({
     config,
     messages: {
@@ -620,7 +729,8 @@ export async function testLlmConnection({
     signal,
     fetchFn,
     timeoutMs,
-    maxTokens: 16,
+    maxTokens: 256,
+    thinkingLevel: isGemini ? "LOW" : undefined,
   });
   if (!res.ok) {
     return res;

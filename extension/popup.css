@@ -553,6 +553,45 @@ textarea {
   font-weight: 500;
 }
 
+.llm-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.llm-guide-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.llm-guide-links {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.llm-guide-link {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.llm-guide-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
@@ -568,6 +607,7 @@ textarea {
   .chip-btn,
   .panel,
   .group-box,
+  .llm-guide,
   .preview-frame,
   .preview-paused-badge,
   .audio-meter,

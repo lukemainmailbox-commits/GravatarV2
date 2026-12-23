@@ -97,9 +97,11 @@ import {
  * @property {HTMLInputElement | null} [endpointEl]
  * @property {HTMLInputElement | null} [modelEl]
  * @property {HTMLInputElement | null} [apiKeyEl]
+ * @property {HTMLElement | null} [guideEl]
  * @property {HTMLButtonElement | null} [testBtn]
  * @property {HTMLButtonElement | null} [clearKeyBtn]
  * @property {HTMLElement | null} [statusEl]
+ * @property {((config: import("./llm/shader-llm-client.js").SanitizedLlmConfig) => void) | null} [onChange]
  * @property {(msg: string) => void} [onError]
  * @property {(config: import("./llm/shader-llm-client.js").SanitizedLlmConfig) => Promise<any>} [testConnectionFn]
  * @property {() => Promise<any> | any} [onClearKey]
@@ -205,9 +207,11 @@ export function bindLlmConfigForm(options = {}) {
     endpointEl = null,
     modelEl = null,
     apiKeyEl = null,
+    guideEl = null,
     testBtn = null,
     clearKeyBtn = null,
     statusEl = null,
+    onChange = null,
     onError = null,
     testConnectionFn = null,
     onClearKey = null,
@@ -228,15 +232,83 @@ export function bindLlmConfigForm(options = {}) {
     cleanups.push(() => el.removeEventListener?.(type, fn));
   }
 
+  function formatApiKeyPlaceholder(meta) {
+    if (!meta.requiresApiKey) return "Optional for local Ollama";
+    const shortLabel = meta.label.replace(/\s*\([^)]*\)\s*/g, "").replace(/\s+API$/i, "").trim();
+    return `Enter ${shortLabel} API key`;
+  }
+
+  function renderGuide(providerId) {
+    if (!guideEl || typeof guideEl.appendChild !== "function") return;
+    const doc = guideEl.ownerDocument ?? (typeof document !== "undefined" ? document : null);
+    if (!doc || typeof doc.createElement !== "function") return;
+
+    const meta = LLM_PROVIDERS[providerId] ?? LLM_PROVIDERS.gemini;
+    if (typeof guideEl.replaceChildren === "function") {
+      guideEl.replaceChildren();
+    } else {
+      guideEl.textContent = "";
+    }
+
+    if (Array.isArray(meta.setupSteps) && meta.setupSteps.length > 0) {
+      const list = doc.createElement("ol");
+      list.className = "llm-guide-steps";
+      for (const stepText of meta.setupSteps) {
+        const li = doc.createElement("li");
+        li.textContent = stepText;
+        list.appendChild(li);
+      }
+      guideEl.appendChild(list);
+    }
+
+    if (meta.keyUrl || meta.hintUrl) {
+      const linksRow = doc.createElement("p");
+      linksRow.className = "llm-guide-links";
+      if (meta.keyUrl) {
+        const keyLink = doc.createElement("a");
+        keyLink.className = "llm-guide-link";
+        keyLink.setAttribute("href", meta.keyUrl);
+        keyLink.setAttribute("target", "_blank");
+        keyLink.setAttribute("rel", "noopener noreferrer");
+        keyLink.textContent = meta.keyLinkLabel || meta.keyUrl;
+        linksRow.appendChild(keyLink);
+      }
+      if (meta.keyUrl && meta.hintUrl && typeof doc.createTextNode === "function") {
+        linksRow.appendChild(doc.createTextNode(" · "));
+      }
+      if (meta.hintUrl) {
+        const hintLink = doc.createElement("a");
+        hintLink.className = "llm-guide-link";
+        hintLink.setAttribute("href", meta.hintUrl);
+        hintLink.setAttribute("target", "_blank");
+        hintLink.setAttribute("rel", "noopener noreferrer");
+        hintLink.textContent = meta.hintLinkLabel || meta.hintUrl;
+        linksRow.appendChild(hintLink);
+      }
+      guideEl.appendChild(linksRow);
+    }
+
+    if (meta.hint) {
+      const hintEl = doc.createElement("p");
+      hintEl.className = "llm-guide-hint";
+      hintEl.textContent = meta.hint;
+      guideEl.appendChild(hintEl);
+    }
+  }
+
   function syncPlaceholders(providerId) {
     const meta = LLM_PROVIDERS[providerId] ?? LLM_PROVIDERS.gemini;
     if (endpointEl) endpointEl.placeholder = meta.defaultEndpoint;
     if (modelEl) modelEl.placeholder = meta.defaultModel;
     if (apiKeyEl) {
-      apiKeyEl.placeholder = meta.requiresApiKey
-        ? `Enter ${meta.label} API key`
-        : "Optional for local Ollama";
+      apiKeyEl.placeholder = formatApiKeyPlaceholder(meta);
     }
+    renderGuide(meta.id);
+  }
+
+  function notifyChange() {
+    if (destroyed || typeof onChange !== "function") return;
+    onChange(readConfig());
   }
 
   function readConfig() {
@@ -280,7 +352,13 @@ export function bindLlmConfigForm(options = {}) {
     }
     prevProviderId = nextMeta.id;
     syncPlaceholders(nextMeta.id);
+    notifyChange();
   });
+
+  for (const field of [endpointEl, modelEl, apiKeyEl]) {
+    listen(field, "input", notifyChange);
+    listen(field, "change", notifyChange);
+  }
 
   if (testBtn && typeof testConnectionFn === "function") {
     listen(testBtn, "click", async () => {
@@ -319,6 +397,7 @@ export function bindLlmConfigForm(options = {}) {
       clearApiKey();
       await onClearKey?.();
       if (destroyed) return;
+      notifyChange();
       if (statusEl) statusEl.textContent = clearStatusText;
     });
   }
@@ -495,8 +574,9 @@ export function createCustomShaderPanel(options) {
     configuredIdleText =
       "Using starter crystal shader. Describe an avatar above and click Generate Avatar.",
     unconfiguredIdleText =
-      "Configure an LLM provider in Setup & Privacy to generate custom avatars.",
-    unconfiguredErrorText = "Configure an LLM provider and API key in Setup & Privacy first.",
+      "Start with a free Google Gemini API key (BYOK) or local Ollama in Setup & Privacy to generate custom avatars.",
+    unconfiguredErrorText =
+      "Configure an LLM provider first (free Google Gemini API key BYOK or local Ollama) in Setup & Privacy.",
     unavailableWorkerText = "LLM generation requires the extension background service worker.",
   } = options;
 

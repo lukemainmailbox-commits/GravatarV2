@@ -120,13 +120,63 @@
           <p>Tune output resolution (<code>720p</code>, <code>480p</code>, <code>360p</code>) and frame rate (<code>24</code>, <code>30</code>, <code>60 FPS</code>). Click <strong>Fullscreen</strong> or <strong>Device / Tab</strong> (or <strong>Setup &amp; Privacy &rarr; Open Full-Tab Preview</strong>) to open <code>popup.html?standalone=1</code> so OS share pickers and fullscreen mode do not dismiss the action popup.</p>
         </section>
 
-        <section id="custom-ai" class="doc-section" data-doc-section data-keywords="custom ai llm byok gemini openai anthropic claude ollama repair glsl editor revert validator">
+        <section id="custom-ai" class="doc-section" data-doc-section data-keywords="custom ai llm byok free gemini gemini-4-hydrogen openai gpt-6-luna anthropic claude claude-sonnet-5-6 ollama qwen2.5-coder repair glsl editor revert validator">
           <h2>Custom AI (BYOK / Local Ollama GLSL Generation)</h2>
           <p>Describe any avatar in plain English (up to 500 characters) or pick a starter prompt chip in the <strong>Custom</strong> tab on the <a href="./index.html#custom">web live demo</a> or inside the extension popup to generate a real-time WebGL2 GLSL ES 3.00 fragment shader.</p>
-          <h3>Setup in the Web Demo vs. Extension</h3>
+          <h3>Quick Start: Free Google Gemini BYOK</h3>
           <ol>
-            <li><strong>Web Live Demo (<code>index.html#custom</code>):</strong> Expand <strong>LLM Setup (BYOK / Local Ollama)</strong> inside the Custom tab. API keys stay strictly in page memory for the current tab session and are cleared on <strong>Clear API Key</strong> or reload. Browser CORS headers apply (for local Ollama, configure <code>OLLAMA_ORIGINS</code>).</li>
-            <li><strong>Browser Extension:</strong> Open <strong>Setup &amp; Privacy</strong> (extension options tab), choose a provider (<strong>Google Gemini API</strong> default <code>gemini-3.5-flash-lite</code>, <strong>OpenAI</strong>, <strong>Anthropic Claude</strong>, or <strong>OpenAI-Compatible / Ollama / Custom Proxy</strong>), and click <strong>Save &amp; Grant Host Access</strong>.</li>
+            <li>Create a free API key in <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> (no credit card required).</li>
+            <li>On the <strong>Web Live Demo</strong> (<code>index.html#custom</code>), expand <strong>LLM Setup (Free Gemini BYOK / Local Ollama)</strong> below the status line and paste your key (kept strictly in tab memory and cleared on <strong>Clear API Key</strong> or reload).</li>
+            <li>In the <strong>Browser Extension</strong>, open <strong>Setup &amp; Privacy</strong>, keep <strong>Google Gemini API (Recommended &mdash; Free Tier)</strong> selected (default <code>gemini-4-hydrogen</code>), paste your key, and click <strong>Save &amp; Grant Host Access</strong>.</li>
+            <li>Click <strong>Test Connection</strong> to verify access, then enter a description and click <strong>Generate Avatar</strong>.</li>
+          </ol>
+          <p class="inline-note">
+            <strong>Gemini Free Tier Privacy &amp; Rate Limits:</strong> Prompts and generated shader outputs on Google&rsquo;s free tier may be used to improve Google products, and free-tier requests are rate-limited (see <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Google AI Studio rate limits</a>). You can also switch to <code>gemini-3.8-flash</code> or <code>gemini-3.5-flash-lite</code>. Stored retired model IDs (<code>gemini-2.5-flash</code>, <code>gemini-2.0-flash</code>, <code>gemini-1.5-flash</code>, <code>gemini-1.5-pro</code>, <code>gpt-4o-mini</code>, and Claude 3.5 Sonnet IDs) auto-migrate to the current defaults.
+          </p>
+          <h3>Supported Providers &amp; Default Models</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Provider</th>
+                  <th>Default Endpoint</th>
+                  <th>Default Model</th>
+                  <th>API Key / Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Google Gemini API</strong> (Recommended)</td>
+                  <td><code>https://generativelanguage.googleapis.com/v1beta</code></td>
+                  <td><code>gemini-4-hydrogen</code></td>
+                  <td><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> &middot; Free Tier BYOK (no credit card). Uses thinking-level &amp; token budgets automatically.</td>
+                </tr>
+                <tr>
+                  <td><strong>OpenAI</strong></td>
+                  <td><code>https://api.openai.com/v1</code></td>
+                  <td><code>gpt-6-luna</code></td>
+                  <td><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI API Keys</a> &middot; Paid API key. Sends <code>max_completion_tokens</code> and omits custom <code>temperature</code> on reasoning models.</td>
+                </tr>
+                <tr>
+                  <td><strong>Anthropic Claude</strong></td>
+                  <td><code>https://api.anthropic.com/v1/messages</code></td>
+                  <td><code>claude-sonnet-5-6</code></td>
+                  <td><a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">Anthropic Console</a> &middot; Paid API key. Uses direct browser access header.</td>
+                </tr>
+                <tr>
+                  <td><strong>OpenAI-Compatible / Ollama / Proxy</strong></td>
+                  <td><code>http://localhost:11434/v1</code></td>
+                  <td><code>qwen2.5-coder</code></td>
+                  <td><a href="https://ollama.com/library/qwen2.5-coder" target="_blank" rel="noopener noreferrer">Ollama library</a> &middot; Free &amp; local. API key optional for Ollama.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Local Ollama Setup</h3>
+          <ol>
+            <li>Pull the recommended GLSL-capable coding model: <code>ollama pull qwen2.5-coder</code></li>
+            <li>Set <code>OLLAMA_ORIGINS</code> so your browser or extension origin is allowed by CORS when calling <code>http://localhost:11434/v1</code>.</li>
+            <li>Select <strong>OpenAI-Compatible / Ollama / Proxy</strong>, leave <strong>API Key</strong> blank, and click <strong>Test Connection</strong>.</li>
           </ol>
           <h3>Validation, Auto-Repair &amp; Editing</h3>
           <ul>

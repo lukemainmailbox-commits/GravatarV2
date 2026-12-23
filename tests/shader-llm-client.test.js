@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import {
   buildProviderRequest,
+  extractTextFromProviderResponse,
   generateShader,
+  LLM_PROVIDERS,
   refineShaderPrompt,
+  sanitizeLlmConfig,
   testLlmConnection,
 } from "../src/llm/shader-llm-client.js";
 import { PROMPT_REFINEMENT_SYSTEM_PROMPT, SHADER_SYSTEM_PROMPT } from "../src/llm/shader-prompt.js";
@@ -17,18 +20,118 @@ void main() {
 }
 `;
 
+Deno.test("LLM_PROVIDERS exposes updated defaults and BYOK setup metadata", () => {
+  assert.equal(
+    LLM_PROVIDERS.gemini.defaultEndpoint,
+    "https://generativelanguage.googleapis.com/v1beta",
+  );
+  assert.equal(LLM_PROVIDERS.gemini.defaultModel, "gemini-4-hydrogen");
+  assert.match(LLM_PROVIDERS.gemini.label, /Recommended/);
+  assert.match(LLM_PROVIDERS.gemini.label, /Free Tier/);
+  assert.equal(LLM_PROVIDERS.gemini.keyUrl, "https://aistudio.google.com/app/apikey");
+  assert.equal(LLM_PROVIDERS.gemini.hintUrl, "https://aistudio.google.com/rate-limit");
+  assert.ok(LLM_PROVIDERS.gemini.keyLinkLabel.length > 0);
+  assert.ok(LLM_PROVIDERS.gemini.hintLinkLabel && LLM_PROVIDERS.gemini.hintLinkLabel.length > 0);
+  assert.ok(LLM_PROVIDERS.gemini.setupSteps.length >= 3);
+  assert.ok(LLM_PROVIDERS.gemini.hint.length > 0);
+
+  assert.equal(LLM_PROVIDERS.openai.defaultEndpoint, "https://api.openai.com/v1");
+  assert.equal(LLM_PROVIDERS.openai.defaultModel, "gpt-6-luna");
+  assert.equal(LLM_PROVIDERS.openai.keyUrl, "https://platform.openai.com/api-keys");
+
+  assert.equal(LLM_PROVIDERS.anthropic.defaultEndpoint, "https://api.anthropic.com/v1/messages");
+  assert.equal(LLM_PROVIDERS.anthropic.defaultModel, "claude-sonnet-5-6");
+  assert.equal(LLM_PROVIDERS.anthropic.keyUrl, "https://console.anthropic.com/settings/keys");
+
+  assert.equal(LLM_PROVIDERS.custom.defaultEndpoint, "http://localhost:11434/v1");
+  assert.equal(LLM_PROVIDERS.custom.defaultModel, "qwen2.5-coder");
+  assert.equal(LLM_PROVIDERS.custom.keyUrl, "https://ollama.com/library/qwen2.5-coder");
+});
+
+Deno.test("sanitizeLlmConfig migrates retired models while preserving active and custom choices", () => {
+  for (
+    const retired of [
+      "gemini-2.5-flash",
+      "gemini-2.0-flash",
+      "gemini-1.5-flash",
+      "gemini-1.5-pro",
+      "models/gemini-2.5-flash",
+    ]
+  ) {
+    assert.equal(
+      sanitizeLlmConfig({ provider: "gemini", model: retired }).model,
+      "gemini-4-hydrogen",
+    );
+  }
+  assert.equal(
+    sanitizeLlmConfig({ provider: "gemini", model: "gemini-3.5-flash-lite" }).model,
+    "gemini-3.5-flash-lite",
+  );
+  assert.equal(
+    sanitizeLlmConfig({ provider: "gemini", model: "gemini-3.8-flash" }).model,
+    "gemini-3.8-flash",
+  );
+  assert.equal(
+    sanitizeLlmConfig({ provider: "gemini", model: "models/gemini-4-hydrogen" }).model,
+    "gemini-4-hydrogen",
+  );
+  assert.equal(
+    sanitizeLlmConfig({ provider: "gemini", model: "models/" }).model,
+    "gemini-4-hydrogen",
+  );
+  assert.equal(sanitizeLlmConfig({ provider: "gemini", model: "" }).model, "gemini-4-hydrogen");
+  assert.equal(sanitizeLlmConfig({ provider: "gemini", model: 123 }).model, "gemini-4-hydrogen");
+
+  assert.equal(sanitizeLlmConfig({ provider: "openai", model: "gpt-4o-mini" }).model, "gpt-6-luna");
+  assert.equal(
+    sanitizeLlmConfig({ provider: "openai", model: "gpt-4.1-mini" }).model,
+    "gpt-4.1-mini",
+  );
+
+  for (
+    const retired of [
+      "claude-3-5-sonnet-latest",
+      "claude-3-5-sonnet-20241022",
+      "claude-3-5-sonnet-20240620",
+    ]
+  ) {
+    assert.equal(
+      sanitizeLlmConfig({ provider: "anthropic", model: retired }).model,
+      "claude-sonnet-5-6",
+    );
+  }
+
+  assert.equal(sanitizeLlmConfig({ provider: "custom", model: "llama3.1" }).model, "llama3.1");
+  assert.equal(sanitizeLlmConfig({ provider: "custom", model: "mistral" }).model, "mistral");
+  assert.equal(
+    sanitizeLlmConfig({ provider: "custom", model: "my-fine-tune" }).model,
+    "my-fine-tune",
+  );
+  assert.equal(sanitizeLlmConfig({ provider: "custom", model: "   " }).model, "qwen2.5-coder");
+});
+
 Deno.test("buildProviderRequest constructs requests for Gemini, OpenAI, Anthropic, and custom/Ollama endpoints", () => {
   const msgs = { system: "sys", user: "usr" };
 
   const gem = buildProviderRequest(
-    { provider: "gemini", apiKey: "gem-key", model: "gemini-3.5-flash-lite" },
+    { provider: "gemini", apiKey: "gem-key", model: "gemini-4-hydrogen" },
     msgs,
   );
   assert.match(
     gem.url,
-    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/,
+    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-4-hydrogen:generateContent$/,
   );
   assert.equal(/** @type {any} */ (gem.init.headers)["x-goog-api-key"], "gem-key");
+
+  const gemPrefixed = buildProviderRequest(
+    { provider: "gemini", apiKey: "gem-key", model: "models/gemini-4-hydrogen" },
+    msgs,
+  );
+  assert.match(
+    gemPrefixed.url,
+    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-4-hydrogen:generateContent$/,
+  );
+  assert.equal(gemPrefixed.url.includes("models%2F"), false);
 
   const gemMigrated = buildProviderRequest(
     { provider: "gemini", apiKey: "gem-key", model: "gemini-2.5-flash" },
@@ -36,29 +139,218 @@ Deno.test("buildProviderRequest constructs requests for Gemini, OpenAI, Anthropi
   );
   assert.match(
     gemMigrated.url,
-    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/,
+    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-4-hydrogen:generateContent$/,
   );
 
   const oai = buildProviderRequest(
-    { provider: "openai", apiKey: "oai-key", model: "gpt-4o-mini" },
+    { provider: "openai", apiKey: "oai-key", model: "gpt-6-luna" },
     msgs,
   );
   assert.equal(oai.url, "https://api.openai.com/v1/chat/completions");
   assert.equal(/** @type {any} */ (oai.init.headers).Authorization, "Bearer oai-key");
 
   const ant = buildProviderRequest(
-    { provider: "anthropic", apiKey: "ant-key", model: "claude-3-5-sonnet-latest" },
+    { provider: "anthropic", apiKey: "ant-key", model: "claude-sonnet-5-6" },
     msgs,
   );
   assert.equal(ant.url, "https://api.anthropic.com/v1/messages");
   assert.equal(/** @type {any} */ (ant.init.headers)["x-api-key"], "ant-key");
 
   const ollama = buildProviderRequest(
-    { provider: "custom", endpointUrl: "http://localhost:11434/v1", model: "llama3.1", apiKey: "" },
+    {
+      provider: "custom",
+      endpointUrl: "http://localhost:11434/v1",
+      model: "qwen2.5-coder",
+      apiKey: "",
+    },
     msgs,
   );
   assert.equal(ollama.url, "http://localhost:11434/v1/chat/completions");
   assert.equal(/** @type {any} */ (ollama.init.headers).Authorization, undefined);
+});
+
+Deno.test("buildProviderRequest gates Gemini thinkingConfig, omits reasoning temperature on OpenAI, and uses neutral missing-key copy", () => {
+  const msgs = { system: "sys", user: "usr" };
+
+  for (const model of ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-helium"]) {
+    const req = buildProviderRequest(
+      { provider: "gemini", apiKey: "k", model },
+      msgs,
+      { maxTokens: 2048, thinkingLevel: "LOW" },
+    );
+    const body = JSON.parse(String(req.init.body));
+    assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingLevel: "LOW" });
+    assert.equal(body.generationConfig.maxOutputTokens, 2048);
+  }
+
+  for (const model of ["gemma-3-27b-it", "gemini-2.9-exp"]) {
+    const req = buildProviderRequest(
+      { provider: "gemini", apiKey: "k", model },
+      msgs,
+      { maxTokens: 2048, thinkingLevel: "LOW" },
+    );
+    const body = JSON.parse(String(req.init.body));
+    assert.equal(body.generationConfig.thinkingConfig, undefined);
+  }
+
+  for (const model of ["gpt-6-luna", "gpt-5-mini", "o1", "o3-mini", "o4-mini"]) {
+    const req = buildProviderRequest(
+      { provider: "openai", apiKey: "k", model },
+      msgs,
+      { maxTokens: 1024, temperature: 0.65 },
+    );
+    const body = JSON.parse(String(req.init.body));
+    assert.equal(body.max_completion_tokens, 1024);
+    assert.equal("max_tokens" in body, false);
+    assert.equal("temperature" in body, false);
+  }
+
+  for (const model of ["gpt-4.1-mini", "gpt-4o"]) {
+    const req = buildProviderRequest(
+      { provider: "openai", apiKey: "k", model },
+      msgs,
+      { maxTokens: 1024, temperature: 0.65 },
+    );
+    const body = JSON.parse(String(req.init.body));
+    assert.equal(body.max_completion_tokens, 1024);
+    assert.equal("max_tokens" in body, false);
+    assert.equal(body.temperature, 0.65);
+  }
+
+  const customReq = buildProviderRequest(
+    { provider: "custom", endpointUrl: "http://localhost:11434/v1", model: "qwen2.5-coder" },
+    msgs,
+    { maxTokens: 1024, temperature: 0.65 },
+  );
+  const customBody = JSON.parse(String(customReq.init.body));
+  assert.equal(customBody.max_tokens, 1024);
+  assert.equal("max_completion_tokens" in customBody, false);
+  assert.equal(customBody.temperature, 0.65);
+
+  assert.throws(
+    () => buildProviderRequest({ provider: "gemini", apiKey: "" }, msgs),
+    (err) => {
+      assert.equal(/** @type {any} */ (err).code, "CONFIG_ERROR");
+      assert.match(String(err), /Add one in LLM Setup\./);
+      assert.equal(String(err).includes("Setup & Privacy"), false);
+      return true;
+    },
+  );
+});
+
+Deno.test("Gemini thought filtering, MAX_TOKENS error, and token budgets behave as expected", async () => {
+  assert.equal(
+    extractTextFromProviderResponse("gemini", {
+      candidates: [{
+        content: {
+          parts: [
+            { thought: true, text: "internal reasoning" },
+            { text: "Visible output" },
+          ],
+        },
+      }],
+    }),
+    "Visible output",
+  );
+  assert.equal(
+    extractTextFromProviderResponse("gemini", {
+      candidates: [{
+        content: {
+          parts: [{ thought: true, text: "only thoughts" }],
+        },
+      }],
+    }),
+    "",
+  );
+
+  let testBody = null;
+  const connRes = await testLlmConnection({
+    config: { provider: "gemini", apiKey: "gem-key" },
+    fetchFn: async (_url, init) => {
+      testBody = JSON.parse(String(init?.body ?? "{}"));
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: "OK" }] } }] }),
+        { status: 200 },
+      );
+    },
+  });
+  assert.equal(connRes.ok, true);
+  assert.equal(testBody.generationConfig.maxOutputTokens, 256);
+  assert.deepEqual(testBody.generationConfig.thinkingConfig, { thinkingLevel: "LOW" });
+
+  const genBodies = [];
+  const genRes = await generateShader({
+    config: { provider: "gemini", apiKey: "gem-key" },
+    prompt: "Crystal orb",
+    fetchFn: async (_url, init) => {
+      genBodies.push(JSON.parse(String(init?.body ?? "{}")));
+      const text = genBodies.length === 1 ? "Glowing crystal orb." : VALID_SHADER;
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }),
+        { status: 200 },
+      );
+    },
+  });
+  assert.equal(genRes.ok, true);
+  assert.equal(genBodies[0].generationConfig.maxOutputTokens, 2048);
+  assert.deepEqual(genBodies[0].generationConfig.thinkingConfig, { thinkingLevel: "LOW" });
+  assert.equal(genBodies[1].generationConfig.maxOutputTokens, 8192);
+  assert.deepEqual(genBodies[1].generationConfig.thinkingConfig, { thinkingLevel: "MEDIUM" });
+
+  let repairBody = null;
+  const repairRes = await generateShader({
+    config: { provider: "gemini", apiKey: "gem-key" },
+    prompt: "Crystal orb",
+    repairContext: {
+      brokenGlsl: "#version 300 es\nvoid main(){}",
+      compilerError: "syntax error",
+      attempt: 1,
+    },
+    fetchFn: async (_url, init) => {
+      repairBody = JSON.parse(String(init?.body ?? "{}"));
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: VALID_SHADER }] } }] }),
+        { status: 200 },
+      );
+    },
+  });
+  assert.equal(repairRes.ok, true);
+  assert.equal(repairBody.generationConfig.maxOutputTokens, 8192);
+  assert.deepEqual(repairBody.generationConfig.thinkingConfig, { thinkingLevel: "MEDIUM" });
+
+  const thoughtOnlyRes = await testLlmConnection({
+    config: { provider: "gemini", apiKey: "gem-key" },
+    fetchFn: async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [{
+            content: { parts: [{ thought: true, text: "thinking..." }] },
+          }],
+        }),
+        { status: 200 },
+      ),
+  });
+  assert.equal(thoughtOnlyRes.ok, false);
+  if (!thoughtOnlyRes.ok) assert.equal(thoughtOnlyRes.code, "EMPTY_RESPONSE");
+
+  const maxTokensRes = await testLlmConnection({
+    config: { provider: "gemini", apiKey: "gem-key" },
+    fetchFn: async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [{
+            finishReason: "MAX_TOKENS",
+            content: { parts: [] },
+          }],
+        }),
+        { status: 200 },
+      ),
+  });
+  assert.equal(maxTokensRes.ok, false);
+  if (!maxTokensRes.ok) {
+    assert.equal(maxTokensRes.code, "EMPTY_RESPONSE");
+    assert.match(maxTokensRes.error, /output\/thinking token limit/i);
+  }
 });
 
 Deno.test("buildProviderRequest rejects missing API keys for cloud providers and insecure non-localhost HTTP", () => {
@@ -218,7 +510,8 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
       body: { candidates: [{ content: { parts: [{ text: brief }] } }] },
       check(payload) {
         assert.equal(payload.systemInstruction.parts[0].text, PROMPT_REFINEMENT_SYSTEM_PROMPT);
-        assert.equal(payload.generationConfig.maxOutputTokens, 1024);
+        assert.equal(payload.generationConfig.maxOutputTokens, 2048);
+        assert.deepEqual(payload.generationConfig.thinkingConfig, { thinkingLevel: "LOW" });
         assert.equal(payload.generationConfig.temperature, 0.65);
       },
     },
@@ -227,8 +520,9 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
       body: { choices: [{ message: { content: brief } }] },
       check(payload) {
         assert.equal(payload.messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
-        assert.equal(payload.max_tokens, 1024);
-        assert.equal(payload.temperature, 0.65);
+        assert.equal(payload.max_completion_tokens, 1024);
+        assert.equal("max_tokens" in payload, false);
+        assert.equal("temperature" in payload, false);
       },
     },
     {
@@ -386,9 +680,11 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     assert.deepEqual(stages, ["refining", "generating"]);
     assert.equal(bodies.length, 2);
     assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
-    assert.equal(bodies[0].temperature, 0.65);
+    assert.equal(bodies[0].max_completion_tokens, 1024);
+    assert.equal("temperature" in bodies[0], false);
     assert.equal(bodies[1].messages[0].content, SHADER_SYSTEM_PROMPT);
-    assert.equal(bodies[1].temperature, 0.35);
+    assert.equal(bodies[1].max_completion_tokens, 8192);
+    assert.equal("temperature" in bodies[1], false);
     assert.match(
       bodies[1].messages[1].content,
       /<avatar_description>\nNeon fox\n<\/avatar_description>/,
@@ -549,7 +845,8 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     });
     assert.equal(res.ok, true);
     assert.equal(bodies.length, 1);
-    assert.equal(bodies[0].temperature, 0.35);
+    assert.equal(bodies[0].max_completion_tokens, 8192);
+    assert.equal("temperature" in bodies[0], false);
     assert.deepEqual(stages, []);
     assert.match(bodies[0].messages[1].content, /<refined_prompt>\nBold cybernetic fox mask/);
   }
@@ -572,8 +869,31 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     });
     assert.equal(res.ok, true);
     assert.equal(bodies.length, 1);
-    assert.equal(bodies[0].temperature, 0.35);
+    assert.equal(bodies[0].max_completion_tokens, 8192);
+    assert.equal("temperature" in bodies[0], false);
     assert.deepEqual(stages, ["generating"]);
     assert.equal(bodies[0].messages[0].content, SHADER_SYSTEM_PROMPT);
+  }
+
+  // 8. Non-reasoning OpenAI model preserves temperature for both stages
+  {
+    const bodies = [];
+    const res = await generateShader({
+      config: { provider: "openai", apiKey: "test-key", model: "gpt-4.1-mini" },
+      prompt: "Neon fox",
+      fetchFn: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        bodies.push(body);
+        const text = bodies.length === 1 ? brief : VALID_SHADER;
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(bodies[0].max_completion_tokens, 1024);
+    assert.equal(bodies[0].temperature, 0.65);
+    assert.equal(bodies[1].max_completion_tokens, 8192);
+    assert.equal(bodies[1].temperature, 0.35);
   }
 });

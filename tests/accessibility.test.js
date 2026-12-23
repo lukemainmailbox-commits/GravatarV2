@@ -296,3 +296,26 @@ Deno.test("docs.html exposes accessible search, polite live status, empty state,
     }
   }
 });
+
+Deno.test("index.html and site.css expose updated Gemini BYOK setup UI, directional copy, guide mount, and live onChange sync", () => {
+  assert.match(html, /<summary>LLM Setup \(Free Gemini BYOK \/ Local Ollama\)<\/summary>/);
+  assert.match(
+    html,
+    /<option value="gemini">Google Gemini API \(Recommended — Free Tier\)<\/option>/,
+  );
+  assert.match(html, /id="llm-model"[^>]*placeholder="gemini-4-hydrogen"/);
+  assert.match(html, /id="llm-api-key"[^>]*placeholder="Enter Google Gemini API key"/);
+  assert.match(
+    html,
+    /id="custom-llm-details"[\s\S]*?id="llm-provider-guide"[\s\S]*?<\/details>/,
+  );
+  assert.equal(html.includes("Expand LLM Setup above"), false);
+  assert.ok(html.includes("Expand LLM Setup below"));
+
+  const js = extractModuleScript(html);
+  assert.match(js, /guideEl:\s*document\.getElementById\("llm-provider-guide"\)/);
+  assert.match(js, /onChange:\s*\(cfg\)\s*=>\s*\{[\s\S]*?customPanel\?\.setLlmConfig\(cfg\)/);
+
+  assert.match(css, /\.llm-guide\s*\{/);
+  assert.match(css, /@media\s*\(\s*forced-colors:\s*active\s*\)[\s\S]*?\.llm-guide/);
+});

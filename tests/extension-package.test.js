@@ -328,10 +328,22 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
     "options.html should use browser-neutral storage wording",
   );
   assert.match(optionsHtml, /id="llm-setup"/);
+  assert.match(optionsHtml, /id="llm-provider-guide"/);
   assert.match(optionsHtml, /id="llm-provider"/);
+  assert.match(
+    optionsHtml,
+    /<option value="gemini">Google Gemini API \(Recommended — Free Tier\)<\/option>/,
+  );
   assert.match(optionsHtml, /id="llm-endpoint"/);
-  assert.match(optionsHtml, /id="llm-model"/);
-  assert.match(optionsHtml, /id="llm-api-key"/);
+  assert.match(optionsHtml, /id="llm-model"[^>]*placeholder="gemini-4-hydrogen"/);
+  assert.match(optionsHtml, /id="llm-api-key"[^>]*placeholder="Enter Google Gemini API key"/);
+  assert.match(
+    popupHtml,
+    /id="custom-setup-llm-btn"[^>]*>[\s\S]*Gemini[\s\S]*Ollama[\s\S]*<\/button>/,
+  );
+  assert.match(popupHtml, /id="custom-gen-status"[^>]*>[\s\S]*Gemini[\s\S]*Ollama[\s\S]*<\/div>/);
+  assert.match(popupCss, /\.llm-guide\s*\{/);
+  assert.match(popupCss, /@media\s*\(\s*forced-colors:\s*active\s*\)[\s\S]*?\.llm-guide/);
   assert.match(optionsHtml, /<option\s+value="horizon">Sonic Horizon<\/option>/);
   assert.match(popupHtml, /id="pause-btn"[^>]*title="Freeze or resume live feed \(P\)"/);
   assert.match(optionsHtml, /id="options-paused"/);

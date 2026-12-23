@@ -46,11 +46,14 @@ function readZipCentralDirectoryNames(zip) {
   return names;
 }
 
-function makeMockElement(id, tag = "div") {
+function makeMockElement(id, tag = "div", ownerDocument = null) {
   const listeners = new Map();
+  const children = [];
+  const attrs = new Map();
   return {
     id,
     tagName: tag.toUpperCase(),
+    className: "",
     value: "",
     checked: false,
     hidden: false,
@@ -58,14 +61,20 @@ function makeMockElement(id, tag = "div") {
     placeholder: "",
     files: [],
     style: {},
+    children,
+    ownerDocument,
     classList: {
       add() {},
       remove() {},
       toggle() {},
       contains: () => false,
     },
-    setAttribute() {},
-    getAttribute: () => null,
+    setAttribute(k, v) {
+      attrs.set(k, String(v));
+    },
+    getAttribute(k) {
+      return attrs.get(k) ?? null;
+    },
     addEventListener(type, fn) {
       const set = listeners.get(type) ?? new Set();
       set.add(fn);
@@ -83,7 +92,14 @@ function makeMockElement(id, tag = "div") {
     },
     focus() {},
     click() {},
-    appendChild() {},
+    appendChild(child) {
+      children.push(child);
+      return child;
+    },
+    replaceChildren(...nodes) {
+      children.length = 0;
+      children.push(...nodes);
+    },
     remove() {},
   };
 }
@@ -95,7 +111,7 @@ async function loadOptionsHarness({
   permissionError = null,
   endpointUrl = "https://api.openai.com/v1/chat/completions",
   provider = "openai",
-  model = "gpt-4o-mini",
+  model = "gpt-6-luna",
   apiKey = "sk-test",
   runtimeSendMessage = async () => ({ ok: true, message: "OK" }),
 } = {}) {
@@ -117,6 +133,7 @@ async function loadOptionsHarness({
     "options-import-file",
     "options-reset-btn",
     "llm-provider",
+    "llm-provider-guide",
     "llm-endpoint",
     "llm-model",
     "llm-api-key",
@@ -125,7 +142,13 @@ async function loadOptionsHarness({
     "llm-clear-key-btn",
     "llm-status",
   ];
-  const elements = new Map(ids.map((id) => [id, makeMockElement(id)]));
+  const mockDoc = {
+    body: makeMockElement("body", "body"),
+    getElementById: (id) => elements.get(id) ?? null,
+    createElement: (tag) => makeMockElement(`created-${tag}`, tag, mockDoc),
+    createTextNode: (text) => ({ nodeType: 3, textContent: String(text) }),
+  };
+  const elements = new Map(ids.map((id) => [id, makeMockElement(id, "div", mockDoc)]));
 
   const events = [];
   const localMem = new Map();
@@ -188,11 +211,7 @@ async function loadOptionsHarness({
   const prevChrome = Object.getOwnPropertyDescriptor(globalThis, "chrome");
 
   Object.defineProperty(globalThis, "document", {
-    value: {
-      body: makeMockElement("body", "body"),
-      getElementById: (id) => elements.get(id) ?? null,
-      createElement: (tag) => makeMockElement(`created-${tag}`, tag),
-    },
+    value: mockDoc,
     configurable: true,
     writable: true,
   });
@@ -369,7 +388,7 @@ async function loadBackgroundHarness({
       {
         provider: "openai",
         endpointUrl: "https://api.openai.com/v1/chat/completions",
-        model: "gpt-4o-mini",
+        model: "gpt-6-luna",
         apiKey: "sk-test",
       },
     ],
@@ -822,6 +841,17 @@ Deno.test("dist/firefox/ release-manifest, .xpi archive, and JS files pass integ
         `Packaged JS must not reference .innerHTML: ${entry.path}`,
       );
     }
+  }
+});
+
+Deno.test("options.js wires #llm-provider-guide safely without innerHTML", async () => {
+  const h = await loadOptionsHarness();
+  try {
+    const guideEl = h.elements.get("llm-provider-guide");
+    assert.ok(guideEl.children.length > 0, "Expected options.js to populate #llm-provider-guide");
+    assert.equal(guideEl.children[0].tagName, "OL");
+  } finally {
+    h.restore();
   }
 });
 

@@ -347,15 +347,16 @@
         <div id="custom-gen-status" class="hint-line" role="status" aria-live="polite"></div>
 
         <details id="custom-llm-details" class="glsl-details">
-          <summary>LLM Setup (BYOK / Local Ollama)</summary>
+          <summary>LLM Setup (Free Gemini BYOK / Local Ollama)</summary>
           <p class="hint-line">
             Optional: API keys stay strictly in page memory for this tab session&mdash;never saved to browser storage or exported in JSON profiles. Browser CORS applies (for local Ollama, configure <code>OLLAMA_ORIGINS</code>).
           </p>
+          <div id="llm-provider-guide" class="llm-guide"></div>
           <div class="llm-form-grid">
             <div class="llm-field-row">
               <label for="llm-provider">Provider</label>
               <select id="llm-provider">
-                <option value="gemini">Google Gemini API</option>
+                <option value="gemini">Google Gemini API (Recommended — Free Tier)</option>
                 <option value="openai">OpenAI</option>
                 <option value="anthropic">Anthropic Claude</option>
                 <option value="custom">OpenAI-Compatible / Ollama / Proxy</option>
@@ -367,11 +368,11 @@
             </div>
             <div class="llm-field-row">
               <label for="llm-model">Model</label>
-              <input id="llm-model" type="text" placeholder="gemini-3.5-flash-lite" />
+              <input id="llm-model" type="text" placeholder="gemini-4-hydrogen" />
             </div>
             <div class="llm-field-row">
               <label for="llm-api-key">API Key</label>
-              <input id="llm-api-key" type="password" autocomplete="off" placeholder="Optional for local Ollama" />
+              <input id="llm-api-key" type="password" autocomplete="off" placeholder="Enter Google Gemini API key" />
             </div>
             <div class="profile-actions">
               <button id="llm-test-btn" type="button">Test Connection</button>
@@ -1142,15 +1143,21 @@
       getConfig: () => llmForm.readConfig(),
     });
 
+    let customPanel = null;
     const llmForm = bindLlmConfigForm({
       providerEl: document.getElementById("llm-provider"),
       endpointEl: document.getElementById("llm-endpoint"),
       modelEl: document.getElementById("llm-model"),
       apiKeyEl: document.getElementById("llm-api-key"),
+      guideEl: document.getElementById("llm-provider-guide"),
       testBtn: document.getElementById("llm-test-btn"),
       clearKeyBtn: document.getElementById("llm-clear-key-btn"),
       statusEl: document.getElementById("llm-status"),
       clearOnDestroy: true,
+      onChange: (cfg) => {
+        customPanel?.setLlmConfig(cfg);
+        customPanel?.syncUI();
+      },
       onError: showCustomError,
       testConnectionFn: (cfg) => llmRunner.testConnection(cfg),
     });
@@ -1172,7 +1179,7 @@
       prompt: "",
     };
 
-    const customPanel = createCustomShaderPanel({
+    customPanel = createCustomShaderPanel({
       doc: document,
       elements: {
         promptEl: document.getElementById("custom-prompt"),
@@ -1191,8 +1198,8 @@
       initialGenState: customGenState,
       initialLlmConfig: llmForm.readConfig(),
       configuredIdleText: "Using starter crystal shader. Describe an avatar above and click Generate Avatar.",
-      unconfiguredIdleText: "Expand LLM Setup above to generate with AI, or use View / Edit GLSL below.",
-      unconfiguredErrorText: "Configure an LLM provider and API key in LLM Setup first.",
+      unconfiguredIdleText: "Expand LLM Setup below to start with a free Google Gemini API key (BYOK) or local Ollama, or use View / Edit GLSL.",
+      unconfiguredErrorText: "Configure a free Google Gemini API key (BYOK) or local Ollama in LLM Setup below first.",
       unavailableWorkerText: "LLM generation failed to return a response.",
       compileShader: (src) => engine.setCustomShader(src),
       getCompiledShader: () => engine.getCustomShader(),

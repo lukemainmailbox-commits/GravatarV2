@@ -51,6 +51,8 @@ const importFile = /** @type {HTMLInputElement} */ (document.getElementById("opt
 const resetBtn = /** @type {HTMLButtonElement} */ (document.getElementById("options-reset-btn"));
 const llmProviderEl =
   /** @type {HTMLSelectElement | null} */ (document.getElementById("llm-provider"));
+const llmGuideEl =
+  /** @type {HTMLElement | null} */ (document.getElementById("llm-provider-guide"));
 const llmEndpointEl =
   /** @type {HTMLInputElement | null} */ (document.getElementById("llm-endpoint"));
 const llmModelEl = /** @type {HTMLInputElement | null} */ (document.getElementById("llm-model"));
@@ -69,6 +71,7 @@ const llmForm = bindLlmConfigForm({
   endpointEl: llmEndpointEl,
   modelEl: llmModelEl,
   apiKeyEl: llmApiKeyEl,
+  guideEl: llmGuideEl,
 });
 
 function showError(msg) {

@@ -864,6 +864,42 @@ textarea {
   gap: 8px;
 }
 
+.llm-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: #0f172a;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.llm-guide-steps {
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
+
+.llm-guide-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+
+.llm-guide-link {
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+.llm-guide-hint {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
 .llm-field-row {
   display: flex;
   flex-wrap: wrap;
@@ -1245,6 +1281,7 @@ footer.hint {
   .controls,
   .profile-bar,
   .glsl-details,
+  .llm-guide,
   .custom-error-banner,
   .hero,
   .install-card,
