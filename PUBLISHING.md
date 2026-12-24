@@ -29,8 +29,8 @@ Complete these checks once before submitting to any store:
 2. **Check manifest version and metadata**
    Inspect [`extension/manifest.json`](./extension/manifest.json) and verify:
    - `version` and `version_name`: currently `1.0.0`
-   - `name`: currently `"Shader Avatar — Voice Orb, Singularity, Horizon & Custom"`
-   - `description`: currently 124 / 132 characters (CWS limit)
+   - `name`: currently `"Gravatar V2 — Audio-reactive real-time shader avatars for browser calls"` (`short_name` and `action.default_title`: `"Gravatar V2"`)
+   - `description`: currently 126 / 132 characters (CWS limit)
 
 3. **Host the Privacy Policy over HTTPS**
    - The standalone public privacy policy page is now built directly into the offline PWA bundle at [`privacy.html`](./privacy.html) (`dist/pwa/privacy.html`), synced with [`store/privacy-policy.html`](./store/privacy-policy.html) and [`store/PRIVACY_POLICY.md`](./store/PRIVACY_POLICY.md). All three files consistently name all four avatar modes (**Voice Orb, Singularity, Sonic Horizon & Custom**) and cover Chrome Web Store Limited Use, Firefox `data_collection_permissions`, Apple App Privacy (`Data Not Collected`), and the public Support URL.
@@ -130,7 +130,7 @@ Complete these checks once before submitting to any store:
    - Fill out the name, summary, description (adapted from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md)), category, license (`MIT License` — see [`LICENSE`](./LICENSE)), screenshots, hosted HTTPS Privacy Policy URL, and Support URL.
    - In **Notes to Reviewers**, clarify:
      - Built-in shaders are 100% local with zero network requests; Custom AI is opt-in BYOK.
-     - Testing steps: grant site access under `about:addons` → **Shader Avatar** → **Permissions** (or **Setup & Privacy → Grant Call Site Access**), open `https://webrtc.github.io/samples/src/content/getusermedia/gum/`, and click **Open camera** to see the live avatar stream.
+     - Testing steps: grant site access under `about:addons` → **Gravatar V2** → **Permissions** (or **Setup & Privacy → Grant Call Site Access**), open `https://webrtc.github.io/samples/src/content/getusermedia/gum/`, and click **Open camera** to see the live avatar stream.
 
 8. **Submit for review**
    Once approved and signed by Mozilla, the add-on publishes publicly for free on `addons.mozilla.org`.
@@ -171,7 +171,7 @@ Complete these checks once before submitting to any store:
    - Set **Pricing and Availability** to **Free ($0.00)** in your desired countries/regions.
    - Fill out the app name, subtitle, description (adapted from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md)), keywords, platform screenshots, Support URL, and live HTTPS Privacy Policy URL.
    - Complete **App Privacy** nutrition labels (**Data Not Collected**).
-   - Add **App Review Notes** explaining how to enable **Shader Avatar** in **Safari → Settings → Extensions**, grant access on `https://webrtc.github.io/samples/src/content/getusermedia/gum/`, and confirm the live avatar stream. Note that built-in shaders make zero network requests and optional Custom AI uses user-provided BYOK endpoints.
+   - Add **App Review Notes** explaining how to enable **Gravatar V2** in **Safari → Settings → Extensions**, grant access on `https://webrtc.github.io/samples/src/content/getusermedia/gum/`, and confirm the live avatar stream. Note that built-in shaders make zero network requests and optional Custom AI uses user-provided BYOK endpoints.
 
 5. **Archive and upload from Xcode**
    - Select the **Shader Avatar (macOS)** scheme with destination **Any Mac (Apple Silicon, Intel)** (and **Shader Avatar (iOS)** → **Any iOS Device** if shipping iOS).
