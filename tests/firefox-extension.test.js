@@ -112,6 +112,7 @@ let importCounter = 0;
 async function loadOptionsHarness({
   permissionResult = true,
   permissionError = null,
+  permissionHandler = null,
   endpointUrl = "https://api.openai.com/v1/chat/completions",
   provider = "openai",
   model = "gpt-6-luna",
@@ -125,6 +126,10 @@ async function loadOptionsHarness({
     "grant-mic-btn",
     "grant-cam-btn",
     "grant-site-access-btn",
+    "custom-site-input",
+    "add-custom-site-btn",
+    "custom-sites-status",
+    "custom-sites-list",
     "options-enabled",
     "options-paused",
     "options-cam-enabled",
@@ -159,6 +164,7 @@ async function loadOptionsHarness({
   const elements = new Map(ids.map((id) => [id, makeMockElement(id, "div", mockDoc)]));
 
   const events = [];
+  const grantedOrigins = new Set();
   const localMem = new Map();
   const syncMem = new Map();
   const sentMessages = [];
@@ -168,13 +174,39 @@ async function loadOptionsHarness({
     permissions: {
       request(arg) {
         events.push(["permissions.request", arg.origins]);
-        if (permissionError) return Promise.reject(permissionError);
-        return Promise.resolve(permissionResult);
+        const req = permissionHandler
+          ? permissionHandler(arg)
+          : permissionError
+          ? Promise.reject(permissionError)
+          : Promise.resolve(permissionResult);
+        return Promise.resolve(req).then((granted) => {
+          if (granted && Array.isArray(arg?.origins)) {
+            for (const origin of arg.origins) grantedOrigins.add(origin);
+          }
+          return granted;
+        });
       },
       contains(arg) {
         events.push(["permissions.contains", arg.origins]);
-        return Promise.resolve(false);
+        const origins = Array.isArray(arg?.origins) ? arg.origins : [];
+        return Promise.resolve(
+          origins.length > 0 && origins.every((o) => grantedOrigins.has(o)),
+        );
       },
+      remove(arg) {
+        events.push(["permissions.remove", arg.origins]);
+        if (Array.isArray(arg?.origins)) {
+          for (const origin of arg.origins) grantedOrigins.delete(origin);
+        }
+        return Promise.resolve(true);
+      },
+    },
+    scripting: {
+      async getRegisteredContentScripts() {
+        return [];
+      },
+      async unregisterContentScripts() {},
+      async registerContentScripts() {},
     },
     storage: {
       local: {
@@ -303,7 +335,21 @@ Deno.test("options.js invokes browser.permissions.request synchronously for Save
     const siteClick = h.elements.get("grant-site-access-btn").dispatchEvent("click");
     assert.deepEqual(h.events[0], [
       "permissions.request",
-      ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+      [
+        "https://meet.google.com/*",
+        "https://*.zoom.us/*",
+        "https://app.slack.com/*",
+        "https://teams.microsoft.com/*",
+        "https://teams.live.com/*",
+        "https://*.discord.com/*",
+        "https://meet.jit.si/*",
+        "https://app.gather.town/*",
+        "https://*.webex.com/*",
+        "https://*.whereby.com/*",
+        "https://webrtc.github.io/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+      ],
     ]);
     await Promise.all(siteClick);
     await flushMicrotasks();
@@ -409,8 +455,17 @@ async function loadBackgroundHarness({
   throwOnSessionSet = false,
   throwOnLocalGet = false,
   fetchImpl = null,
+  omitPermissions = false,
+  omitScripting = false,
+  customSites = [],
+  grantedOrigins = [],
+  registerError = null,
 } = {}) {
   let messageListener = null;
+  const installedListeners = [];
+  const startupListeners = [];
+  const permissionRemovedListeners = [];
+  const scriptingCalls = [];
   const sessionMem = new Map();
   const localMem = new Map([
     [
@@ -422,6 +477,7 @@ async function loadBackgroundHarness({
         apiKey: "sk-test",
       },
     ],
+    ["shaderAvatarCustomSites", customSites],
   ]);
 
   const storageObj = {
@@ -477,9 +533,44 @@ async function loadBackgroundHarness({
       async setBadgeBackgroundColor() {},
       async setBadgeTextColor() {},
     },
+    ...(omitPermissions ? {} : {
+      permissions: {
+        async contains({ origins }) {
+          return origins.every((o) => grantedOrigins.includes(o));
+        },
+        onRemoved: {
+          addListener(fn) {
+            permissionRemovedListeners.push(fn);
+          },
+        },
+      },
+    }),
+    ...(omitScripting ? {} : {
+      scripting: {
+        async getRegisteredContentScripts() {
+          scriptingCalls.push(["getRegisteredContentScripts"]);
+          return [];
+        },
+        async unregisterContentScripts({ ids }) {
+          scriptingCalls.push(["unregisterContentScripts", ids]);
+        },
+        async registerContentScripts(scripts) {
+          scriptingCalls.push(["registerContentScripts", scripts]);
+          if (registerError) throw registerError;
+        },
+      },
+    }),
     runtime: {
-      onInstalled: { addListener() {} },
-      onStartup: { addListener() {} },
+      onInstalled: {
+        addListener(fn) {
+          installedListeners.push(fn);
+        },
+      },
+      onStartup: {
+        addListener(fn) {
+          startupListeners.push(fn);
+        },
+      },
       onMessage: {
         addListener(fn) {
           messageListener = fn;
@@ -531,6 +622,10 @@ async function loadBackgroundHarness({
       "background.js must register runtime.onMessage listener",
     );
     return {
+      installedListeners,
+      startupListeners,
+      permissionRemovedListeners,
+      scriptingCalls,
       send(message) {
         return new Promise((resolve) => {
           const handled = messageListener(message, {}, (resp) => resolve({ handled, resp }));
@@ -982,6 +1077,76 @@ Deno.test("background.js exposes GET_LLM_SESSION_USAGE and attaches sessionUsage
   }
 });
 
+Deno.test("background.js syncs custom call-site scripts on install, startup, permissions.onRemoved, and SYNC_CUSTOM_CALL_SITES", async () => {
+  // Happy path
+  {
+    const bg = await loadBackgroundHarness({
+      customSites: ["https://calls.example.com/*"],
+      grantedOrigins: ["https://calls.example.com/*"],
+    });
+    try {
+      for (const fn of bg.installedListeners) fn();
+      await flushMicrotasks();
+      assert.ok(bg.scriptingCalls.some(([name]) => name === "registerContentScripts"));
+
+      bg.scriptingCalls.length = 0;
+      for (const fn of bg.startupListeners) fn();
+      await flushMicrotasks();
+      assert.ok(bg.scriptingCalls.some(([name]) => name === "registerContentScripts"));
+
+      bg.scriptingCalls.length = 0;
+      assert.equal(bg.permissionRemovedListeners.length, 1);
+      for (const fn of bg.permissionRemovedListeners) {
+        fn({ origins: ["https://calls.example.com/*"] });
+      }
+      await flushMicrotasks();
+      assert.ok(bg.scriptingCalls.some(([name]) => name === "getRegisteredContentScripts"));
+
+      bg.scriptingCalls.length = 0;
+      const syncMsg = await bg.send({ type: "SYNC_CUSTOM_CALL_SITES" });
+      assert.equal(syncMsg.handled, true);
+      assert.equal(syncMsg.resp.ok, true);
+      assert.deepEqual(syncMsg.resp.origins, ["https://calls.example.com/*"]);
+      assert.equal(syncMsg.resp.mainRegistered, true);
+      assert.equal(syncMsg.resp.isolatedRegistered, true);
+    } finally {
+      bg.restore();
+    }
+  }
+
+  // Sad path: missing permissions/scripting APIs do not throw on startup
+  {
+    const bg = await loadBackgroundHarness({ omitPermissions: true, omitScripting: true });
+    try {
+      assert.equal(bg.permissionRemovedListeners.length, 0);
+      const syncMsg = await bg.send({ type: "SYNC_CUSTOM_CALL_SITES" });
+      assert.equal(syncMsg.handled, true);
+      assert.equal(syncMsg.resp.ok, true);
+      assert.equal(syncMsg.resp.mainRegistered, false);
+      assert.equal(syncMsg.resp.isolatedRegistered, false);
+    } finally {
+      bg.restore();
+    }
+  }
+
+  // Sad path: unexpected throw during SYNC_CUSTOM_CALL_SITES returns INTERNAL error
+  {
+    const bg = await loadBackgroundHarness({
+      customSites: ["https://calls.example.com/*"],
+      grantedOrigins: ["https://calls.example.com/*"],
+      registerError: new Error("scripting unavailable"),
+    });
+    try {
+      const syncMsg = await bg.send({ type: "SYNC_CUSTOM_CALL_SITES" });
+      assert.equal(syncMsg.handled, true);
+      assert.equal(syncMsg.resp.ok, false);
+      assert.match(syncMsg.resp.error ?? "", /scripting unavailable/i);
+    } finally {
+      bg.restore();
+    }
+  }
+});
+
 Deno.test("options.js error banner starts hidden, displays real errors, clears on recovery, and suppresses whitespace-only messages", async () => {
   {
     const h = await loadOptionsHarness({ endpointUrl: "http://example.com/v1" });
@@ -1016,6 +1181,97 @@ Deno.test("options.js error banner starts hidden, displays real errors, clears o
       await flushMicrotasks();
       assert.equal(h.elements.get("options-error").hidden, true);
       assert.equal(h.elements.get("options-error").textContent, "");
+    } finally {
+      h.restore();
+    }
+  }
+});
+
+Deno.test("options.js manages Custom Call Sites safely (add, normalize, built-in skip, deny, double-tap guard, remove)", async () => {
+  // Happy path: add, normalize, double-tap guard, and remove
+  {
+    let resolveReq = null;
+    let firstDeferred = true;
+    const h = await loadOptionsHarness({
+      permissionHandler() {
+        if (firstDeferred) {
+          firstDeferred = false;
+          return new Promise((resolve) => {
+            resolveReq = resolve;
+          });
+        }
+        return Promise.resolve(true);
+      },
+    });
+    try {
+      const input = h.elements.get("custom-site-input");
+      const addBtn = h.elements.get("add-custom-site-btn");
+      const list = h.elements.get("custom-sites-list");
+      const status = h.elements.get("custom-sites-status");
+
+      // Invalid/restricted URL skips permissions.request
+      h.events.length = 0;
+      input.value = "chrome://extensions";
+      await Promise.all(addBtn.dispatchEvent("click"));
+      await flushMicrotasks();
+      assert.equal(h.events.some(([k]) => k === "permissions.request"), false);
+      assert.equal(h.elements.get("options-error").hidden, false);
+
+      // Built-in site notifies user without duplicating or calling permissions.request
+      h.events.length = 0;
+      input.value = "https://meet.google.com/abc";
+      await Promise.all(addBtn.dispatchEvent("click"));
+      await flushMicrotasks();
+      assert.equal(h.events.some(([k]) => k === "permissions.request"), false);
+      assert.match(status.textContent, /already supported/i);
+      assert.equal(list.children.length, 0);
+
+      // Add unlisted URL with path/query -> synchronous request + double-tap guard
+      h.events.length = 0;
+      input.value = "https://calls.example.com/meeting/42?foo=bar";
+      const click1 = addBtn.dispatchEvent("click");
+      assert.deepEqual(h.events[0], ["permissions.request", ["https://calls.example.com/*"]]);
+      assert.equal(addBtn.disabled, true);
+      addBtn.dispatchEvent("click");
+      assert.equal(
+        h.events.filter(([k]) => k === "permissions.request").length,
+        1,
+        "Double-click must not issue duplicate permissions.request calls",
+      );
+      resolveReq(true);
+      await Promise.all(click1);
+      await flushMicrotasks();
+      assert.equal(addBtn.disabled, false);
+      assert.equal(input.value, "");
+      assert.deepEqual(h.localMem.get("shaderAvatarCustomSites"), ["https://calls.example.com/*"]);
+      assert.equal(list.children.length, 1);
+
+      const row = list.children[0];
+      const removeBtn = row.children.find((child) => child.tagName === "BUTTON");
+      assert.ok(removeBtn, "Custom site row must include a Remove button");
+      await Promise.all(removeBtn.dispatchEvent("click"));
+      await flushMicrotasks();
+      assert.deepEqual(h.localMem.get("shaderAvatarCustomSites"), []);
+      assert.equal(list.children.length, 0);
+    } finally {
+      h.restore();
+    }
+  }
+
+  // Denied permission leaves list unchanged and shows error
+  {
+    const h = await loadOptionsHarness({ permissionResult: false });
+    try {
+      const input = h.elements.get("custom-site-input");
+      const addBtn = h.elements.get("add-custom-site-btn");
+      const list = h.elements.get("custom-sites-list");
+
+      input.value = "https://denied.example.com/call";
+      await Promise.all(addBtn.dispatchEvent("click"));
+      await flushMicrotasks();
+      assert.equal(h.elements.get("options-error").hidden, false);
+      assert.match(h.elements.get("options-error").textContent, /denied/i);
+      assert.equal(list.children.length, 0);
     } finally {
       h.restore();
     }

@@ -149,6 +149,10 @@ Deno.test("store/ documentation includes privacy policy and CWS submission guide
   assert.match(privacyMd, /Gravatar V2/);
   assert.match(privacyMd, /Limited Use/i);
   assert.match(privacyMd, /chrome\.storage\.sync/);
+  assert.match(privacyMd, /activeTab/);
+  assert.match(privacyMd, /scripting/);
+  assert.match(privacyMd, /meet\.google\.com/);
+  assert.match(privacyMd, /Custom Call Sites/i);
   assert.match(privacyHtml, /<html\s+lang="en"/);
   assert.match(privacyHtml, /Gravatar V2/);
   assert.match(privacyHtml, /Zero Data Collection/i);
@@ -159,8 +163,51 @@ Deno.test("store/ documentation includes privacy policy and CWS submission guide
   assert.match(listingMd, /Zoom/i);
   assert.match(listingMd, /Slack calls/i);
   assert.match(listingMd, /all in-browser video call platforms/i);
+  assert.match(listingMd, /activeTab/);
+  assert.match(listingMd, /scripting/);
+  assert.match(listingMd, /meet\.google\.com/);
+  assert.match(listingMd, /Custom Call Sites/i);
   assert.ok(listingMd.includes('("Gravatar V2")'));
   assert.match(listingMd, /Single Purpose Statement/i);
   assert.match(listingMd, /Reviewer Verification Instructions/i);
   assert.match(listingMd, /dist\/cws\/shader-avatar-cws-v1\.0\.0\.zip/);
+});
+
+Deno.test("auditExtensionForCws rejects broad static wildcard patterns in content_scripts[].matches", async () => {
+  const baseManifest = {
+    manifest_version: 3,
+    name: "Shader Avatar",
+    description: "Live WebGL2 call avatar.",
+    minimum_chrome_version: "111",
+    content_security_policy: { extension_pages: "script-src 'self'; object-src 'none'" },
+    content_scripts: [
+      {
+        matches: ["https://meet.google.com/*"],
+        js: ["content-script.js"],
+        run_at: "document_start",
+      },
+    ],
+  };
+
+  for (const broadPattern of ["https://*/*", "http://*/*", "*://*/*", "<all_urls>"]) {
+    const manifest = {
+      ...baseManifest,
+      content_scripts: [
+        {
+          matches: [broadPattern],
+          js: ["content-script.js"],
+          run_at: "document_start",
+        },
+      ],
+    };
+    const files = {
+      "manifest.json": JSON.stringify(manifest),
+      "content-script.js": "export const ok = true;",
+    };
+    await assert.rejects(
+      () => auditExtensionForCws(Object.keys(files), undefined, async (rel) => files[rel]),
+      /CWS Audit:.*broad.*wildcard/i,
+      `Expected broad pattern ${broadPattern} to be rejected`,
+    );
+  }
 });

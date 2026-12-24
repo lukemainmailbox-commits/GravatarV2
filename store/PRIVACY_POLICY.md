@@ -45,9 +45,11 @@ Gravatar V2 does **not** collect, log, or transmit to any external server:
 
 ## 4. Permissions Explanation
 
-- **`storage`**: Used solely to persist and sync your local avatar preferences across browser sessions and tabs, and to keep compiled custom GLSL and optional API keys locally in `chrome.storage.local`.
-- **`optional_host_permissions` (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`)**: Requested on-demand only if you configure an LLM provider in **Setup & Privacy** so the extension can contact your chosen LLM endpoint to generate GLSL shader code.
-- **Content Scripts (`https://*/*`)**: Required so the extension can register its virtual media bridge (`navigator.mediaDevices.enumerateDevices` and `getUserMedia`) on any HTTPS web video call platform (including Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi, and self-hosted enterprise or telehealth WebRTC apps). The content script never reads page text, cookies, or network traffic and makes **zero** network requests.
+- **`storage`**: Used solely to persist and sync your local avatar preferences across browser sessions and tabs, and to keep compiled custom GLSL, user-approved custom call-site origins, and optional API keys locally in `chrome.storage.local`.
+- **`activeTab`**: Used only when you open the toolbar popup so the extension can check the current tab's URL and offer **Enable on `<host>`** or **Reload Tab** on unlisted HTTPS call sites without requesting broad `tabs` access.
+- **`scripting`**: Used solely to register and reconcile persistent `document_start` content scripts (`page-bridge.js` and `content-script.js`) for custom call sites you explicitly enable.
+- **`optional_host_permissions` (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`)**: Requested on demand one origin at a time when you click **Enable on `<host>`**, add a site under **Setup & Privacy → Custom Call Sites**, or configure an LLM endpoint to generate GLSL shader code.
+- **Explicit Built-In Content Scripts**: Static `content_scripts` inject automatically only on major WebRTC call platforms (`meet.google.com`, `*.zoom.us`, `app.slack.com`, `teams.microsoft.com`, `teams.live.com`, `*.discord.com`, `meet.jit.si`, `app.gather.town`, `*.webex.com`, `*.whereby.com`, `webrtc.github.io`) plus `http://localhost/*` and `http://127.0.0.1/*`. Content scripts never read page text, cookies, or network traffic and make **zero** network requests.
 
 ---
 

@@ -72,9 +72,11 @@
 
     <h2>4. Local Preferences &amp; Permissions</h2>
     <ul>
-      <li><code>storage</code>: Stores your shader preferences in <code>chrome.storage.sync</code> (with <code>chrome.storage.local</code> fallback), and stores compiled custom GLSL and optional API keys strictly in <code>chrome.storage.local</code>.</li>
-      <li><code>optional_host_permissions</code>: Requested on-demand only when you configure and save an external or local LLM endpoint.</li>
-      <li><code>https://*/*</code> content scripts: Registers the virtual camera/mic wrapper on <code>navigator.mediaDevices</code> across HTTPS video call web apps (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi, and custom WebRTC portals). The content script never reads page content and makes zero external network requests.</li>
+      <li><code>storage</code>: Stores your shader preferences in <code>chrome.storage.sync</code> (with <code>chrome.storage.local</code> fallback), and stores compiled custom GLSL, user-approved custom call-site origins, and optional API keys strictly in <code>chrome.storage.local</code>.</li>
+      <li><code>activeTab</code>: Used only when you open the toolbar popup to detect the active tab's URL and offer <strong>Enable on &lt;host&gt;</strong> or <strong>Reload Tab</strong> on unlisted HTTPS call sites.</li>
+      <li><code>scripting</code>: Registers persistent <code>document_start</code> content scripts strictly on custom call sites you explicitly enable.</li>
+      <li><code>optional_host_permissions</code>: Requested on demand one origin at a time when you enable a custom call site or configure and save an external or local LLM endpoint.</li>
+      <li><strong>Explicit built-in content scripts</strong>: Static scripts attach automatically only on <code>meet.google.com</code>, <code>*.zoom.us</code>, <code>app.slack.com</code>, <code>teams.microsoft.com</code>, <code>teams.live.com</code>, <code>*.discord.com</code>, <code>meet.jit.si</code>, <code>app.gather.town</code>, <code>*.webex.com</code>, <code>*.whereby.com</code>, <code>webrtc.github.io</code>, <code>http://localhost/*</code>, and <code>http://127.0.0.1/*</code>. They never read page content and make zero external network requests.</li>
     </ul>
 
     <h2>5. Marketplace Privacy Declarations</h2>
