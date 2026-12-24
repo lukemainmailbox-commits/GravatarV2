@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   buildProviderRequest,
+  createLlmRequestPacer,
   createLlmSessionUsageTracker,
   CUSTOM_MODEL_OPTION_VALUE,
   extractTextFromProviderResponse,
@@ -8,13 +9,17 @@ import {
   getModelOptionsForEndpoint,
   getSessionLlmUsage,
   LLM_PROVIDERS,
+  MIN_LLM_REQUEST_PAUSE_MS,
   refineShaderPrompt,
+  resetLlmRequestPacer,
   resetSessionLlmUsage,
   sanitizeLlmConfig,
   suggestFallbackModels,
   testLlmConnection,
 } from "../src/llm/shader-llm-client.js";
 import { PROMPT_REFINEMENT_SYSTEM_PROMPT, SHADER_SYSTEM_PROMPT } from "../src/llm/shader-prompt.js";
+
+const NO_PAUSE_PACER = createLlmRequestPacer({ minPauseMs: 0 });
 
 const VALID_SHADER = `#version 300 es
 precision highp float;
@@ -307,6 +312,7 @@ Deno.test("Gemini thought filtering, MAX_TOKENS error, and token budgets behave 
   let testBody = null;
   const connRes = await testLlmConnection({
     config: { provider: "gemini", apiKey: "gem-key" },
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async (_url, init) => {
       testBody = JSON.parse(String(init?.body ?? "{}"));
       return new Response(
@@ -323,6 +329,7 @@ Deno.test("Gemini thought filtering, MAX_TOKENS error, and token budgets behave 
   const genRes = await generateShader({
     config: { provider: "gemini", apiKey: "gem-key" },
     prompt: "Crystal orb",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async (_url, init) => {
       genBodies.push(JSON.parse(String(init?.body ?? "{}")));
       const text = genBodies.length === 1 ? "Glowing crystal orb." : VALID_SHADER;
@@ -342,6 +349,7 @@ Deno.test("Gemini thought filtering, MAX_TOKENS error, and token budgets behave 
   const repairRes = await generateShader({
     config: { provider: "gemini", apiKey: "gem-key" },
     prompt: "Crystal orb",
+    requestPacer: NO_PAUSE_PACER,
     repairContext: {
       brokenGlsl: "#version 300 es\nvoid main(){}",
       compilerError: "syntax error",
@@ -361,6 +369,7 @@ Deno.test("Gemini thought filtering, MAX_TOKENS error, and token budgets behave 
 
   const thoughtOnlyRes = await testLlmConnection({
     config: { provider: "gemini", apiKey: "gem-key" },
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(
         JSON.stringify({
@@ -376,6 +385,7 @@ Deno.test("Gemini thought filtering, MAX_TOKENS error, and token budgets behave 
 
   const maxTokensRes = await testLlmConnection({
     config: { provider: "gemini", apiKey: "gem-key" },
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(
         JSON.stringify({
@@ -440,6 +450,7 @@ Deno.test("generateShader handles happy path for all providers and strips markdo
     const res = await generateShader({
       config: spec,
       prompt: "Glowing crystal orb",
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async () =>
         new Response(JSON.stringify(spec.body), {
           status: 200,
@@ -459,6 +470,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const authRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ error: { message: "Bad key" } }), { status: 401 }),
   });
@@ -468,6 +480,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const rateRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ error: { message: "Slow down" } }), { status: 429 }),
   });
@@ -477,6 +490,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const errRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ error: { message: "Server down" } }), { status: 500 }),
   });
@@ -486,6 +500,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const netRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () => {
       throw new Error("ECONNREFUSED");
     },
@@ -496,6 +511,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const badJsonRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () => new Response("{not-json", { status: 200 }),
   });
   assert.equal(badJsonRes.ok, false);
@@ -504,6 +520,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const emptyRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: "" } }] }), { status: 200 }),
   });
@@ -513,6 +530,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const badGlslRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: "void main() {}" } }] }), {
         status: 200,
@@ -530,6 +548,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
     config: baseCfg,
     prompt: "Neon owl",
     signal: ac.signal,
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () => new Response("{}", { status: 200 }),
   });
   assert.equal(abortRes.ok, false);
@@ -537,6 +556,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
 
   const connOk = await testLlmConnection({
     config: baseCfg,
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: "OK" } }] }), { status: 200 }),
   });
@@ -591,6 +611,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
     const res = await refineShaderPrompt({
       config: spec.config,
       prompt: "Neon fox",
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async (_url, init) => {
         capturedBody = JSON.parse(String(init?.body ?? "{}"));
         return new Response(JSON.stringify(spec.body), {
@@ -612,6 +633,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
   const emptyPromptRes = await refineShaderPrompt({
     config: { provider: "openai", apiKey: "k" },
     prompt: "   ",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () => {
       emptyFetchCalls++;
       return new Response("{}", { status: 200 });
@@ -626,6 +648,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
   const emptyResp = await refineShaderPrompt({
     config: baseCfg,
     prompt: "Fox",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: "" } }] }), { status: 200 }),
   });
@@ -635,6 +658,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
   const glslResp = await refineShaderPrompt({
     config: baseCfg,
     prompt: "Fox",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
         status: 200,
@@ -647,6 +671,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
     const res = await refineShaderPrompt({
       config: baseCfg,
       prompt: "Fox",
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async () => new Response(JSON.stringify({ error: { message: "err" } }), { status }),
     });
     assert.equal(res.ok, false);
@@ -656,6 +681,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
   const netRes = await refineShaderPrompt({
     config: baseCfg,
     prompt: "Fox",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () => {
       throw new Error("Offline");
     },
@@ -666,6 +692,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
   const badJsonRes = await refineShaderPrompt({
     config: baseCfg,
     prompt: "Fox",
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () => new Response("{bad", { status: 200 }),
   });
   assert.equal(badJsonRes.ok, false);
@@ -675,6 +702,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
     config: baseCfg,
     prompt: "Fox",
     timeoutMs: 1000,
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () => {
       const err = new Error("Aborted");
       err.name = "AbortError";
@@ -690,6 +718,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
     config: baseCfg,
     prompt: "Fox",
     signal: ac.signal,
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () => new Response("{}", { status: 200 }),
   });
   assert.equal(abortRes.ok, false);
@@ -708,6 +737,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
       config: baseCfg,
       prompt: "Neon fox",
       onStageChange: (stage) => stages.push(stage),
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async (_url, init) => {
         const body = JSON.parse(String(init?.body ?? "{}"));
         bodies.push(body);
@@ -740,6 +770,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async () => {
         calls++;
         const text = calls === 1 ? brief : "void main() {}";
@@ -761,6 +792,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async (_url, init) => {
         const body = JSON.parse(String(init?.body ?? "{}"));
         bodies.push(body);
@@ -832,6 +864,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     const res = await generateShader({
       config: tc.config,
       prompt: "Neon fox",
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async () => {
         calls++;
         return await tc.fn();
@@ -850,6 +883,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
       config: baseCfg,
       prompt: "Neon fox",
       signal: ac.signal,
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async () => {
         calls++;
         ac.abort();
@@ -872,6 +906,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
       prompt: "Neon fox",
       refinedPrompt: brief,
       onStageChange: (stage) => stages.push(stage),
+      requestPacer: NO_PAUSE_PACER,
       repairContext: {
         brokenGlsl: "#version 300 es\nvoid main() {}",
         compilerError: "syntax error",
@@ -901,6 +936,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
       prompt: "Neon fox",
       skipRefinement: true,
       onStageChange: (stage) => stages.push(stage),
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async (_url, init) => {
         bodies.push(JSON.parse(String(init?.body ?? "{}")));
         return new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
@@ -922,6 +958,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     const res = await generateShader({
       config: { provider: "openai", apiKey: "test-key", model: "gpt-4.1-mini" },
       prompt: "Neon fox",
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async (_url, init) => {
         const body = JSON.parse(String(init?.body ?? "{}"));
         bodies.push(body);
@@ -1088,6 +1125,7 @@ Deno.test("createLlmSessionUsageTracker, getSessionLlmUsage, and resetSessionLlm
   // Default module tracker records testLlmConnection
   const defaultOk = await testLlmConnection({
     config: { provider: "openai", apiKey: "k", model: "gpt-6-luna" },
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: "OK" } }] }), { status: 200 }),
   });
@@ -1104,6 +1142,7 @@ Deno.test("createLlmSessionUsageTracker, getSessionLlmUsage, and resetSessionLlm
     const res = await testLlmConnection({
       config: { provider: "gemini", apiKey: "k", model: "gemini-4-hydrogen" },
       usageTracker: tracker,
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async () =>
         new Response(
           JSON.stringify({ candidates: [{ content: { parts: [{ text: "OK" }] } }] }),
@@ -1125,12 +1164,14 @@ Deno.test("createLlmSessionUsageTracker, getSessionLlmUsage, and resetSessionLlm
   await testLlmConnection({
     config: { provider: "openai", apiKey: "k", model: "gpt-5-nano" },
     usageTracker: tracker,
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 }),
   });
   await testLlmConnection({
     config: { provider: "openai", apiKey: "k", model: "gpt-5-nano" },
     usageTracker: tracker,
+    requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 }),
   });
@@ -1154,6 +1195,7 @@ Deno.test("executeLlmRequest detects canonical 429/529/402 and structured rate-l
       config: { provider: "gemini", apiKey: "k", model: "gemini-4-hydrogen" },
       prompt: "Neon fox",
       usageTracker: tracker,
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async () =>
         new Response(JSON.stringify({ error: { message: "Quota hit" } }), {
           status: 429,
@@ -1254,6 +1296,7 @@ Deno.test("executeLlmRequest detects canonical 429/529/402 and structured rate-l
     const res = await testLlmConnection({
       config: tc.config,
       usageTracker: tracker,
+      requestPacer: NO_PAUSE_PACER,
       fetchFn: async () => new Response(JSON.stringify(tc.body), { status: tc.status, headers }),
     });
     assert.equal(res.ok, false, tc.label);
@@ -1266,4 +1309,304 @@ Deno.test("executeLlmRequest detects canonical 429/529/402 and structured rate-l
     }
     assert.equal(tracker.getSnapshot().byModel[0].rateLimited, 1, tc.label);
   }
+});
+
+Deno.test("createLlmRequestPacer enforces minimum cooldown, handles boundaries, abort, clock jumps, and config sanitization", async () => {
+  assert.equal(MIN_LLM_REQUEST_PAUSE_MS, 1500);
+
+  let now = 1000;
+  /** @type {number[]} */
+  const sleeps = [];
+  const pacer = createLlmRequestPacer({
+    nowFn: () => now,
+    sleepFn: async (ms) => {
+      sleeps.push(ms);
+      now += ms;
+    },
+  });
+
+  // First request does not pause
+  assert.equal(await pacer.waitBeforeRequest(), true);
+  assert.deepEqual(sleeps, []);
+
+  // Immediate next request after response waits full 1500ms
+  pacer.markResponseReceived();
+  assert.equal(await pacer.waitBeforeRequest(), true);
+  assert.deepEqual(sleeps, [1500]);
+  assert.equal(now, 2500);
+
+  // Partial elapsed time (600ms) pauses only remaining 900ms
+  pacer.markResponseReceived();
+  now += 600;
+  assert.equal(await pacer.waitBeforeRequest(), true);
+  assert.deepEqual(sleeps, [1500, 900]);
+  assert.equal(now, 4000);
+
+  // Elapsed time at/above boundary does not pause
+  pacer.markResponseReceived();
+  now += 1500;
+  assert.equal(await pacer.waitBeforeRequest(), true);
+  pacer.markResponseReceived();
+  now += 2500;
+  assert.equal(await pacer.waitBeforeRequest(), true);
+  assert.deepEqual(sleeps, [1500, 900]);
+
+  // Backwards clock jump clamps elapsed to 0 and pauses at most minPauseMs
+  pacer.markResponseReceived();
+  now -= 500;
+  assert.equal(await pacer.waitBeforeRequest(), true);
+  assert.deepEqual(sleeps, [1500, 900, 1500]);
+  assert.equal(await pacer.waitBeforeRequest(), true);
+  assert.deepEqual(sleeps, [1500, 900, 1500]);
+
+  // Large backwards clock jump exceeding minPauseMs pauses only once
+  {
+    let clock = 20000;
+    /** @type {number[]} */
+    const jumpSleeps = [];
+    const jumpPacer = createLlmRequestPacer({
+      nowFn: () => clock,
+      sleepFn: async (ms) => {
+        jumpSleeps.push(ms);
+        clock += ms;
+      },
+    });
+    jumpPacer.markResponseReceived();
+    clock -= 10000;
+    assert.equal(await jumpPacer.waitBeforeRequest(), true);
+    assert.deepEqual(jumpSleeps, [1500]);
+  }
+
+  // reset() clears cooldown
+  pacer.markResponseReceived();
+  pacer.reset();
+  assert.equal(await pacer.waitBeforeRequest(), true);
+  assert.deepEqual(sleeps, [1500, 900, 1500]);
+
+  // Already-aborted signal returns false without sleeping
+  pacer.markResponseReceived();
+  const preAborted = new AbortController();
+  preAborted.abort();
+  assert.equal(await pacer.waitBeforeRequest(preAborted.signal), false);
+  assert.deepEqual(sleeps, [1500, 900, 1500]);
+
+  // Negative minPauseMs clamps to 0; NaN and undefined fall back to 1500
+  const clampedSleeps = [];
+  const negativePacer = createLlmRequestPacer({
+    minPauseMs: -250,
+    nowFn: () => now,
+    sleepFn: async (ms) => {
+      clampedSleeps.push(ms);
+    },
+  });
+  negativePacer.markResponseReceived();
+  assert.equal(await negativePacer.waitBeforeRequest(), true);
+  assert.deepEqual(clampedSleeps, []);
+
+  for (const rawPause of [Number.NaN, undefined]) {
+    let clock = 0;
+    const fallbackSleeps = [];
+    const fallbackPacer = createLlmRequestPacer({
+      minPauseMs: rawPause,
+      nowFn: () => clock,
+      sleepFn: async (ms) => {
+        fallbackSleeps.push(ms);
+        clock += ms;
+      },
+    });
+    fallbackPacer.markResponseReceived();
+    assert.equal(await fallbackPacer.waitBeforeRequest(), true);
+    assert.deepEqual(fallbackSleeps, [1500]);
+  }
+
+  // Aborting during real defaultSleep resolves promptly and clears timer
+  const realPacer = createLlmRequestPacer({ minPauseMs: 60000 });
+  realPacer.markResponseReceived();
+  const ac = new AbortController();
+  const waitPromise = realPacer.waitBeforeRequest(ac.signal);
+  queueMicrotask(() => ac.abort());
+  assert.equal(await waitPromise, false);
+});
+
+Deno.test("generateShader enforces 1.5s pauses across refine, generate, repairs, soft fallback, CONFIG_ERROR, abort, and reset", async () => {
+  const baseCfg = { provider: "openai", apiKey: "test-key" };
+  const brief = "Geometric cyan fox emblem with smooth breathing rim glow.";
+
+  // Full chain: refine -> generate -> repair #1 -> repair #2
+  {
+    let now = 0;
+    /** @type {number[]} */
+    const sleeps = [];
+    /** @type {number[]} */
+    const requestStarts = [];
+    const responseDurations = [400, 800, 800, 300];
+    const responseTexts = [brief, VALID_SHADER, VALID_SHADER, VALID_SHADER];
+    let callIdx = 0;
+    const pacer = createLlmRequestPacer({
+      nowFn: () => now,
+      sleepFn: async (ms) => {
+        sleeps.push(ms);
+        now += ms;
+      },
+    });
+    const fetchFn = async () => {
+      const idx = callIdx++;
+      requestStarts.push(now);
+      now += responseDurations[idx];
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: responseTexts[idx] } }] }),
+        { status: 200 },
+      );
+    };
+
+    const genRes = await generateShader({
+      config: baseCfg,
+      prompt: "Neon fox",
+      requestPacer: pacer,
+      fetchFn,
+    });
+    assert.equal(genRes.ok, true);
+
+    // Simulate 250ms local compile time before repair #1
+    now += 250;
+    const repair1 = await generateShader({
+      config: baseCfg,
+      prompt: "Neon fox",
+      refinedPrompt: brief,
+      repairContext: {
+        brokenGlsl: "#version 300 es\nvoid main(){}",
+        compilerError: "error 1",
+        attempt: 1,
+      },
+      requestPacer: pacer,
+      fetchFn,
+    });
+    assert.equal(repair1.ok, true);
+
+    // Simulate 100ms local compile time before repair #2
+    now += 100;
+    const repair2 = await generateShader({
+      config: baseCfg,
+      prompt: "Neon fox",
+      refinedPrompt: brief,
+      repairContext: {
+        brokenGlsl: "#version 300 es\nvoid main(){}",
+        compilerError: "error 2",
+        attempt: 2,
+      },
+      requestPacer: pacer,
+      fetchFn,
+    });
+    assert.equal(repair2.ok, true);
+
+    assert.deepEqual(requestStarts, [0, 1900, 4200, 6500]);
+    assert.deepEqual(sleeps, [1500, 1250, 1400]);
+  }
+
+  // Soft Stage 1 fallback (EMPTY_RESPONSE) still pauses 1500ms before Stage 2
+  {
+    let now = 0;
+    /** @type {number[]} */
+    const sleeps = [];
+    let calls = 0;
+    const pacer = createLlmRequestPacer({
+      nowFn: () => now,
+      sleepFn: async (ms) => {
+        sleeps.push(ms);
+        now += ms;
+      },
+    });
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Neon fox",
+      requestPacer: pacer,
+      fetchFn: async () => {
+        calls++;
+        const text = calls === 1 ? "" : VALID_SHADER;
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(calls, 2);
+    assert.deepEqual(sleeps, [1500]);
+  }
+
+  // CONFIG_ERROR returns immediately without waiting or marking a response timestamp
+  {
+    let now = 0;
+    /** @type {number[]} */
+    const sleeps = [];
+    const pacer = createLlmRequestPacer({
+      nowFn: () => now,
+      sleepFn: async (ms) => {
+        sleeps.push(ms);
+        now += ms;
+      },
+    });
+    const missingKeyRes = await generateShader({
+      config: { provider: "openai", apiKey: "" },
+      prompt: "Neon fox",
+      requestPacer: pacer,
+      fetchFn: async () => new Response("{}", { status: 200 }),
+    });
+    assert.equal(missingKeyRes.ok, false);
+    if (!missingKeyRes.ok) assert.equal(missingKeyRes.code, "CONFIG_ERROR");
+
+    const nextRes = await testLlmConnection({
+      config: baseCfg,
+      requestPacer: pacer,
+      fetchFn: async () =>
+        new Response(JSON.stringify({ choices: [{ message: { content: "OK" } }] }), {
+          status: 200,
+        }),
+    });
+    assert.equal(nextRes.ok, true);
+    assert.deepEqual(sleeps, []);
+  }
+
+  // Aborting during pause between Stage 1 and Stage 2 stops before Stage 2
+  {
+    let now = 0;
+    let calls = 0;
+    const ac = new AbortController();
+    const tracker = createLlmSessionUsageTracker();
+    const pacer = createLlmRequestPacer({
+      nowFn: () => now,
+      sleepFn: async (ms) => {
+        now += ms;
+        ac.abort();
+      },
+    });
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Neon fox",
+      signal: ac.signal,
+      usageTracker: tracker,
+      requestPacer: pacer,
+      fetchFn: async () => {
+        calls++;
+        return new Response(JSON.stringify({ choices: [{ message: { content: brief } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) assert.equal(res.code, "ABORTED");
+    assert.equal(calls, 1);
+    assert.equal(tracker.getSnapshot().totalRequests, 1);
+  }
+
+  // resetLlmRequestPacer clears default module-level pacer state cleanly
+  resetLlmRequestPacer();
+  const quickRes = await testLlmConnection({
+    config: baseCfg,
+    fetchFn: async () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: "OK" } }] }), {
+        status: 200,
+      }),
+  });
+  assert.equal(quickRes.ok, true);
+  resetLlmRequestPacer();
 });

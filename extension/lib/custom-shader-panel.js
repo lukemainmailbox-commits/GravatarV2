@@ -902,6 +902,9 @@ export function createCustomShaderPanel(options) {
   let rateLimitContext = null;
   let promptDraft = record.prompt || "";
   let promotedRequestId = "";
+  let activeRequestId = genState.requestId || "";
+  let inFlightPromotionRequestId = "";
+  let requestSeq = 0;
   let destroyed = false;
   /** @type {Array<() => void>} */
   const cleanups = [];
@@ -998,117 +1001,195 @@ export function createCustomShaderPanel(options) {
     if (!candidateGlsl) {
       return { ok: false, error: "WebGL2 preview engine is unavailable." };
     }
-
-    const compileRes = compileShader(candidateGlsl);
-    if (compileRes.ok) {
-      promotedRequestId = requestId;
-      rateLimitContext = null;
-      const compiledGlsl = getCompiledShader() || candidateGlsl;
-      const prevGlsl = record.glsl && record.glsl !== compiledGlsl
-        ? record.glsl
-        : record.previousGlsl;
-      const title = deriveTitleFromPrompt(promptText);
-      const now = Date.now();
-      record = await saveRecord({
-        glsl: compiledGlsl,
-        previousGlsl: prevGlsl,
-        prompt: promptText,
-        title,
-        updatedAt: now,
-        status: "ready",
-      });
-      genState = await saveGenState({
-        status: "idle",
-        requestId: "",
-        attempt: 0,
-        error: "",
-        candidateGlsl: "",
-        prompt: promptText,
-      });
-      await onShaderActivated({ prompt: promptText, title, updatedAt: now, glsl: compiledGlsl });
-      showError("");
-      notifySync();
-      if (el.genStatusEl) {
-        el.genStatusEl.textContent = "Custom shader compiled and applied live!";
-      }
+    if (destroyed) {
+      return { ok: false, error: "Custom shader panel is destroyed." };
+    }
+    if (requestId && promotedRequestId === requestId) {
       return { ok: true };
     }
-
-    const compilerError = compileRes.error || "WebGL2 GLSL compilation failed.";
-    if (attempt < 2) {
-      genState = {
-        ...genState,
-        status: "repairing",
-        attempt: attempt + 1,
-        error: compilerError,
-      };
-      notifySync();
-      if (el.genStatusEl) {
-        el.genStatusEl.textContent = `Shader compile error — repairing (${attempt + 1}/2)...`;
-      }
-      const repairResp = await requestRepair({
-        requestId: `${requestId}-r${attempt + 1}`,
-        prompt: promptText,
-        brokenGlsl: candidateGlsl,
-        compilerError,
-        attempt: attempt + 1,
-        refinedPrompt,
-      });
-      if (destroyed) {
-        return { ok: false, error: compilerError };
-      }
-      if (repairResp?.ok && repairResp.glsl) {
-        const nextRefined = typeof repairResp.refinedPrompt === "string" && repairResp.refinedPrompt
-          ? repairResp.refinedPrompt
-          : refinedPrompt;
-        return await compileAndPromoteCandidate(
-          repairResp.glsl,
-          promptText,
-          requestId,
-          attempt + 1,
-          nextRefined,
-        );
-      }
-      const isRateLimit = repairResp?.code === "RATE_LIMIT" || repairResp?.limitReached === true;
-      let repairErr = repairResp?.error || compilerError;
-      if (isRateLimit) {
-        const promptInfo = formatRateLimitPrompt(repairResp, llmConfig);
-        rateLimitContext = {
-          provider: promptInfo.provider,
-          model: promptInfo.model,
-          suggestedModel: promptInfo.suggestedModel,
-        };
-        repairErr = promptInfo.message;
-      } else {
-        rateLimitContext = null;
-      }
-      compileShader(record.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER);
-      genState = await saveGenState({
-        status: "error",
-        requestId,
-        attempt: attempt + 1,
-        error: repairErr,
-        candidateGlsl: "",
-        prompt: promptText,
-      });
-      showError(repairErr);
-      notifySync();
-      return { ok: false, error: repairErr };
+    if (requestId && inFlightPromotionRequestId === requestId) {
+      return { ok: true };
+    }
+    if (requestId && activeRequestId && activeRequestId !== requestId) {
+      return { ok: false, error: "Superseded by a newer generation request." };
+    }
+    if (requestId && !activeRequestId) {
+      activeRequestId = requestId;
+    }
+    if (requestId) {
+      inFlightPromotionRequestId = requestId;
     }
 
-    compileShader(record.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER);
-    const hardFailMsg = `Shader failed to compile after 2 repair attempts: ${compilerError}`;
-    genState = await saveGenState({
-      status: "error",
-      requestId,
-      attempt,
-      error: hardFailMsg,
-      candidateGlsl: "",
-      prompt: promptText,
-    });
-    showError(hardFailMsg);
-    notifySync();
-    return { ok: false, error: hardFailMsg };
+    const isStale = () => destroyed || Boolean(requestId && activeRequestId !== requestId);
+
+    async function runCompileAttempt(
+      glslToCompile,
+      currentPrompt,
+      currentRequestId,
+      currentAttempt,
+      currentRefinedPrompt,
+    ) {
+      if (isStale()) {
+        return { ok: false, error: "Superseded by a newer generation request." };
+      }
+
+      const compileRes = compileShader(glslToCompile);
+      if (compileRes.ok) {
+        const compiledGlsl = getCompiledShader() || glslToCompile;
+        const prevGlsl = record.glsl && record.glsl !== compiledGlsl
+          ? record.glsl
+          : record.previousGlsl;
+        const title = deriveTitleFromPrompt(currentPrompt);
+        const now = Date.now();
+        const savedRecord = await saveRecord({
+          glsl: compiledGlsl,
+          previousGlsl: prevGlsl,
+          prompt: currentPrompt,
+          title,
+          updatedAt: now,
+          status: "ready",
+        });
+        if (isStale()) {
+          return { ok: false, error: "Superseded by a newer generation request." };
+        }
+        promotedRequestId = currentRequestId;
+        rateLimitContext = null;
+        record = savedRecord;
+
+        const savedGenState = await saveGenState({
+          status: "idle",
+          requestId: "",
+          attempt: 0,
+          error: "",
+          candidateGlsl: "",
+          prompt: currentPrompt,
+        });
+        if (isStale()) {
+          return { ok: false, error: "Superseded by a newer generation request." };
+        }
+        genState = savedGenState;
+
+        await onShaderActivated({
+          prompt: currentPrompt,
+          title,
+          updatedAt: now,
+          glsl: compiledGlsl,
+        });
+        if (isStale()) {
+          return { ok: false, error: "Superseded by a newer generation request." };
+        }
+        showError("");
+        notifySync();
+        if (el.genStatusEl) {
+          el.genStatusEl.textContent = "Custom shader compiled and applied live!";
+        }
+        return { ok: true };
+      }
+
+      const compilerError = compileRes.error || "WebGL2 GLSL compilation failed.";
+      if (currentAttempt < 2) {
+        genState = {
+          ...genState,
+          status: "repairing",
+          attempt: currentAttempt + 1,
+          error: compilerError,
+        };
+        notifySync();
+        if (el.genStatusEl) {
+          el.genStatusEl.textContent = `Shader compile error — repairing (${
+            currentAttempt + 1
+          }/2)...`;
+        }
+        const repairResp = await requestRepair({
+          requestId: `${currentRequestId}-r${currentAttempt + 1}`,
+          prompt: currentPrompt,
+          brokenGlsl: glslToCompile,
+          compilerError,
+          attempt: currentAttempt + 1,
+          refinedPrompt: currentRefinedPrompt,
+        });
+        if (isStale()) {
+          return { ok: false, error: "Superseded by a newer generation request." };
+        }
+        if (repairResp?.ok && repairResp.glsl) {
+          const nextRefined = typeof repairResp.refinedPrompt === "string" &&
+              repairResp.refinedPrompt
+            ? repairResp.refinedPrompt
+            : currentRefinedPrompt;
+          return await runCompileAttempt(
+            repairResp.glsl,
+            currentPrompt,
+            currentRequestId,
+            currentAttempt + 1,
+            nextRefined,
+          );
+        }
+        const isRateLimit = repairResp?.code === "RATE_LIMIT" || repairResp?.limitReached === true;
+        let repairErr = repairResp?.error || compilerError;
+        if (isRateLimit) {
+          const promptInfo = formatRateLimitPrompt(repairResp, llmConfig);
+          rateLimitContext = {
+            provider: promptInfo.provider,
+            model: promptInfo.model,
+            suggestedModel: promptInfo.suggestedModel,
+          };
+          repairErr = promptInfo.message;
+        } else {
+          rateLimitContext = null;
+        }
+        compileShader(record.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER);
+        const savedErrState = await saveGenState({
+          status: "error",
+          requestId: currentRequestId,
+          attempt: currentAttempt + 1,
+          error: repairErr,
+          candidateGlsl: "",
+          prompt: currentPrompt,
+        });
+        if (isStale()) {
+          return { ok: false, error: "Superseded by a newer generation request." };
+        }
+        genState = savedErrState;
+        showError(repairErr);
+        notifySync();
+        return { ok: false, error: repairErr };
+      }
+
+      compileShader(record.glsl || DEFAULT_CUSTOM_FRAGMENT_SHADER);
+      const hardFailMsg = `Shader failed to compile after 2 repair attempts: ${compilerError}`;
+      const savedHardFailState = await saveGenState({
+        status: "error",
+        requestId: currentRequestId,
+        attempt: currentAttempt,
+        error: hardFailMsg,
+        candidateGlsl: "",
+        prompt: currentPrompt,
+      });
+      if (isStale()) {
+        return { ok: false, error: "Superseded by a newer generation request." };
+      }
+      genState = savedHardFailState;
+      showError(hardFailMsg);
+      notifySync();
+      return { ok: false, error: hardFailMsg };
+    }
+
+    try {
+      return await runCompileAttempt(
+        candidateGlsl,
+        promptText,
+        requestId,
+        attempt,
+        refinedPrompt,
+      );
+    } finally {
+      if (requestId && inFlightPromotionRequestId === requestId) {
+        inFlightPromotionRequestId = "";
+      }
+      if (requestId && activeRequestId === requestId) {
+        activeRequestId = "";
+      }
+    }
   }
 
   listen(el.promptEl, "input", () => {
@@ -1165,7 +1246,8 @@ export function createCustomShaderPanel(options) {
       return;
     }
 
-    const requestId = `gen-${Date.now()}`;
+    const requestId = `gen-${Date.now()}-${++requestSeq}`;
+    activeRequestId = requestId;
     genState = {
       status: "refining",
       requestId,
@@ -1181,10 +1263,11 @@ export function createCustomShaderPanel(options) {
     try {
       resp = await requestGenerate({ requestId, prompt: promptText });
     } catch (err) {
-      if (destroyed) return;
+      if (destroyed || activeRequestId !== requestId) return;
       const msg = err && typeof err === "object" && "message" in err
         ? String(err.message)
         : "Background worker communication failed.";
+      activeRequestId = "";
       genState = { ...genState, status: "error", error: msg };
       showError(msg);
       notifySync();
@@ -1192,8 +1275,11 @@ export function createCustomShaderPanel(options) {
     }
 
     if (destroyed) return;
+    if (promotedRequestId === requestId || inFlightPromotionRequestId === requestId) return;
+    if (activeRequestId !== requestId) return;
 
     if (!resp) {
+      activeRequestId = "";
       genState = { ...genState, status: "error", error: unavailableWorkerText };
       showError(unavailableWorkerText);
       notifySync();
@@ -1207,6 +1293,7 @@ export function createCustomShaderPanel(options) {
     }
 
     if (resp.code === "ABORTED") {
+      activeRequestId = "";
       genState = { ...EMPTY_GEN_STATE };
       notifySync();
       return;
@@ -1225,12 +1312,14 @@ export function createCustomShaderPanel(options) {
     } else {
       rateLimitContext = null;
     }
+    activeRequestId = "";
     genState = { ...genState, status: "error", error: errMsg };
     showError(errMsg);
     notifySync();
   });
 
   listen(el.cancelBtn, "click", async () => {
+    activeRequestId = "";
     await requestCancel();
     if (destroyed) return;
     genState = await saveGenState({ ...EMPTY_GEN_STATE });
@@ -1300,16 +1389,26 @@ export function createCustomShaderPanel(options) {
   });
 
   listen(el.resetGlslBtn, "click", async () => {
+    if (destroyed) return;
     showError("");
     compileShader("");
+    const now = Date.now();
     record = await saveRecord({
       glsl: "",
       previousGlsl: record.glsl || record.previousGlsl,
-      prompt: promptDraft,
+      prompt: "",
       title: "",
-      updatedAt: Date.now(),
+      updatedAt: now,
       status: "empty",
     });
+    if (destroyed) return;
+    await onShaderActivated({
+      prompt: "",
+      title: "",
+      updatedAt: now,
+      glsl: "",
+    });
+    if (destroyed) return;
     if (el.glslEditorEl) {
       el.glslEditorEl.value = DEFAULT_CUSTOM_FRAGMENT_SHADER;
     }
@@ -1333,6 +1432,13 @@ export function createCustomShaderPanel(options) {
     getGenState: () => ({ ...genState }),
     setGenState: (next) => {
       genState = { ...EMPTY_GEN_STATE, ...(next ?? {}) };
+      if (genState.status === "refining" || genState.status === "generating") {
+        if (genState.requestId) activeRequestId = genState.requestId;
+      } else if (genState.status === "ready") {
+        if (!activeRequestId && genState.requestId) activeRequestId = genState.requestId;
+      } else if (genState.status === "idle" && !genState.requestId) {
+        activeRequestId = "";
+      }
     },
     getLlmConfig: () => llmConfig,
     setLlmConfig: (next) => {

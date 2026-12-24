@@ -317,6 +317,24 @@ function createTrackStream(StreamCtor, tracks) {
   }));
 }
 
+function isSandboxDocument(doc) {
+  if (!doc) return false;
+  try {
+    if (doc.documentElement?.getAttribute?.("data-shader-avatar-app") === "true") {
+      return true;
+    }
+    if (
+      typeof doc.querySelector === "function" &&
+      doc.querySelector('meta[name="shader-avatar-sandbox"][content="true"]')
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 /**
  * Installs a virtual camera + microphone avatar bridge on `mediaDevices`.
  *
@@ -1074,7 +1092,7 @@ export function createAvatarMediaBridge(options) {
     const baseDevices = rawEnumerateDevices ? await rawEnumerateDevices() : [];
     const list = Array.isArray(baseDevices) ? [...baseDevices] : [];
 
-    if (!settings.enabled) {
+    if (!settings.enabled || isSandboxDocument(doc)) {
       return list;
     }
 
@@ -1131,6 +1149,9 @@ export function createAvatarMediaBridge(options) {
    * @returns {Promise<MediaStream>}
    */
   async function getUserMedia(constraints = {}) {
+    if (isSandboxDocument(doc)) {
+      return rawGetUserMedia(constraints);
+    }
     const interceptVideo = shouldInterceptVideo(constraints, settings);
     const interceptAudio = shouldInterceptAudio(constraints, settings);
 

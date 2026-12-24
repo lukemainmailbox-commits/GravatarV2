@@ -56,6 +56,22 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  */
 
 /**
+ * Options for {@link createLlmRequestPacer}.
+ * @typedef {Object} LlmRequestPacerOptions
+ * @property {number} [minPauseMs=1500] - Minimum pause in ms between a received response and the next request.
+ * @property {() => number} [nowFn=Date.now] - Clock function override for testing.
+ * @property {(ms: number, signal?: AbortSignal | null) => Promise<void>} [sleepFn] - Sleep function override for testing.
+ */
+
+/**
+ * Inter-request pacing handle enforcing a minimum cooldown after each response.
+ * @typedef {Object} LlmRequestPacer
+ * @property {(signal?: AbortSignal | null) => Promise<boolean>} waitBeforeRequest - Waits until the cooldown elapses; returns false if aborted.
+ * @property {() => void} markResponseReceived - Records the timestamp when a response finishes arriving.
+ * @property {() => void} reset - Clears the stored last-response timestamp.
+ */
+
+/**
  * Default metadata and endpoint settings for a supported LLM provider.
  * @typedef {Object} LlmProviderMeta
  * @property {LlmProviderId} id - Provider key.
@@ -106,6 +122,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
  * @property {LlmSessionUsageTracker} [usageTracker] - Optional usage tracker override.
+ * @property {LlmRequestPacer} [requestPacer] - Optional inter-request pacer override.
  */
 
 /**
@@ -129,6 +146,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
  * @property {LlmSessionUsageTracker} [usageTracker] - Optional usage tracker override.
+ * @property {LlmRequestPacer} [requestPacer] - Optional inter-request pacer override.
  */
 
 /**
@@ -147,6 +165,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=15000] - Request timeout in milliseconds.
  * @property {LlmSessionUsageTracker} [usageTracker] - Optional usage tracker override.
+ * @property {LlmRequestPacer} [requestPacer] - Optional inter-request pacer override.
  */
 
 /**
@@ -162,6 +181,12 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @type {string}
  */
 export const CUSTOM_MODEL_OPTION_VALUE = "__custom__";
+
+/**
+ * Minimum cooldown (ms) between receiving an LLM response and sending the next request.
+ * @type {number}
+ */
+export const MIN_LLM_REQUEST_PAUSE_MS = 1500;
 
 /**
  * Registry of supported LLM providers and their default endpoints/models.
@@ -542,6 +567,82 @@ export function resetSessionLlmUsage() {
   defaultSessionUsageTracker.reset();
 }
 
+function defaultSleep(ms, signal) {
+  if (ms <= 0 || signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timerId);
+      resolve();
+    };
+    const timerId = setTimeout(() => {
+      signal?.removeEventListener?.("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener?.("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * Creates a pacer enforcing a minimum pause between receiving one LLM response
+ * and sending the next request.
+ *
+ * @param {LlmRequestPacerOptions} [options={}]
+ * @returns {LlmRequestPacer}
+ */
+export function createLlmRequestPacer(options = {}) {
+  const pauseMs = typeof options?.minPauseMs === "number" && Number.isFinite(options.minPauseMs)
+    ? Math.max(0, options.minPauseMs)
+    : MIN_LLM_REQUEST_PAUSE_MS;
+  const nowFn = typeof options?.nowFn === "function" ? options.nowFn : Date.now;
+  const sleepFn = typeof options?.sleepFn === "function" ? options.sleepFn : defaultSleep;
+  /** @type {number | null} */
+  let lastResponseAt = null;
+
+  async function waitBeforeRequest(signal = null) {
+    if (signal?.aborted) return false;
+    if (pauseMs <= 0) return true;
+
+    while (lastResponseAt !== null) {
+      const beforeWait = nowFn();
+      if (beforeWait < lastResponseAt) {
+        lastResponseAt = beforeWait;
+      }
+      const observedResponseAt = lastResponseAt;
+      const elapsed = beforeWait - observedResponseAt;
+      const remaining = pauseMs - elapsed;
+      if (remaining <= 0) break;
+
+      await sleepFn(remaining, signal);
+      if (signal?.aborted) return false;
+      // Avoid spinning if a fake sleepFn does not advance nowFn.
+      if (lastResponseAt === observedResponseAt && nowFn() <= beforeWait) break;
+    }
+
+    return !signal?.aborted;
+  }
+
+  function markResponseReceived() {
+    lastResponseAt = nowFn();
+  }
+
+  function reset() {
+    lastResponseAt = null;
+  }
+
+  return { waitBeforeRequest, markResponseReceived, reset };
+}
+
+const defaultRequestPacer = createLlmRequestPacer();
+
+/**
+ * Clears the default module-level LLM request cooldown timestamp.
+ *
+ * @returns {void}
+ */
+export function resetLlmRequestPacer() {
+  defaultRequestPacer.reset();
+}
+
 const LEGACY_MODEL_MIGRATIONS = Object.freeze({
   gemini: Object.freeze({
     "gemini-2.5-flash": "gemini-3.5-flash-lite",
@@ -829,6 +930,7 @@ async function executeLlmRequest({
   temperature = undefined,
   thinkingLevel = undefined,
   usageTracker = defaultSessionUsageTracker,
+  requestPacer = defaultRequestPacer,
 }) {
   if (typeof fetchFn !== "function") {
     return { ok: false, code: "NETWORK", error: "fetch API is unavailable." };
@@ -838,6 +940,11 @@ async function executeLlmRequest({
   const tracker = usageTracker && typeof usageTracker.record === "function"
     ? usageTracker
     : defaultSessionUsageTracker;
+  const pacer = requestPacer &&
+      typeof requestPacer.waitBeforeRequest === "function" &&
+      typeof requestPacer.markResponseReceived === "function"
+    ? requestPacer
+    : defaultRequestPacer;
   let req;
   try {
     req = buildProviderRequest(cleanConfig, messages, { maxTokens, temperature, thinkingLevel });
@@ -851,6 +958,15 @@ async function executeLlmRequest({
     return { ok: false, code, error: msg };
   }
 
+  if (signal?.aborted) {
+    return { ok: false, code: "ABORTED", error: "Generation cancelled." };
+  }
+
+  const canProceed = await pacer.waitBeforeRequest(signal);
+  if (!canProceed || signal?.aborted) {
+    return { ok: false, code: "ABORTED", error: "Generation cancelled." };
+  }
+
   const controller = new AbortController();
   let timedOut = false;
   let externalAborted = Boolean(signal?.aborted);
@@ -859,13 +975,8 @@ async function executeLlmRequest({
     controller.abort();
   };
 
-  if (signal) {
-    if (signal.aborted) {
-      return { ok: false, code: "ABORTED", error: "Generation cancelled." };
-    }
-    if (typeof signal.addEventListener === "function") {
-      signal.addEventListener("abort", onExternalAbort, { once: true });
-    }
+  if (signal && typeof signal.addEventListener === "function") {
+    signal.addEventListener("abort", onExternalAbort, { once: true });
   }
 
   const timerId = setTimeout(() => {
@@ -880,6 +991,7 @@ async function executeLlmRequest({
     });
 
     const rawBody = await res.text();
+    pacer.markResponseReceived();
     let data = null;
     if (rawBody) {
       try {
@@ -1005,6 +1117,7 @@ export async function refineShaderPrompt({
   fetchFn = globalThis.fetch,
   timeoutMs = 45000,
   usageTracker = defaultSessionUsageTracker,
+  requestPacer = defaultRequestPacer,
 }) {
   const safePrompt = sanitizePromptDescription(prompt);
   if (!safePrompt) {
@@ -1026,6 +1139,7 @@ export async function refineShaderPrompt({
     temperature: 0.65,
     thinkingLevel: isGemini ? "LOW" : undefined,
     usageTracker,
+    requestPacer,
   });
 
   if (!response.ok) {
@@ -1061,6 +1175,7 @@ export async function generateShader({
   fetchFn = globalThis.fetch,
   timeoutMs = 45000,
   usageTracker = defaultSessionUsageTracker,
+  requestPacer = defaultRequestPacer,
 }) {
   const safePrompt = sanitizePromptDescription(prompt);
   if (!safePrompt && !repairContext) {
@@ -1082,6 +1197,7 @@ export async function generateShader({
       fetchFn,
       timeoutMs,
       usageTracker,
+      requestPacer,
     });
 
     if (signal?.aborted) {
@@ -1122,6 +1238,7 @@ export async function generateShader({
     maxTokens: 8192,
     thinkingLevel: isGemini ? "MEDIUM" : undefined,
     usageTracker,
+    requestPacer,
   });
 
   if (!response.ok) {
@@ -1159,6 +1276,7 @@ export async function testLlmConnection({
   fetchFn = globalThis.fetch,
   timeoutMs = 15000,
   usageTracker = defaultSessionUsageTracker,
+  requestPacer = defaultRequestPacer,
 }) {
   const isGemini = sanitizeLlmConfig(config).provider === "gemini";
   const res = await executeLlmRequest({
@@ -1173,6 +1291,7 @@ export async function testLlmConnection({
     maxTokens: 256,
     thinkingLevel: isGemini ? "LOW" : undefined,
     usageTracker,
+    requestPacer,
   });
   if (!res.ok) {
     return res;
