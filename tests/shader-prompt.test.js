@@ -115,12 +115,29 @@ Deno.test("SPT-2: PROMPT_REFINEMENT_SYSTEM_PROMPT and buildRefinementMessages", 
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /front-facing and non-revolving/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /mask/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /other avatars may rotate/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /animal\/mammal 2D\/3D SDFs/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /always audio-reactive/i);
   assert.match(
     PROMPT_REFINEMENT_SYSTEM_PROMPT,
-    /move any mouth SDF with microphone sound so it talks/i,
+    /freely animate whole form,\s*motion,\s*color,\s*and glow to microphone sound/i,
   );
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /animate other suitable SDF parts to sound/i);
+  assert.match(
+    PROMPT_REFINEMENT_SYSTEM_PROMPT,
+    /if mouth,\s*nose,\s*or eye SDFs exist,\s*move ALL of them/i,
+  );
+  assert.match(
+    PROMPT_REFINEMENT_SYSTEM_PROMPT,
+    /talking mouth,\s*reactive nose\/eyes\/brows\/ears\/whiskers/i,
+  );
+  assert.equal(/animal\/mammal 2D\/3D SDFs/i.test(PROMPT_REFINEMENT_SYSTEM_PROMPT), false);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /facial feature SDFs/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /for any animal\/mammal\/character/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /full complete facial features/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /eyes,\s*nose,\s*mouth/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /brows,\s*ears,\s*snout\/beak/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /jaw\/cheeks,\s*whiskers\/horns as fitting/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /even if unmentioned/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /high contrast/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /clearly visible/i);
 
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /smooth continuous motion/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, />3 Hz flashing/i);
@@ -328,8 +345,31 @@ Deno.test("SPT-3: SHADER_SYSTEM_PROMPT visuals, framing, color, motion, audio, p
   assert.match(SHADER_SYSTEM_PROMPT, /animal\/mammal head masks.*front-facing/i);
   assert.match(SHADER_SYSTEM_PROMPT, /non-revolving/i);
   assert.match(SHADER_SYSTEM_PROMPT, /ignore u_angles\.x yaw/i);
-  assert.match(SHADER_SYSTEM_PROMPT, /mouth SDF with vocal envelope to talk/i);
-  assert.match(SHADER_SYSTEM_PROMPT, /reactive parts/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /ALWAYS audio-reactive/i);
+  assert.match(
+    SHADER_SYSTEM_PROMPT,
+    /drive whole-avatar geometry,\s*motion,\s*glow,\s*and color freely/i,
+  );
+  assert.match(SHADER_SYSTEM_PROMPT, /not only 1-2 features/i);
+  assert.match(
+    SHADER_SYSTEM_PROMPT,
+    /if mouth,\s*nose,\s*or eye SDFs exist,\s*move ALL with mic audio/i,
+  );
+  assert.match(
+    SHADER_SYSTEM_PROMPT,
+    /mouth talking,\s*nose pulsing\/twitching,\s*eyes\/brows\/ears\/whiskers reacting/i,
+  );
+  assert.equal(/animal\/mammal\/character SDFs:\s*drive mouth/i.test(SHADER_SYSTEM_PROMPT), false);
+  assert.match(SHADER_SYSTEM_PROMPT, /facial feature SDFs/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /for any animal\/mammal\/character/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /model full complete facial features/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /eyes,\s*nose,\s*mouth/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /brows,\s*ears,\s*snout\/beak/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /jaw\/cheeks,\s*whiskers\/horns as fitting/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /even if unmentioned/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /high-contrast distinct materials/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /dark cavities\/outlines/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /clearly visible/i);
 });
 
 Deno.test("SPT-3: SHADER_SYSTEM_PROMPT privacy-first 3-state camera contract", () => {
