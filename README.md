@@ -309,8 +309,8 @@ deno lint
 # Run the full unit and contract test suite
 deno test --allow-read
 
-# Type-check JSDoc annotations across src/
-deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js
+# Type-check JSDoc annotations across src/ and scripts/
+deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js
 
 # Inspect generated JSDoc API reference
 deno doc src/audio-analysis.js src/audio-capture.js src/audio-gpu.js src/camera-capture.js src/camera-gpu.js src/pwa-register.js src/avatar-engine.js src/avatar-media-bridge.js src/avatar-settings.js src/shaders/avatar-shaders.js src/shaders/custom-shader-validator.js src/llm/shader-prompt.js src/llm/shader-llm-client.js src/extension/webext-api.js src/extension/popup-controller.js
@@ -318,7 +318,7 @@ deno doc src/audio-analysis.js src/audio-capture.js src/audio-gpu.js src/camera-
 
 ### Local Git Hooks (Pre-Push)
 
-Enable the version-controlled `pre-push` hook once per clone so every push runs `deno fmt --check`, `deno lint`, `./build.sh`, and `./test.sh --check` in order and aborts if any step exits non-zero:
+Enable the version-controlled `pre-push` hook once per clone so every push runs `deno fmt --check`, `deno lint`, `./build.sh`, `deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js`, and `./test.sh` (`deno test --allow-read`) in order—matching `.github/workflows/pr-checks.yml`—and aborts if any step exits non-zero:
 
 ```bash
 ./setup-hooks.sh             # Configure core.hooksPath=.githooks and ensure executable bit

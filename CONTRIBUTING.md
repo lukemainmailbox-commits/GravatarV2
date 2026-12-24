@@ -25,7 +25,7 @@ By participating in this project, you agree to abide by the [Code of Conduct](./
    ```bash
    ./setup-hooks.sh
    ```
-   This configures `core.hooksPath=.githooks` so every push runs formatting, linting, the build, and the test suite automatically.
+   This configures `core.hooksPath=.githooks` so every push runs formatting, linting, the build, type-checking, and the test suite automatically.
 3. **Run the local web app / PWA:**
    ```bash
    ./run.sh
