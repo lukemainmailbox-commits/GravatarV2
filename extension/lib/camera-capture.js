@@ -1,10 +1,3 @@
-/**
- * @fileoverview Dependency-injected webcam capture controller for optional live
- * video input (`getUserMedia`), including camera device enumeration, hidden
- * `<video>` lifecycle management, and clean resource teardown.
- * @module camera-capture
- */
-
 import { DEFAULT_VIDEO_CONSTRAINTS } from "./camera-gpu.js";
 export { DEFAULT_VIDEO_CONSTRAINTS };
 
@@ -170,7 +163,7 @@ export function createCameraCaptureController(options = {}) {
     }
     try {
       const all = await mediaDevices.enumerateDevices();
-      devices = all.filter((d) => d.kind === "videoinput");
+      devices = all.filter((d) => d.kind === "videoinput" && d.deviceId !== "shader-avatar-cam");
       onDevicesChange(devices);
     } catch {
       // Ignore device enumeration errors in restricted contexts

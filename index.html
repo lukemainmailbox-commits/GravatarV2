@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-shader-avatar-app="true">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -9,6 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Shader Avatar" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="shader-avatar-sandbox" content="true" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/icon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png" />
@@ -372,7 +373,7 @@
             </div>
             <div id="llm-model-custom-row" class="llm-field-row" hidden>
               <label for="llm-model">Custom Model ID</label>
-              <input id="llm-model" type="text" placeholder="gemini-4-hydrogen" />
+              <input id="llm-model" type="text" placeholder="gemini-3.5-flash-lite" />
             </div>
             <div class="llm-field-row">
               <label for="llm-api-key">API Key</label>
@@ -974,6 +975,9 @@
       const opts = [defaultOpt];
 
       devices.forEach((dev, idx) => {
+        if (!dev || dev.deviceId === "shader-avatar-mic" || dev.deviceId === "shader-avatar-cam") {
+          return;
+        }
         const opt = document.createElement("option");
         opt.value = dev.deviceId;
         opt.textContent = dev.label || `Audio Input ${idx + 1}`;
@@ -1056,6 +1060,9 @@
       const opts = [defaultOpt];
 
       devices.forEach((dev, idx) => {
+        if (!dev || dev.deviceId === "shader-avatar-cam" || dev.deviceId === "shader-avatar-mic") {
+          return;
+        }
         const opt = document.createElement("option");
         opt.value = dev.deviceId;
         opt.textContent = dev.label || `Camera ${idx + 1}`;

@@ -56,6 +56,22 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  */
 
 /**
+ * Options for {@link createLlmRequestPacer}.
+ * @typedef {Object} LlmRequestPacerOptions
+ * @property {number} [minPauseMs=1500] - Minimum pause in ms between a received response and the next request.
+ * @property {() => number} [nowFn=Date.now] - Clock function override for testing.
+ * @property {(ms: number, signal?: AbortSignal | null) => Promise<void>} [sleepFn] - Sleep function override for testing.
+ */
+
+/**
+ * Inter-request pacing handle enforcing a minimum cooldown after each response.
+ * @typedef {Object} LlmRequestPacer
+ * @property {(signal?: AbortSignal | null) => Promise<boolean>} waitBeforeRequest - Waits until the cooldown elapses; returns false if aborted.
+ * @property {() => void} markResponseReceived - Records the timestamp when a response finishes arriving.
+ * @property {() => void} reset - Clears the stored last-response timestamp.
+ */
+
+/**
  * Default metadata and endpoint settings for a supported LLM provider.
  * @typedef {Object} LlmProviderMeta
  * @property {LlmProviderId} id - Provider key.
@@ -106,6 +122,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
  * @property {LlmSessionUsageTracker} [usageTracker] - Optional usage tracker override.
+ * @property {LlmRequestPacer} [requestPacer] - Optional inter-request pacer override.
  */
 
 /**
@@ -129,6 +146,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
  * @property {LlmSessionUsageTracker} [usageTracker] - Optional usage tracker override.
+ * @property {LlmRequestPacer} [requestPacer] - Optional inter-request pacer override.
  */
 
 /**
@@ -147,6 +165,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=15000] - Request timeout in milliseconds.
  * @property {LlmSessionUsageTracker} [usageTracker] - Optional usage tracker override.
+ * @property {LlmRequestPacer} [requestPacer] - Optional inter-request pacer override.
  */
 
 /**
@@ -164,6 +183,12 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
 export const CUSTOM_MODEL_OPTION_VALUE = "__custom__";
 
 /**
+ * Minimum cooldown (ms) between receiving an LLM response and sending the next request.
+ * @type {number}
+ */
+export const MIN_LLM_REQUEST_PAUSE_MS = 1500;
+
+/**
  * Registry of supported LLM providers and their default endpoints/models.
  * @type {Readonly<Record<LlmProviderId, Readonly<LlmProviderMeta>>>}
  */
@@ -172,11 +197,11 @@ export const LLM_PROVIDERS = Object.freeze({
     id: "gemini",
     label: "Google Gemini API (Recommended — Free Tier)",
     defaultEndpoint: "https://generativelanguage.googleapis.com/v1beta",
-    defaultModel: "gemini-4-hydrogen",
+    defaultModel: "gemini-3.5-flash-lite",
     models: Object.freeze([
       Object.freeze({
-        id: "gemini-4-hydrogen",
-        label: "gemini-4-hydrogen (Default — Free Tier)",
+        id: "gemini-3.5-flash-lite",
+        label: "gemini-3.5-flash-lite (Default — Ultra-Fast Lite, Free Tier, High Quota)",
         tier: "free",
       }),
       Object.freeze({
@@ -185,8 +210,8 @@ export const LLM_PROVIDERS = Object.freeze({
         tier: "free",
       }),
       Object.freeze({
-        id: "gemini-3.5-flash-lite",
-        label: "gemini-3.5-flash-lite (Ultra-Fast Lite — Free Tier, High Quota)",
+        id: "gemini-4-hydrogen",
+        label: "gemini-4-hydrogen (Higher Demand — Free Tier, Lower Quota)",
         tier: "free",
       }),
       Object.freeze({
@@ -209,7 +234,7 @@ export const LLM_PROVIDERS = Object.freeze({
     keyUrl: "https://aistudio.google.com/app/apikey",
     keyLinkLabel: "Get a free Gemini API key (Google AI Studio)",
     hint:
-      "Free Tier prompts/outputs may be used by Google to improve its products and have rate limits. Alternate free models: gemini-3.8-flash or gemini-3.5-flash-lite.",
+      "Free Tier prompts/outputs may be used by Google to improve its products and have rate limits. Alternate free models: gemini-3.8-flash or gemini-4-hydrogen.",
     hintUrl: "https://aistudio.google.com/rate-limit",
     hintLinkLabel: "View Gemini rate limits",
   }),
@@ -259,17 +284,17 @@ export const LLM_PROVIDERS = Object.freeze({
     id: "anthropic",
     label: "Anthropic Claude",
     defaultEndpoint: "https://api.anthropic.com/v1/messages",
-    defaultModel: "claude-sonnet-5-6",
+    defaultModel: "claude-haiku-5-5",
     models: Object.freeze([
       Object.freeze({
-        id: "claude-sonnet-5-6",
-        label: "claude-sonnet-5-6 (Default — Balanced Speed & Coding)",
-        tier: "balanced",
+        id: "claude-haiku-5-5",
+        label: "claude-haiku-5-5 (Default — Fast, Low-Cost, Retry-Friendly)",
+        tier: "low-cost",
       }),
       Object.freeze({
-        id: "claude-haiku-5-5",
-        label: "claude-haiku-5-5 (Low-Cost — Fast & Retry-Friendly)",
-        tier: "low-cost",
+        id: "claude-sonnet-5-6",
+        label: "claude-sonnet-5-6 (Balanced Speed & Coding)",
+        tier: "balanced",
       }),
       Object.freeze({
         id: "claude-opus-5-6",
@@ -335,8 +360,8 @@ export const LLM_PROVIDERS = Object.freeze({
 /** @type {readonly Readonly<LlmModelOption>[]} */
 const OPENROUTER_MODELS = Object.freeze([
   Object.freeze({
-    id: "google/gemini-4-hydrogen",
-    label: "google/gemini-4-hydrogen (Gemini — Low-Cost / Balanced)",
+    id: "google/gemini-3.5-flash-lite",
+    label: "google/gemini-3.5-flash-lite (Default — Ultra-Fast Lite, Retry-Friendly)",
     tier: "low-cost",
   }),
   Object.freeze({
@@ -353,6 +378,11 @@ const OPENROUTER_MODELS = Object.freeze([
     id: "qwen/qwen3-coder",
     label: "qwen/qwen3-coder (Open-Weight Coding — Low-Cost)",
     tier: "low-cost",
+  }),
+  Object.freeze({
+    id: "google/gemini-4-hydrogen",
+    label: "google/gemini-4-hydrogen (Gemini — Balanced / Higher Demand)",
+    tier: "balanced",
   }),
   Object.freeze({
     id: "anthropic/claude-sonnet-5-6",
@@ -537,20 +567,96 @@ export function resetSessionLlmUsage() {
   defaultSessionUsageTracker.reset();
 }
 
+function defaultSleep(ms, signal) {
+  if (ms <= 0 || signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timerId);
+      resolve();
+    };
+    const timerId = setTimeout(() => {
+      signal?.removeEventListener?.("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener?.("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * Creates a pacer enforcing a minimum pause between receiving one LLM response
+ * and sending the next request.
+ *
+ * @param {LlmRequestPacerOptions} [options={}]
+ * @returns {LlmRequestPacer}
+ */
+export function createLlmRequestPacer(options = {}) {
+  const pauseMs = typeof options?.minPauseMs === "number" && Number.isFinite(options.minPauseMs)
+    ? Math.max(0, options.minPauseMs)
+    : MIN_LLM_REQUEST_PAUSE_MS;
+  const nowFn = typeof options?.nowFn === "function" ? options.nowFn : Date.now;
+  const sleepFn = typeof options?.sleepFn === "function" ? options.sleepFn : defaultSleep;
+  /** @type {number | null} */
+  let lastResponseAt = null;
+
+  async function waitBeforeRequest(signal = null) {
+    if (signal?.aborted) return false;
+    if (pauseMs <= 0) return true;
+
+    while (lastResponseAt !== null) {
+      const beforeWait = nowFn();
+      if (beforeWait < lastResponseAt) {
+        lastResponseAt = beforeWait;
+      }
+      const observedResponseAt = lastResponseAt;
+      const elapsed = beforeWait - observedResponseAt;
+      const remaining = pauseMs - elapsed;
+      if (remaining <= 0) break;
+
+      await sleepFn(remaining, signal);
+      if (signal?.aborted) return false;
+      // Avoid spinning if a fake sleepFn does not advance nowFn.
+      if (lastResponseAt === observedResponseAt && nowFn() <= beforeWait) break;
+    }
+
+    return !signal?.aborted;
+  }
+
+  function markResponseReceived() {
+    lastResponseAt = nowFn();
+  }
+
+  function reset() {
+    lastResponseAt = null;
+  }
+
+  return { waitBeforeRequest, markResponseReceived, reset };
+}
+
+const defaultRequestPacer = createLlmRequestPacer();
+
+/**
+ * Clears the default module-level LLM request cooldown timestamp.
+ *
+ * @returns {void}
+ */
+export function resetLlmRequestPacer() {
+  defaultRequestPacer.reset();
+}
+
 const LEGACY_MODEL_MIGRATIONS = Object.freeze({
   gemini: Object.freeze({
-    "gemini-2.5-flash": "gemini-4-hydrogen",
-    "gemini-2.0-flash": "gemini-4-hydrogen",
-    "gemini-1.5-flash": "gemini-4-hydrogen",
-    "gemini-1.5-pro": "gemini-4-hydrogen",
+    "gemini-2.5-flash": "gemini-3.5-flash-lite",
+    "gemini-2.0-flash": "gemini-3.5-flash-lite",
+    "gemini-1.5-flash": "gemini-3.5-flash-lite",
+    "gemini-1.5-pro": "gemini-3.5-flash-lite",
   }),
   openai: Object.freeze({
     "gpt-4o-mini": "gpt-6-luna",
   }),
   anthropic: Object.freeze({
-    "claude-3-5-sonnet-latest": "claude-sonnet-5-6",
-    "claude-3-5-sonnet-20241022": "claude-sonnet-5-6",
-    "claude-3-5-sonnet-20240620": "claude-sonnet-5-6",
+    "claude-3-5-sonnet-latest": "claude-haiku-5-5",
+    "claude-3-5-sonnet-20241022": "claude-haiku-5-5",
+    "claude-3-5-sonnet-20240620": "claude-haiku-5-5",
   }),
 });
 
@@ -824,6 +930,7 @@ async function executeLlmRequest({
   temperature = undefined,
   thinkingLevel = undefined,
   usageTracker = defaultSessionUsageTracker,
+  requestPacer = defaultRequestPacer,
 }) {
   if (typeof fetchFn !== "function") {
     return { ok: false, code: "NETWORK", error: "fetch API is unavailable." };
@@ -833,6 +940,11 @@ async function executeLlmRequest({
   const tracker = usageTracker && typeof usageTracker.record === "function"
     ? usageTracker
     : defaultSessionUsageTracker;
+  const pacer = requestPacer &&
+      typeof requestPacer.waitBeforeRequest === "function" &&
+      typeof requestPacer.markResponseReceived === "function"
+    ? requestPacer
+    : defaultRequestPacer;
   let req;
   try {
     req = buildProviderRequest(cleanConfig, messages, { maxTokens, temperature, thinkingLevel });
@@ -846,6 +958,15 @@ async function executeLlmRequest({
     return { ok: false, code, error: msg };
   }
 
+  if (signal?.aborted) {
+    return { ok: false, code: "ABORTED", error: "Generation cancelled." };
+  }
+
+  const canProceed = await pacer.waitBeforeRequest(signal);
+  if (!canProceed || signal?.aborted) {
+    return { ok: false, code: "ABORTED", error: "Generation cancelled." };
+  }
+
   const controller = new AbortController();
   let timedOut = false;
   let externalAborted = Boolean(signal?.aborted);
@@ -854,13 +975,8 @@ async function executeLlmRequest({
     controller.abort();
   };
 
-  if (signal) {
-    if (signal.aborted) {
-      return { ok: false, code: "ABORTED", error: "Generation cancelled." };
-    }
-    if (typeof signal.addEventListener === "function") {
-      signal.addEventListener("abort", onExternalAbort, { once: true });
-    }
+  if (signal && typeof signal.addEventListener === "function") {
+    signal.addEventListener("abort", onExternalAbort, { once: true });
   }
 
   const timerId = setTimeout(() => {
@@ -875,6 +991,7 @@ async function executeLlmRequest({
     });
 
     const rawBody = await res.text();
+    pacer.markResponseReceived();
     let data = null;
     if (rawBody) {
       try {
@@ -1000,6 +1117,7 @@ export async function refineShaderPrompt({
   fetchFn = globalThis.fetch,
   timeoutMs = 45000,
   usageTracker = defaultSessionUsageTracker,
+  requestPacer = defaultRequestPacer,
 }) {
   const safePrompt = sanitizePromptDescription(prompt);
   if (!safePrompt) {
@@ -1021,6 +1139,7 @@ export async function refineShaderPrompt({
     temperature: 0.65,
     thinkingLevel: isGemini ? "LOW" : undefined,
     usageTracker,
+    requestPacer,
   });
 
   if (!response.ok) {
@@ -1056,6 +1175,7 @@ export async function generateShader({
   fetchFn = globalThis.fetch,
   timeoutMs = 45000,
   usageTracker = defaultSessionUsageTracker,
+  requestPacer = defaultRequestPacer,
 }) {
   const safePrompt = sanitizePromptDescription(prompt);
   if (!safePrompt && !repairContext) {
@@ -1077,6 +1197,7 @@ export async function generateShader({
       fetchFn,
       timeoutMs,
       usageTracker,
+      requestPacer,
     });
 
     if (signal?.aborted) {
@@ -1117,6 +1238,7 @@ export async function generateShader({
     maxTokens: 8192,
     thinkingLevel: isGemini ? "MEDIUM" : undefined,
     usageTracker,
+    requestPacer,
   });
 
   if (!response.ok) {
@@ -1154,6 +1276,7 @@ export async function testLlmConnection({
   fetchFn = globalThis.fetch,
   timeoutMs = 15000,
   usageTracker = defaultSessionUsageTracker,
+  requestPacer = defaultRequestPacer,
 }) {
   const isGemini = sanitizeLlmConfig(config).provider === "gemini";
   const res = await executeLlmRequest({
@@ -1168,6 +1291,7 @@ export async function testLlmConnection({
     maxTokens: 256,
     thinkingLevel: isGemini ? "LOW" : undefined,
     usageTracker,
+    requestPacer,
   });
   if (!res.ok) {
     return res;

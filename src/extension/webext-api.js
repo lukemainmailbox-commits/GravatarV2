@@ -555,18 +555,18 @@ export function sanitizeCustomShaderRecord(raw) {
 
 const LEGACY_MODEL_MIGRATIONS = Object.freeze({
   gemini: Object.freeze({
-    "gemini-2.5-flash": "gemini-4-hydrogen",
-    "gemini-2.0-flash": "gemini-4-hydrogen",
-    "gemini-1.5-flash": "gemini-4-hydrogen",
-    "gemini-1.5-pro": "gemini-4-hydrogen",
+    "gemini-2.5-flash": "gemini-3.5-flash-lite",
+    "gemini-2.0-flash": "gemini-3.5-flash-lite",
+    "gemini-1.5-flash": "gemini-3.5-flash-lite",
+    "gemini-1.5-pro": "gemini-3.5-flash-lite",
   }),
   openai: Object.freeze({
     "gpt-4o-mini": "gpt-6-luna",
   }),
   anthropic: Object.freeze({
-    "claude-3-5-sonnet-latest": "claude-sonnet-5-6",
-    "claude-3-5-sonnet-20241022": "claude-sonnet-5-6",
-    "claude-3-5-sonnet-20240620": "claude-sonnet-5-6",
+    "claude-3-5-sonnet-latest": "claude-haiku-5-5",
+    "claude-3-5-sonnet-20241022": "claude-haiku-5-5",
+    "claude-3-5-sonnet-20240620": "claude-haiku-5-5",
   }),
 });
 

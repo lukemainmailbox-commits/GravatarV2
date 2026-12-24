@@ -2218,6 +2218,13 @@ function validateCustomGlsl(rawSource) {
   if (/(?:^|\n)\s*#\s*extension\b/i.test(stripped)) {
     return { ok: false, error: "Shader #extension directives are not permitted." };
   }
+  if (/\bdiscard\s*;/.test(stripped)) {
+    return {
+      ok: false,
+      error:
+        "Shader discard; statements are not permitted; write opaque fragColor = vec4(..., 1.0) instead.",
+    };
+  }
   if (
     /\bwhile\s*\(/.test(stripped) || /\bdo\s*\{/.test(stripped) ||
     /\bfor\s*\(\s*;\s*;\s*\)/.test(stripped)
@@ -3724,6 +3731,28 @@ function createAvatarEngine(canvas, options = {}) {
     cameraVideo = video ?? null;
   }
 
+  function clearTargetFbo(fbo) {
+    if (!fbo || typeof gl.clearColor !== "function" || typeof gl.clear !== "function") {
+      return;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.clearColor(0.0, 0.0, 0.0, 0.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+
+  function applyCustomProgram(nextProgram, nextGlsl) {
+    const prevProgram = programs.custom;
+    programs.custom = nextProgram;
+    uCustom = lookupCustomUniforms(nextProgram);
+    activeCustomGlsl = nextGlsl;
+    if (prevProgram) gl.deleteProgram(prevProgram);
+    clearTargetFbo(shaderLayerTarget.fbo);
+    clearTargetFbo(cameraInputTarget.fbo);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    Object.assign(customCam, DEFAULT_CUSTOM_CAMERA);
+    Object.assign(customTarget, DEFAULT_CUSTOM_CAMERA);
+  }
+
   /**
    * Atomically validates, compiles, and swaps the custom fragment shader program,
    * preserving the previously active working program on failure.
@@ -3739,11 +3768,7 @@ function createAvatarEngine(canvas, options = {}) {
     if (!trimmed) {
       try {
         const nextProgram = createProgram(gl, VERTEX_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER);
-        const prevProgram = programs.custom;
-        programs.custom = nextProgram;
-        uCustom = lookupCustomUniforms(nextProgram);
-        activeCustomGlsl = DEFAULT_CUSTOM_FRAGMENT_SHADER;
-        if (prevProgram) gl.deleteProgram(prevProgram);
+        applyCustomProgram(nextProgram, DEFAULT_CUSTOM_FRAGMENT_SHADER);
         return { ok: true, error: null };
       } catch (err) {
         const msg = err && typeof err === "object" && "message" in err
@@ -3768,13 +3793,7 @@ function createAvatarEngine(canvas, options = {}) {
       return { ok: false, error: msg };
     }
 
-    const prevProgram = programs.custom;
-    programs.custom = nextProgram;
-    uCustom = lookupCustomUniforms(nextProgram);
-    activeCustomGlsl = check.glsl;
-    if (prevProgram) {
-      gl.deleteProgram(prevProgram);
-    }
+    applyCustomProgram(nextProgram, check.glsl);
     return { ok: true, error: null };
   }
 
@@ -3974,6 +3993,9 @@ function createAvatarEngine(canvas, options = {}) {
           setSize(camW, camH);
         }
         gl.bindVertexArray(vao);
+        if (typeof gl.disable === "function") {
+          gl.disable(gl.BLEND);
+        }
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.useProgram(programs.cameraPrep);
@@ -4168,6 +4190,9 @@ function createAvatarEngine(canvas, options = {}) {
     });
 
     gl.bindVertexArray(vao);
+    if (typeof gl.disable === "function") {
+      gl.disable(gl.BLEND);
+    }
 
     const customHandlesCamera = settings.shader === "custom" && uCustom.cameraTex !== null;
     const usePostComposite = frameCamera.active && !customHandlesCamera;
@@ -4208,6 +4233,7 @@ function createAvatarEngine(canvas, options = {}) {
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, shaderLayerTarget.fbo);
+      clearTargetFbo(shaderLayerTarget.fbo);
     } else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
@@ -4893,6 +4919,24 @@ function createTrackStream(StreamCtor, tracks) {
     getAudioTracks: () => tracks.filter((t) => t.kind === "audio"),
     addTrack: (t) => tracks.push(t),
   }));
+}
+
+function isSandboxDocument(doc) {
+  if (!doc) return false;
+  try {
+    if (doc.documentElement?.getAttribute?.("data-shader-avatar-app") === "true") {
+      return true;
+    }
+    if (
+      typeof doc.querySelector === "function" &&
+      doc.querySelector('meta[name="shader-avatar-sandbox"][content="true"]')
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 /**
@@ -5652,7 +5696,7 @@ function createAvatarMediaBridge(options) {
     const baseDevices = rawEnumerateDevices ? await rawEnumerateDevices() : [];
     const list = Array.isArray(baseDevices) ? [...baseDevices] : [];
 
-    if (!settings.enabled) {
+    if (!settings.enabled || isSandboxDocument(doc)) {
       return list;
     }
 
@@ -5709,6 +5753,9 @@ function createAvatarMediaBridge(options) {
    * @returns {Promise<MediaStream>}
    */
   async function getUserMedia(constraints = {}) {
+    if (isSandboxDocument(doc)) {
+      return rawGetUserMedia(constraints);
+    }
     const interceptVideo = shouldInterceptVideo(constraints, settings);
     const interceptAudio = shouldInterceptAudio(constraints, settings);
 

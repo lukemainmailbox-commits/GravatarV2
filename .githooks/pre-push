@@ -72,12 +72,20 @@ if [[ "$status" -ne 0 ]]; then
   exit "$status"
 fi
 
-echo "==> [pre-push] Running ./test.sh --check..."
+echo "==> [pre-push] Running deno check..."
 status=0
-"$ROOT_DIR/test.sh" --check || status=$?
+deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js || status=$?
+if [[ "$status" -ne 0 ]]; then
+  echo "Error: pre-push type-check failed (exit $status). Push aborted." >&2
+  exit "$status"
+fi
+
+echo "==> [pre-push] Running ./test.sh..."
+status=0
+"$ROOT_DIR/test.sh" || status=$?
 if [[ "$status" -ne 0 ]]; then
   echo "Error: pre-push tests failed (exit $status). Push aborted." >&2
   exit "$status"
 fi
 
-echo "==> [pre-push] All format, lint, build, and test checks passed."
+echo "==> [pre-push] All format, lint, build, type-check, and test checks passed."

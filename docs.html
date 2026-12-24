@@ -120,18 +120,18 @@
           <p>Tune output resolution (<code>720p</code>, <code>480p</code>, <code>360p</code>) and frame rate (<code>24</code>, <code>30</code>, <code>60 FPS</code>). Click <strong>Fullscreen</strong> or <strong>Device / Tab</strong> (or <strong>Setup &amp; Privacy &rarr; Open Full-Tab Preview</strong>) to open <code>popup.html?standalone=1</code> so OS share pickers and fullscreen mode do not dismiss the action popup.</p>
         </section>
 
-        <section id="custom-ai" class="doc-section" data-doc-section data-keywords="custom ai llm byok free gemini gemini-4-hydrogen openai gpt-6-luna gpt-5-nano gpt-5-mini gpt-6-sol gpt-6-astra anthropic claude claude-sonnet-5-6 claude-haiku claude-opus ollama qwen2.5-coder qwen3-coder deepseek-r1 openrouter rate limit usage repair glsl editor revert validator">
+        <section id="custom-ai" class="doc-section" data-doc-section data-keywords="custom ai llm byok free gemini gemini-3.5-flash-lite gemini-3.8-flash gemini-4-hydrogen openai gpt-6-luna gpt-5-nano gpt-5-mini gpt-6-sol gpt-6-astra anthropic claude claude-sonnet-5-6 claude-haiku claude-opus ollama qwen2.5-coder qwen3-coder deepseek-r1 openrouter rate limit usage repair glsl editor revert validator">
           <h2>Custom AI (BYOK / Local Ollama GLSL Generation)</h2>
           <p>Describe any avatar in plain English (up to 500 characters) or pick a starter prompt chip in the <strong>Custom</strong> tab on the <a href="./index.html#custom">web live demo</a> or inside the extension popup to generate a real-time WebGL2 GLSL ES 3.00 fragment shader.</p>
           <h3>Quick Start: Free Google Gemini BYOK</h3>
           <ol>
             <li>Create a free API key in <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> (no credit card required).</li>
             <li>On the <strong>Web Live Demo</strong> (<code>index.html#custom</code>), expand <strong>LLM Setup (Free Gemini BYOK / Local Ollama)</strong> below the status line and paste your key (kept strictly in tab memory and cleared on <strong>Clear API Key</strong> or reload).</li>
-            <li>In the <strong>Browser Extension</strong>, open <strong>Setup &amp; Privacy</strong>, keep <strong>Google Gemini API (Recommended &mdash; Free Tier)</strong> selected (default <code>gemini-4-hydrogen</code>), paste your key, and click <strong>Save &amp; Grant Host Access</strong>.</li>
+            <li>In the <strong>Browser Extension</strong>, open <strong>Setup &amp; Privacy</strong>, keep <strong>Google Gemini API (Recommended &mdash; Free Tier)</strong> selected (default <code>gemini-3.5-flash-lite</code>), paste your key, and click <strong>Save &amp; Grant Host Access</strong>.</li>
             <li>Click <strong>Test Connection</strong> to verify access, then enter a description and click <strong>Generate Avatar</strong>.</li>
           </ol>
           <p class="inline-note">
-            <strong>Gemini Free Tier Privacy &amp; Rate Limits:</strong> Prompts and generated shader outputs on Google&rsquo;s free tier may be used to improve Google products, and free-tier requests are rate-limited (see <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Google AI Studio rate limits</a>). You can also switch to <code>gemini-3.8-flash</code> or <code>gemini-3.5-flash-lite</code>. Stored retired model IDs (<code>gemini-2.5-flash</code>, <code>gemini-2.0-flash</code>, <code>gemini-1.5-flash</code>, <code>gemini-1.5-pro</code>, <code>gpt-4o-mini</code>, and Claude 3.5 Sonnet IDs) auto-migrate to the current defaults.
+            <strong>Gemini Free Tier Privacy &amp; Rate Limits:</strong> Prompts and generated shader outputs on Google&rsquo;s free tier may be used to improve Google products, and free-tier requests are rate-limited (see <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Google AI Studio rate limits</a>). You can also switch to <code>gemini-3.8-flash</code> or <code>gemini-4-hydrogen</code>. Stored retired model IDs (<code>gemini-2.5-flash</code>, <code>gemini-2.0-flash</code>, <code>gemini-1.5-flash</code>, <code>gemini-1.5-pro</code>, <code>gpt-4o-mini</code>, and Claude 3.5 Sonnet IDs) auto-migrate to the current defaults.
           </p>
           <h3>Supported Providers &amp; Tiered Model Presets</h3>
           <p>Both the web live demo and extension options include an endpoint-specific <strong>Model</strong> dropdown with curated free, local, low-cost (retry-friendly), balanced, and flagship tiers plus a <strong>Custom model&hellip;</strong> option to type any model ID manually. Under <strong>OpenAI-Compatible / Ollama / Proxy</strong>, entering an <code>openrouter.ai</code> endpoint automatically switches the dropdown to OpenRouter presets.</p>
@@ -149,8 +149,8 @@
                 <tr>
                   <td><strong>Google Gemini API</strong> (Recommended)</td>
                   <td><code>https://generativelanguage.googleapis.com/v1beta</code></td>
-                  <td><code>gemini-4-hydrogen</code></td>
-                  <td><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> &middot; Free tier: <code>gemini-4-hydrogen</code>, <code>gemini-3.8-flash</code>, <code>gemini-3.5-flash-lite</code>. Also <code>gemini-4-neon</code> (balanced) and <code>gemini-4-carbon</code> (flagship).</td>
+                  <td><code>gemini-3.5-flash-lite</code></td>
+                  <td><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> &middot; Free tier: <code>gemini-3.5-flash-lite</code>, <code>gemini-3.8-flash</code>, <code>gemini-4-hydrogen</code>. Also <code>gemini-4-neon</code> (balanced) and <code>gemini-4-carbon</code> (flagship).</td>
                 </tr>
                 <tr>
                   <td><strong>OpenAI</strong></td>
@@ -161,14 +161,14 @@
                 <tr>
                   <td><strong>Anthropic Claude</strong></td>
                   <td><code>https://api.anthropic.com/v1/messages</code></td>
-                  <td><code>claude-sonnet-5-6</code></td>
-                  <td><a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">Anthropic Console</a> &middot; Balanced: <code>claude-sonnet-5-6</code>; low-cost: <code>claude-haiku-5-5</code>; flagship: <code>claude-opus-5-6</code>. Uses direct browser access header.</td>
+                  <td><code>claude-haiku-5-5</code></td>
+                  <td><a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">Anthropic Console</a> &middot; Low-cost: <code>claude-haiku-5-5</code>; balanced: <code>claude-sonnet-5-6</code>; flagship: <code>claude-opus-5-6</code>. Uses direct browser access header.</td>
                 </tr>
                 <tr>
                   <td><strong>OpenAI-Compatible / Ollama / Proxy</strong></td>
                   <td><code>http://localhost:11434/v1</code></td>
                   <td><code>qwen2.5-coder</code></td>
-                  <td><a href="https://ollama.com/library/qwen2.5-coder" target="_blank" rel="noopener noreferrer">Ollama library</a> &middot; Free local: <code>qwen2.5-coder</code>, <code>qwen2.5-coder:14b</code>, <code>qwen3-coder:30b</code>, <code>deepseek-r1:8b</code>, <code>llama3.1</code>. OpenRouter endpoints swap to <code>google/gemini-4-hydrogen</code>, <code>openai/gpt-6-luna</code>, <code>anthropic/claude-haiku-5-5</code>, <code>qwen/qwen3-coder</code>, <code>anthropic/claude-sonnet-5-6</code>, and <code>openai/gpt-6-sol</code>.</td>
+                  <td><a href="https://ollama.com/library/qwen2.5-coder" target="_blank" rel="noopener noreferrer">Ollama library</a> &middot; Free local: <code>qwen2.5-coder</code>, <code>qwen2.5-coder:14b</code>, <code>qwen3-coder:30b</code>, <code>deepseek-r1:8b</code>, <code>llama3.1</code>. OpenRouter endpoints swap to <code>google/gemini-3.5-flash-lite</code>, <code>openai/gpt-6-luna</code>, <code>anthropic/claude-haiku-5-5</code>, <code>qwen/qwen3-coder</code>, <code>google/gemini-4-hydrogen</code>, <code>anthropic/claude-sonnet-5-6</code>, and <code>openai/gpt-6-sol</code>.</td>
                 </tr>
               </tbody>
             </table>

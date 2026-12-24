@@ -117,6 +117,8 @@ Deno.test("GitHub issue forms and pull request template have required structure 
     const token of [
       "## Summary",
       "## Checklist",
+      "Used pre-push githooks",
+      ".githooks/pre-push",
       "deno fmt --check",
       "deno lint",
       "./build.sh",

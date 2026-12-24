@@ -2030,3 +2030,192 @@ Deno.test("bridge.getStatus() exposes paused, gates audioReactiveRunning, propag
 
   await bridge.uninstall();
 });
+
+Deno.test("createAvatarMediaBridge lazily bypasses interception on sandbox documents and keeps intercepting non-sandbox or minimal docs", async () => {
+  function setupBridge(doc) {
+    let rawGetUserMediaCalls = 0;
+    let engineCalls = 0;
+    let pipelineCalls = 0;
+    const rawCamTrack = makeFakeTrack("video", "raw-cam");
+    const rawMicTrack = makeFakeTrack("audio", "raw-mic");
+    const mediaDevices = {
+      async enumerateDevices() {
+        return [{ deviceId: "hw-cam", kind: "videoinput", label: "Built-in Camera" }];
+      },
+      async getUserMedia(constraints) {
+        rawGetUserMediaCalls++;
+        const tracks = [];
+        if (constraints.video) tracks.push(rawCamTrack);
+        if (constraints.audio) tracks.push(rawMicTrack);
+        return makeFakeStream(tracks);
+      },
+    };
+    const bridge = createAvatarMediaBridge({
+      mediaDevices: /** @type {any} */ (mediaDevices),
+      doc: /** @type {any} */ (doc),
+      createCanvasElement: () => ({ width: 0, height: 0 }),
+      createVideoElement: () => ({
+        muted: false,
+        playsInline: false,
+        autoplay: false,
+        srcObject: null,
+        play: async () => {},
+        pause: () => {},
+      }),
+      MediaStreamClass: /** @type {any} */ (function (tracks) {
+        return makeFakeStream(tracks);
+      }),
+      createEngine() {
+        engineCalls++;
+        const outTrack = makeFakeTrack("video", "avatar-vid");
+        return /** @type {any} */ ({
+          setSettings() {},
+          setAudioReader() {},
+          setCameraVideo() {},
+          start() {},
+          captureStream: () => makeFakeStream([outTrack]),
+          dispose() {},
+        });
+      },
+      createAudioPipeline(stream, opts) {
+        pipelineCalls++;
+        const outTrack = makeFakeTrack("audio", "avatar-aud");
+        return /** @type {any} */ ({
+          mode: opts.mode,
+          setMode: (m) => m,
+          setBypass() {},
+          isMuted: () => false,
+          isDisposed: () => false,
+          getContextState: () => "running",
+          readSamples: () => null,
+          getOutputTrack: () => outTrack,
+          async dispose() {
+            for (const t of stream.getTracks()) t.stop();
+          },
+        });
+      },
+    });
+    return {
+      bridge,
+      mediaDevices,
+      rawCamTrack,
+      rawMicTrack,
+      counts: () => ({ rawGetUserMediaCalls, engineCalls, pipelineCalls }),
+    };
+  }
+
+  // Happy path: data-shader-avatar-app="true" on documentElement
+  {
+    const env = setupBridge({
+      documentElement: {
+        getAttribute: (name) => (name === "data-shader-avatar-app" ? "true" : null),
+      },
+      querySelector: () => null,
+    });
+    const devices = await env.mediaDevices.enumerateDevices();
+    assert.equal(devices.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), false);
+    assert.equal(devices.some((d) => d.deviceId === VIRTUAL_MIC_ID), false);
+
+    const stream = await env.mediaDevices.getUserMedia({ video: true, audio: true });
+    assert.equal(env.counts().engineCalls, 0);
+    assert.equal(env.counts().pipelineCalls, 0);
+    assert.equal(env.counts().rawGetUserMediaCalls, 1);
+    assert.strictEqual(stream.getVideoTracks()[0], env.rawCamTrack);
+    assert.strictEqual(stream.getAudioTracks()[0], env.rawMicTrack);
+    await env.bridge.uninstall();
+  }
+
+  // Happy path: <meta name="shader-avatar-sandbox" content="true">
+  {
+    const env = setupBridge({
+      documentElement: { getAttribute: () => null },
+      querySelector: (sel) =>
+        sel === 'meta[name="shader-avatar-sandbox"][content="true"]' ? {} : null,
+    });
+    const devices = await env.mediaDevices.enumerateDevices();
+    assert.equal(devices.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), false);
+    assert.equal(devices.some((d) => d.deviceId === VIRTUAL_MIC_ID), false);
+
+    await env.mediaDevices.getUserMedia({ video: true, audio: true });
+    assert.equal(env.counts().engineCalls, 0);
+    assert.equal(env.counts().pipelineCalls, 0);
+    assert.equal(env.counts().rawGetUserMediaCalls, 1);
+    await env.bridge.uninstall();
+  }
+
+  // Happy path: lazy evaluation after document_start when attr/meta appear later
+  {
+    let appAttr = null;
+    const docAttr = {
+      documentElement: {
+        getAttribute: (name) => (name === "data-shader-avatar-app" ? appAttr : null),
+      },
+      querySelector: () => null,
+    };
+    const envAttr = setupBridge(docAttr);
+    appAttr = "true";
+    const devicesAttr = await envAttr.mediaDevices.enumerateDevices();
+    assert.equal(devicesAttr.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), false);
+    await envAttr.mediaDevices.getUserMedia({ video: true, audio: true });
+    assert.equal(envAttr.counts().engineCalls, 0);
+    assert.equal(envAttr.counts().pipelineCalls, 0);
+    await envAttr.bridge.uninstall();
+
+    let metaPresent = false;
+    const docMeta = {
+      documentElement: { getAttribute: () => null },
+      querySelector: (sel) =>
+        metaPresent && sel === 'meta[name="shader-avatar-sandbox"][content="true"]' ? {} : null,
+    };
+    const envMeta = setupBridge(docMeta);
+    metaPresent = true;
+    const devicesMeta = await envMeta.mediaDevices.enumerateDevices();
+    assert.equal(devicesMeta.some((d) => d.deviceId === VIRTUAL_MIC_ID), false);
+    await envMeta.mediaDevices.getUserMedia({ video: true, audio: true });
+    assert.equal(envMeta.counts().engineCalls, 0);
+    assert.equal(envMeta.counts().pipelineCalls, 0);
+    await envMeta.bridge.uninstall();
+  }
+
+  // Sad / boundary paths: non-sandbox, null, minimal {}, and throwing querySelector still intercept
+  for (
+    const doc of [
+      {
+        documentElement: { getAttribute: () => null },
+        querySelector: () => null,
+      },
+      null,
+      {},
+      {
+        documentElement: { getAttribute: () => null },
+        querySelector() {
+          throw new Error("querySelector blocked");
+        },
+      },
+    ]
+  ) {
+    const env = setupBridge(doc);
+    const devices = await env.mediaDevices.enumerateDevices();
+    assert.equal(devices.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), true);
+    assert.equal(devices.some((d) => d.deviceId === VIRTUAL_MIC_ID), true);
+
+    await env.mediaDevices.getUserMedia({ video: true, audio: true });
+    assert.equal(env.counts().engineCalls, 1);
+    assert.equal(env.counts().pipelineCalls, 1);
+    await env.bridge.uninstall();
+  }
+});
+
+Deno.test("index.html declares sandbox markers and filters virtual avatar devices from pickers", async () => {
+  const html = await Deno.readTextFile(new URL("../index.html", import.meta.url));
+  assert.match(html, /<html\s+lang="en"\s+data-shader-avatar-app="true">/);
+  assert.match(html, /<meta\s+name="shader-avatar-sandbox"\s+content="true"\s*\/?>/);
+  assert.match(
+    html,
+    /function\s+populateDeviceDropdown\(devices\)\s*\{[\s\S]*?shader-avatar-mic/,
+  );
+  assert.match(
+    html,
+    /function\s+populateCameraDropdown\(devices\)\s*\{[\s\S]*?shader-avatar-cam/,
+  );
+});

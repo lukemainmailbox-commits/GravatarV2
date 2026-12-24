@@ -379,6 +379,28 @@ export function createAvatarEngine(canvas, options = {}) {
     cameraVideo = video ?? null;
   }
 
+  function clearTargetFbo(fbo) {
+    if (!fbo || typeof gl.clearColor !== "function" || typeof gl.clear !== "function") {
+      return;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.clearColor(0.0, 0.0, 0.0, 0.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+
+  function applyCustomProgram(nextProgram, nextGlsl) {
+    const prevProgram = programs.custom;
+    programs.custom = nextProgram;
+    uCustom = lookupCustomUniforms(nextProgram);
+    activeCustomGlsl = nextGlsl;
+    if (prevProgram) gl.deleteProgram(prevProgram);
+    clearTargetFbo(shaderLayerTarget.fbo);
+    clearTargetFbo(cameraInputTarget.fbo);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    Object.assign(customCam, DEFAULT_CUSTOM_CAMERA);
+    Object.assign(customTarget, DEFAULT_CUSTOM_CAMERA);
+  }
+
   /**
    * Atomically validates, compiles, and swaps the custom fragment shader program,
    * preserving the previously active working program on failure.
@@ -394,11 +416,7 @@ export function createAvatarEngine(canvas, options = {}) {
     if (!trimmed) {
       try {
         const nextProgram = createProgram(gl, VERTEX_SHADER, DEFAULT_CUSTOM_FRAGMENT_SHADER);
-        const prevProgram = programs.custom;
-        programs.custom = nextProgram;
-        uCustom = lookupCustomUniforms(nextProgram);
-        activeCustomGlsl = DEFAULT_CUSTOM_FRAGMENT_SHADER;
-        if (prevProgram) gl.deleteProgram(prevProgram);
+        applyCustomProgram(nextProgram, DEFAULT_CUSTOM_FRAGMENT_SHADER);
         return { ok: true, error: null };
       } catch (err) {
         const msg = err && typeof err === "object" && "message" in err
@@ -423,13 +441,7 @@ export function createAvatarEngine(canvas, options = {}) {
       return { ok: false, error: msg };
     }
 
-    const prevProgram = programs.custom;
-    programs.custom = nextProgram;
-    uCustom = lookupCustomUniforms(nextProgram);
-    activeCustomGlsl = check.glsl;
-    if (prevProgram) {
-      gl.deleteProgram(prevProgram);
-    }
+    applyCustomProgram(nextProgram, check.glsl);
     return { ok: true, error: null };
   }
 
@@ -629,6 +641,9 @@ export function createAvatarEngine(canvas, options = {}) {
           setSize(camW, camH);
         }
         gl.bindVertexArray(vao);
+        if (typeof gl.disable === "function") {
+          gl.disable(gl.BLEND);
+        }
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.useProgram(programs.cameraPrep);
@@ -823,6 +838,9 @@ export function createAvatarEngine(canvas, options = {}) {
     });
 
     gl.bindVertexArray(vao);
+    if (typeof gl.disable === "function") {
+      gl.disable(gl.BLEND);
+    }
 
     const customHandlesCamera = settings.shader === "custom" && uCustom.cameraTex !== null;
     const usePostComposite = frameCamera.active && !customHandlesCamera;
@@ -863,6 +881,7 @@ export function createAvatarEngine(canvas, options = {}) {
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, shaderLayerTarget.fbo);
+      clearTargetFbo(shaderLayerTarget.fbo);
     } else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   CAMERA_PREP_FRAGMENT_SHADER,
+  DEFAULT_CUSTOM_CAMERA,
   DEFAULT_HORIZON_CAMERA,
   HORIZON_FRAGMENT_SHADER,
 } from "../src/shaders/avatar-shaders.js";
@@ -22,6 +23,8 @@ function createFakeWebGL2Canvas(options = {}) {
   const deletedPrograms = [];
   const deletedTextures = [];
   const deletedFramebuffers = [];
+  const createdFramebuffers = [];
+  const disableCalls = [];
   const clearCalls = [];
   const drawCalls = [];
   let lastClearColor = null;
@@ -54,6 +57,7 @@ function createFakeWebGL2Canvas(options = {}) {
     FRAMEBUFFER: 0x8d40,
     COLOR_ATTACHMENT0: 0x8ce0,
     COLOR_BUFFER_BIT: 0x4000,
+    BLEND: 0x0be2,
     TRIANGLES: 0x0004,
 
     createShader: (type) => ({ id: nextId++, type, source: "" }),
@@ -145,7 +149,11 @@ function createFakeWebGL2Canvas(options = {}) {
     generateMipmap(target) {
       generateMipmapCalls.push(target);
     },
-    createFramebuffer: () => ({ id: nextId++ }),
+    createFramebuffer() {
+      const fbo = { id: nextId++ };
+      createdFramebuffers.push(fbo);
+      return fbo;
+    },
     bindFramebuffer(_target, fbo) {
       currentFramebuffer = fbo ?? null;
     },
@@ -153,11 +161,19 @@ function createFakeWebGL2Canvas(options = {}) {
     deleteFramebuffer(fbo) {
       deletedFramebuffers.push(fbo);
     },
+    disable(cap) {
+      disableCalls.push(cap);
+    },
     clearColor(r, g, b, a) {
       lastClearColor = [r, g, b, a];
     },
     clear(mask) {
-      clearCalls.push({ mask, fbo: currentFramebuffer, color: lastClearColor });
+      clearCalls.push({
+        mask,
+        fbo: currentFramebuffer,
+        color: lastClearColor,
+        drawCountAtClear: drawCalls.length,
+      });
     },
     viewport() {},
     drawArrays() {
@@ -259,9 +275,12 @@ function createFakeWebGL2Canvas(options = {}) {
     deletedPrograms,
     deletedTextures,
     deletedFramebuffers,
+    createdFramebuffers,
+    disableCalls,
     clearCalls,
     drawCalls,
     getCurrentProgram: () => currentProgram,
+    getCurrentFramebuffer: () => currentFramebuffer,
   };
 }
 
@@ -1402,5 +1421,161 @@ Deno.test("per-shader audioReactive and cameraEnabled gate polling, compositing,
   assert.equal(clearUploads.length, 1);
   assert.deepEqual(Array.from(clearUploads[0][8]), [0, 0, 0, 255]);
 
+  engine.dispose();
+});
+
+Deno.test("usePostComposite clears shaderLayerTarget.fbo to transparent black before drawing and disables gl.BLEND", () => {
+  const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+  const proceduralGlsl = `#version 300 es
+precision highp float;
+uniform vec2 u_resolution;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(0.2, 0.4, 0.9, 1.0);
+}`;
+
+  const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+    initialSettings: {
+      shader: "custom",
+      camera: { enabled: true, blur: false, mirror: false, opacity: 0.7 },
+    },
+    initialCustomShader: proceduralGlsl,
+    cameraVideo: { readyState: 4, videoWidth: 640, videoHeight: 480 },
+    doc: null,
+  });
+
+  env.clearCalls.length = 0;
+  env.disableCalls.length = 0;
+
+  engine.renderFrame(1000);
+
+  assert.ok(env.disableCalls.includes(env.gl.BLEND), "renderFrame must disable gl.BLEND");
+  const layerClear = env.clearCalls.find((c) => c.fbo === env.createdFramebuffers[0]);
+  assert.ok(layerClear, "usePostComposite must clear shaderLayerTarget.fbo before drawing");
+  assert.equal(layerClear.mask, env.gl.COLOR_BUFFER_BIT);
+  assert.deepEqual(layerClear.color, [0, 0, 0, 0]);
+  assert.equal(layerClear.drawCountAtClear, 0, "FBO clear must happen before shader draw");
+
+  engine.dispose();
+});
+
+Deno.test("setCustomShader clears offscreen FBOs, restores null framebuffer, and resets custom camera only on successful swap", () => {
+  const env = createFakeWebGL2Canvas();
+  const validGlslA = `#version 300 es
+precision highp float;
+uniform vec2 u_angles;
+uniform float u_distance;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(u_angles.x, u_angles.y, u_distance, 1.0);
+}`;
+  const validGlslB = validGlslA.replace("1.0);", "0.9);");
+
+  const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+    initialSettings: { shader: "custom" },
+    doc: null,
+  });
+
+  // Move custom camera away from defaults
+  engine.setDragging(true);
+  engine.orbitBy(120, 80);
+  engine.zoomBy(1.5);
+  for (let i = 0; i < 40; i++) engine.renderFrame(1000 + i * 50);
+  const movedAngles = [...env.uniformValues.get("u_angles")];
+  const movedDistance = env.uniformValues.get("u_distance");
+  assert.notDeepEqual(movedAngles, [DEFAULT_CUSTOM_CAMERA.yaw, DEFAULT_CUSTOM_CAMERA.pitch]);
+  assert.notEqual(movedDistance, DEFAULT_CUSTOM_CAMERA.distance);
+
+  const assertCameraUnchanged = () => {
+    const angles = env.uniformValues.get("u_angles");
+    assert.ok(Math.abs(angles[0] - movedAngles[0]) < 1e-6);
+    assert.ok(Math.abs(angles[1] - movedAngles[1]) < 1e-6);
+    assert.ok(Math.abs(env.uniformValues.get("u_distance") - movedDistance) < 1e-6);
+  };
+
+  // Sad path: static validation failure must not clear FBOs or reset camera
+  const clearsBeforeFail = env.clearCalls.length;
+  assert.equal(engine.setCustomShader("void main() {}").ok, false);
+  assert.equal(env.clearCalls.length, clearsBeforeFail);
+  engine.renderFrame(3100);
+  assertCameraUnchanged();
+
+  // Sad path: GPU compile failure must not clear FBOs or reset camera
+  env.setCompileSuccess(false, "ERROR: compile failed");
+  assert.equal(engine.setCustomShader(validGlslB).ok, false);
+  assert.equal(env.clearCalls.length, clearsBeforeFail);
+  engine.renderFrame(3150);
+  assertCameraUnchanged();
+  env.setCompileSuccess(true);
+
+  // Happy path: valid custom shader clears both offscreen FBOs, binds null, resets camera
+  const clearsBeforeSwap = env.clearCalls.length;
+  assert.equal(engine.setCustomShader(validGlslA).ok, true);
+  const swapClears = env.clearCalls.slice(clearsBeforeSwap);
+  assert.equal(swapClears.length, 2);
+  assert.equal(swapClears[0].fbo, env.createdFramebuffers[0]);
+  assert.deepEqual(swapClears[0].color, [0, 0, 0, 0]);
+  assert.equal(swapClears[0].mask, env.gl.COLOR_BUFFER_BIT);
+  assert.equal(swapClears[1].fbo, env.createdFramebuffers[1]);
+  assert.deepEqual(swapClears[1].color, [0, 0, 0, 0]);
+  assert.equal(swapClears[1].mask, env.gl.COLOR_BUFFER_BIT);
+  assert.equal(env.getCurrentFramebuffer(), null);
+
+  engine.renderFrame(3200);
+  assert.deepEqual(env.uniformValues.get("u_angles"), [
+    DEFAULT_CUSTOM_CAMERA.yaw,
+    DEFAULT_CUSTOM_CAMERA.pitch,
+  ]);
+  assert.equal(env.uniformValues.get("u_distance"), DEFAULT_CUSTOM_CAMERA.distance);
+
+  // Move camera again and verify empty reset clears both FBOs and resets camera
+  engine.orbitBy(100, -60);
+  engine.zoomBy(0.75);
+  for (let i = 0; i < 40; i++) engine.renderFrame(3250 + i * 50);
+  const clearsBeforeReset = env.clearCalls.length;
+  assert.equal(engine.setCustomShader("").ok, true);
+  const resetClears = env.clearCalls.slice(clearsBeforeReset);
+  assert.equal(resetClears.length, 2);
+  assert.equal(resetClears[0].fbo, env.createdFramebuffers[0]);
+  assert.equal(resetClears[1].fbo, env.createdFramebuffers[1]);
+  assert.equal(env.getCurrentFramebuffer(), null);
+
+  engine.renderFrame(5300);
+  assert.deepEqual(env.uniformValues.get("u_angles"), [
+    DEFAULT_CUSTOM_CAMERA.yaw,
+    DEFAULT_CUSTOM_CAMERA.pitch,
+  ]);
+  assert.equal(env.uniformValues.get("u_distance"), DEFAULT_CUSTOM_CAMERA.distance);
+
+  engine.dispose();
+});
+
+Deno.test("minimal WebGL2 mocks lacking disable, clearColor, and clear do not throw", () => {
+  const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+  delete env.gl.disable;
+  delete env.gl.clearColor;
+  delete env.gl.clear;
+
+  const proceduralGlsl = `#version 300 es
+precision highp float;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(0.1, 0.2, 0.3, 1.0);
+}`;
+
+  const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+    initialSettings: {
+      shader: "custom",
+      camera: { enabled: true, blur: false },
+    },
+    cameraVideo: { readyState: 4, videoWidth: 640, videoHeight: 480 },
+    doc: null,
+  });
+
+  engine.renderFrame(1000);
+  assert.equal(engine.setCustomShader(proceduralGlsl).ok, true);
+  engine.renderFrame(1033);
+  assert.equal(engine.setCustomShader("").ok, true);
+  engine.renderFrame(1066);
   engine.dispose();
 });

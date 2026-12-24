@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 const ROOT_URL = new URL("../", import.meta.url);
 const PRE_PUSH_URL = new URL(".githooks/pre-push", ROOT_URL);
 const SETUP_HOOKS_URL = new URL("setup-hooks.sh", ROOT_URL);
+const PR_CHECKS_URL = new URL(".github/workflows/pr-checks.yml", ROOT_URL);
+const PR_TEMPLATE_URL = new URL(".github/PULL_REQUEST_TEMPLATE.md", ROOT_URL);
+const TYPECHECK_CMD =
+  "deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js";
 
 Deno.test("pre-push hook exists, is executable, and uses bash strict mode", async () => {
   const stat = await Deno.stat(PRE_PUSH_URL);
@@ -17,7 +21,7 @@ Deno.test("pre-push hook exists, is executable, and uses bash strict mode", asyn
   assert.match(script, /^set -euo pipefail$/m, "pre-push must enable strict mode");
 });
 
-Deno.test("pre-push hook runs format, lint, build.sh, and test.sh --check in order and preserves non-zero exit codes", async () => {
+Deno.test("pre-push hook runs format, lint, build, type-check, and test checks in order and preserves non-zero exit codes", async () => {
   const script = await Deno.readTextFile(PRE_PUSH_URL);
 
   assert.match(
@@ -30,17 +34,25 @@ Deno.test("pre-push hook runs format, lint, build.sh, and test.sh --check in ord
   const fmtIdx = script.indexOf("deno fmt --check || status=$?");
   const lintIdx = script.indexOf("deno lint || status=$?");
   const buildIdx = script.indexOf('"$ROOT_DIR/build.sh" || status=$?');
-  const testIdx = script.indexOf('"$ROOT_DIR/test.sh" --check || status=$?');
+  const checkIdx = script.indexOf(`${TYPECHECK_CMD} || status=$?`);
+  const testIdx = script.indexOf('"$ROOT_DIR/test.sh" || status=$?');
   assert.ok(fmtIdx !== -1, "pre-push must run deno fmt --check capturing its exit status");
   assert.ok(lintIdx !== -1, "pre-push must run deno lint capturing its exit status");
   assert.ok(buildIdx !== -1, "pre-push must run build.sh capturing its exit status");
-  assert.ok(testIdx !== -1, "pre-push must run test.sh --check capturing its exit status");
+  assert.ok(checkIdx !== -1, "pre-push must run deno check capturing its exit status");
+  assert.ok(testIdx !== -1, "pre-push must run test.sh capturing its exit status");
+  assert.equal(
+    script.includes('"$ROOT_DIR/test.sh" --check'),
+    false,
+    "pre-push must not pass --check to test.sh when deno check runs as its own step",
+  );
   assert.ok(fmtIdx < lintIdx, "pre-push must run deno fmt --check before deno lint");
   assert.ok(lintIdx < buildIdx, "pre-push must run deno lint before build.sh");
-  assert.ok(buildIdx < testIdx, "pre-push must run build.sh before test.sh --check");
+  assert.ok(buildIdx < checkIdx, "pre-push must run build.sh before deno check");
+  assert.ok(checkIdx < testIdx, "pre-push must run deno check before test.sh");
 
   assert.equal(
-    /if ! ["']?(?:\$ROOT_DIR\/(?:build|test)\.sh|deno (?:fmt|lint))/.test(script),
+    /if ! ["']?(?:\$ROOT_DIR\/(?:build|test)\.sh|deno (?:fmt|lint|check))/.test(script),
     false,
     "pre-push must not invert $? with 'if !'",
   );
@@ -55,6 +67,28 @@ Deno.test("pre-push hook runs format, lint, build.sh, and test.sh --check in ord
     /Run 'deno fmt' to fix formatting/,
     "pre-push format failure message must tell developers to run 'deno fmt'",
   );
+  assert.ok(
+    script.includes("Error: pre-push type-check failed (exit $status). Push aborted."),
+    "pre-push must emit a distinct type-check failure message",
+  );
+  assert.ok(
+    script.includes("Error: pre-push tests failed (exit $status). Push aborted."),
+    "pre-push must emit a distinct test failure message",
+  );
+});
+
+Deno.test("pre-push hook matches PR checks workflow and PR template commands", async () => {
+  const [prePush, prChecks, prTemplate] = await Promise.all([
+    Deno.readTextFile(PRE_PUSH_URL),
+    Deno.readTextFile(PR_CHECKS_URL),
+    Deno.readTextFile(PR_TEMPLATE_URL),
+  ]);
+
+  for (const command of ["deno fmt --check", "deno lint", "build.sh", TYPECHECK_CMD]) {
+    assert.ok(prePush.includes(command), `.githooks/pre-push missing "${command}"`);
+    assert.ok(prChecks.includes(command), `pr-checks.yml missing "${command}"`);
+    assert.ok(prTemplate.includes(command), `PULL_REQUEST_TEMPLATE.md missing "${command}"`);
+  }
 });
 
 Deno.test("pre-push hook handles missing deno/scripts, delete-only pushes, and GUI PATH fallback", async () => {

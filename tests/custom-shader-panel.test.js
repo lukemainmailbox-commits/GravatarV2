@@ -256,7 +256,7 @@ Deno.test("bindLlmConfigForm switches defaults without overwriting custom edits,
   });
 
   assert.equal(endpointEl.value, "https://generativelanguage.googleapis.com/v1beta");
-  assert.equal(modelEl.value, "gemini-4-hydrogen");
+  assert.equal(modelEl.value, "gemini-3.5-flash-lite");
   assert.equal(apiKeyEl.placeholder, "Enter Google Gemini API key");
   assert.equal(guideEl.children[0].tagName, "OL");
   assert.equal(guideEl.children[0].children.length, 3);
@@ -281,7 +281,7 @@ Deno.test("bindLlmConfigForm switches defaults without overwriting custom edits,
 
   providerEl.value = "anthropic";
   await providerEl.dispatchEvent("change");
-  assert.equal(modelEl.value, "claude-sonnet-5-6");
+  assert.equal(modelEl.value, "claude-haiku-5-5");
   assert.equal(apiKeyEl.placeholder, "Enter Anthropic Claude API key");
 
   // Custom non-default endpoint survives provider switch
@@ -711,8 +711,8 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
 
   // Populates Gemini presets + final Custom model… option; custom row hidden
   assert.equal(modelSelectEl.children.at(-1)?.value, CUSTOM_MODEL_OPTION_VALUE);
-  assert.equal(modelSelectEl.value, "gemini-4-hydrogen");
-  assert.equal(modelEl.value, "gemini-4-hydrogen");
+  assert.equal(modelSelectEl.value, "gemini-3.5-flash-lite");
+  assert.equal(modelEl.value, "gemini-3.5-flash-lite");
   assert.equal(modelCustomRowEl.hidden, true);
   assert.equal(limitBannerEl.hidden, true);
   assert.match(usageEl.textContent, /Session requests:\s*0/);
@@ -756,19 +756,27 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
   assert.equal(modelCustomRowEl.hidden, false);
   assert.equal(modelEl.value, "gpt-4.1-mini");
 
+  // syncForm preserves explicitly saved active higher-tier presets
+  form.syncForm({ provider: "gemini", model: "gemini-4-hydrogen", apiKey: "k" });
+  assert.equal(modelSelectEl.value, "gemini-4-hydrogen");
+  assert.equal(modelCustomRowEl.hidden, true);
+  form.syncForm({ provider: "anthropic", model: "claude-sonnet-5-6", apiKey: "k" });
+  assert.equal(modelSelectEl.value, "claude-sonnet-5-6");
+  assert.equal(modelCustomRowEl.hidden, true);
+
   // OpenRouter endpoint detection swaps untouched preset cleanly without clobbering custom models
   form.syncForm({ provider: "custom", endpointUrl: "http://localhost:11434/v1", apiKey: "" });
   assert.equal(modelSelectEl.value, "qwen2.5-coder");
   endpointEl.value = "https://openrouter.ai/api/v1";
   await endpointEl.dispatchEvent("input");
-  assert.equal(modelSelectEl.value, "google/gemini-4-hydrogen");
-  assert.equal(modelEl.value, "google/gemini-4-hydrogen");
+  assert.equal(modelSelectEl.value, "google/gemini-3.5-flash-lite");
+  assert.equal(modelEl.value, "google/gemini-3.5-flash-lite");
   assert.equal(modelCustomRowEl.hidden, true);
 
   modelSelectEl.value = CUSTOM_MODEL_OPTION_VALUE;
   await modelSelectEl.dispatchEvent("change");
   modelEl.value = "   ";
-  assert.equal(form.readConfig().model, "google/gemini-4-hydrogen");
+  assert.equal(form.readConfig().model, "google/gemini-3.5-flash-lite");
 
   modelEl.value = "openrouter/custom-model";
   await modelEl.dispatchEvent("input");
@@ -778,13 +786,13 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
   assert.equal(modelEl.value, "openrouter/custom-model");
 
   // High session request count without canonical limit never shows limit banner
-  form.syncForm({ provider: "gemini", model: "gemini-4-hydrogen", apiKey: "k" });
+  form.syncForm({ provider: "gemini", model: "gemini-3.5-flash-lite", apiKey: "k" });
   form.syncUsage({
     totalRequests: 25,
     byModel: [
       {
         provider: "gemini",
-        model: "gemini-4-hydrogen",
+        model: "gemini-3.5-flash-lite",
         requests: 25,
         succeeded: 25,
         rateLimited: 0,
@@ -796,7 +804,7 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
     ],
     lastRateLimited: null,
   });
-  assert.match(usageEl.textContent, /25 on gemini-4-hydrogen/);
+  assert.match(usageEl.textContent, /25 on gemini-3\.5-flash-lite/);
   assert.equal(limitBannerEl.hidden, true);
 
   // Canonical rate limit on currently selected model reveals banner with up to 2 fallback buttons
@@ -805,7 +813,7 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
     byModel: [
       {
         provider: "gemini",
-        model: "gemini-4-hydrogen",
+        model: "gemini-3.5-flash-lite",
         requests: 3,
         succeeded: 2,
         rateLimited: 1,
@@ -828,7 +836,7 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
     ],
     lastRateLimited: {
       provider: "gemini",
-      model: "gemini-4-hydrogen",
+      model: "gemini-3.5-flash-lite",
       reason: "Rate limit exceeded (429): quota",
       retryAfterSeconds: 30,
       at: 2,
@@ -842,7 +850,7 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
   const switchBtns = actionsWrap.children.filter((c) => c.tagName === "BUTTON");
   assert.equal(switchBtns.length, 2);
   assert.match(switchBtns[0].textContent, /gemini-3\.8-flash/);
-  assert.match(switchBtns[1].textContent, /gemini-3\.5-flash-lite/);
+  assert.match(switchBtns[1].textContent, /gemini-4-hydrogen/);
 
   // Clicking a fallback button switches model, hides banner, and emits onChange
   const countBeforeSwitch = changes.length;
@@ -857,9 +865,9 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
   form.syncUsage({
     totalRequests: 10,
     byModel: [
-      "gemini-4-hydrogen",
-      "gemini-3.8-flash",
       "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
+      "gemini-4-hydrogen",
       "gemini-4-neon",
       "gemini-4-carbon",
     ].map((model) => ({
@@ -948,7 +956,7 @@ Deno.test("bindLlmConfigForm tolerates null dropdown/usage/banner elements and m
     byModel: [
       {
         provider: "gemini",
-        model: "gemini-4-hydrogen",
+        model: "gemini-3.5-flash-lite",
         requests: 1,
         succeeded: 0,
         rateLimited: 1,
@@ -977,7 +985,7 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
     initialLlmConfig: {
       provider: "gemini",
       endpointUrl: "https://generativelanguage.googleapis.com/v1beta",
-      model: "gemini-4-hydrogen",
+      model: "gemini-3.5-flash-lite",
       apiKey: "gem-key",
     },
     compileShader(src) {
@@ -992,14 +1000,14 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
           code: "RATE_LIMIT",
           limitReached: true,
           provider: "gemini",
-          model: "gemini-4-hydrogen",
+          model: "gemini-3.5-flash-lite",
           error: "Rate limit exceeded (429): quota",
           sessionUsage: {
             totalRequests: 4,
             byModel: [
               {
                 provider: "gemini",
-                model: "gemini-4-hydrogen",
+                model: "gemini-3.5-flash-lite",
                 requests: 3,
                 succeeded: 2,
                 rateLimited: 1,
@@ -1019,7 +1027,7 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
           code: "RATE_LIMIT",
           limitReached: true,
           provider: "gemini",
-          model: "gemini-4-hydrogen",
+          model: "gemini-3.5-flash-lite",
           error: "Rate limit exceeded (429)",
         };
       }
@@ -1037,7 +1045,7 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
         code: "RATE_LIMIT",
         limitReached: true,
         provider: "gemini",
-        model: "gemini-4-hydrogen",
+        model: "gemini-3.5-flash-lite",
         error: "Rate limit exceeded (429): repair quota",
       };
     },
@@ -1050,7 +1058,7 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
   await env.elements.generateBtn.dispatchEvent("click");
   assert.equal(env.elements.setupLlmBtn.hidden, false);
   assert.equal(env.elements.setupLlmBtn.textContent, "Switch Model in LLM Setup");
-  assert.match(env.errors.at(-1), /gemini-4-hydrogen/);
+  assert.match(env.errors.at(-1), /gemini-3\.5-flash-lite/);
   assert.match(env.errors.at(-1), /3 session request/);
   assert.match(env.errors.at(-1), /gemini-3\.8-flash/);
 
@@ -1076,13 +1084,13 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
   env.setLlmConfig({
     provider: "gemini",
     endpointUrl: "https://generativelanguage.googleapis.com/v1beta",
-    model: "gemini-4-hydrogen",
+    model: "gemini-3.5-flash-lite",
     apiKey: "gem-key",
   });
   await env.elements.generateBtn.dispatchEvent("click");
   assert.equal(env.elements.setupLlmBtn.hidden, false);
   assert.equal(env.elements.setupLlmBtn.textContent, "Switch Model in LLM Setup");
-  assert.match(env.errors.at(-1), /gemini-4-hydrogen/);
+  assert.match(env.errors.at(-1), /gemini-3\.5-flash-lite/);
 
   // Rate limit during repair also triggers Switch Model CTA
   mode = "rate-limit-repair";
@@ -1104,5 +1112,276 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
   await env.elements.generateBtn.dispatchEvent("click");
   assert.equal(env.elements.setupLlmBtn.hidden, true);
   assert.equal(env.elements.setupLlmBtn.textContent, "Configure LLM");
+  env.panel.destroy();
+});
+
+Deno.test("createCustomShaderPanel deduplicates duplicate and concurrent promotions for the same requestId", async () => {
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.7,0.5,1.0);}";
+  let compileCount = 0;
+  let saveRecordCount = 0;
+  let activateCount = 0;
+  let resolveSave = null;
+
+  const elements = {
+    promptEl: makeElement("custom-prompt", "textarea"),
+    promptCountEl: makeElement("custom-prompt-count", "span"),
+    presetsEl: makeElement("custom-presets", "div"),
+    generateBtn: makeElement("custom-generate-btn", "button"),
+    cancelBtn: makeElement("custom-cancel-btn", "button"),
+    revertBtn: makeElement("custom-revert-btn", "button"),
+    genStatusEl: makeElement("custom-gen-status", "div"),
+    setupLlmBtn: makeElement("custom-setup-llm-btn", "button"),
+    glslEditorEl: makeElement("custom-glsl-editor", "textarea"),
+    applyGlslBtn: makeElement("custom-apply-glsl-btn", "button"),
+    resetGlslBtn: makeElement("custom-reset-glsl-btn", "button"),
+  };
+  let storedRecord = {
+    glsl: "",
+    previousGlsl: "",
+    prompt: "",
+    title: "",
+    updatedAt: 0,
+    status: "empty",
+  };
+  let storedGen = {
+    status: "idle",
+    requestId: "",
+    attempt: 0,
+    error: "",
+    candidateGlsl: "",
+    prompt: "",
+  };
+  const panel = createCustomShaderPanel({
+    doc: { activeElement: null },
+    elements,
+    initialRecord: storedRecord,
+    initialGenState: storedGen,
+    initialLlmConfig: { provider: "openai", apiKey: "sk-test" },
+    compileShader() {
+      compileCount++;
+      return { ok: true, error: null };
+    },
+    getCompiledShader: () => validGlsl,
+    loadLlmConfig: async () => ({ provider: "openai", apiKey: "sk-test" }),
+    requestGenerate: async ({ requestId }) => {
+      // Simulate storage.onChanged promoting the same requestId before requestGenerate resolves
+      await panel.compileAndPromoteCandidate(validGlsl, "Neon fox", requestId, 0);
+      return { ok: true, glsl: validGlsl, requestId };
+    },
+    requestRepair: async () => ({ ok: false, error: "unexpected repair" }),
+    requestCancel: async () => ({ ok: true }),
+    saveRecord: (rec) => {
+      saveRecordCount++;
+      if (resolveSave === "defer") {
+        return new Promise((resolve) => {
+          resolveSave = () => {
+            storedRecord = { ...rec };
+            resolve(storedRecord);
+          };
+        });
+      }
+      storedRecord = { ...rec };
+      return Promise.resolve(storedRecord);
+    },
+    saveGenState: async (st) => {
+      storedGen = { ...st };
+      return storedGen;
+    },
+    onShaderActivated: async () => {
+      activateCount++;
+    },
+    showError: () => {},
+  });
+
+  // 1. Sequential duplicate call with same requestId promotes only once
+  const first = await panel.compileAndPromoteCandidate(validGlsl, "Fox", "req-dup-1");
+  const second = await panel.compileAndPromoteCandidate(validGlsl, "Fox", "req-dup-1");
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+  assert.equal(compileCount, 1);
+  assert.equal(saveRecordCount, 1);
+  assert.equal(activateCount, 1);
+
+  // 2. Overlapping concurrent calls while saveRecord is pending are safely ignored
+  compileCount = 0;
+  saveRecordCount = 0;
+  activateCount = 0;
+  resolveSave = "defer";
+  const p1 = panel.compileAndPromoteCandidate(validGlsl, "Fox", "req-conc-1");
+  const p2 = panel.compileAndPromoteCandidate(validGlsl, "Fox", "req-conc-1");
+  assert.equal((await p2).ok, true);
+  assert.equal(compileCount, 1);
+  assert.equal(saveRecordCount, 1);
+  assert.equal(activateCount, 0);
+  resolveSave();
+  assert.equal((await p1).ok, true);
+  assert.equal(compileCount, 1);
+  assert.equal(saveRecordCount, 1);
+  assert.equal(activateCount, 1);
+
+  // 3. generateBtn skips duplicate promotion when storage listener already promoted requestId
+  compileCount = 0;
+  saveRecordCount = 0;
+  activateCount = 0;
+  resolveSave = null;
+  elements.promptEl.value = "Neon fox";
+  await elements.promptEl.dispatchEvent("input");
+  await elements.generateBtn.dispatchEvent("click");
+  assert.equal(compileCount, 1);
+  assert.equal(saveRecordCount, 1);
+  assert.equal(activateCount, 1);
+
+  panel.destroy();
+});
+
+Deno.test("createCustomShaderPanel ignores superseded in-flight repairs, saves, and failing compiles", async () => {
+  const brokenGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=badVar;}";
+  const glsl1 =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0,0.0,0.0,1.0);}";
+  const glsl2 =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.0,1.0,0.0,1.0);}";
+
+  let resolveRepair = null;
+  const compileCalls = [];
+  const errors = [];
+  const activations = [];
+  let activeGlsl = glsl1;
+
+  const elements = {
+    promptEl: makeElement("custom-prompt", "textarea"),
+    promptCountEl: makeElement("custom-prompt-count", "span"),
+    presetsEl: makeElement("custom-presets", "div"),
+    generateBtn: makeElement("custom-generate-btn", "button"),
+    cancelBtn: makeElement("custom-cancel-btn", "button"),
+    revertBtn: makeElement("custom-revert-btn", "button"),
+    genStatusEl: makeElement("custom-gen-status", "div"),
+    setupLlmBtn: makeElement("custom-setup-llm-btn", "button"),
+    glslEditorEl: makeElement("custom-glsl-editor", "textarea"),
+    applyGlslBtn: makeElement("custom-apply-glsl-btn", "button"),
+    resetGlslBtn: makeElement("custom-reset-glsl-btn", "button"),
+  };
+  let storedRecord = {
+    glsl: glsl1,
+    previousGlsl: "",
+    prompt: "Old",
+    title: "Old",
+    updatedAt: 1,
+    status: "ready",
+  };
+  let storedGen = {
+    status: "idle",
+    requestId: "",
+    attempt: 0,
+    error: "",
+    candidateGlsl: "",
+    prompt: "",
+  };
+
+  const panel = createCustomShaderPanel({
+    doc: { activeElement: null },
+    elements,
+    initialRecord: storedRecord,
+    initialGenState: storedGen,
+    initialLlmConfig: { provider: "openai", apiKey: "sk-test" },
+    compileShader(src) {
+      compileCalls.push(src);
+      if (src.includes("badVar")) return { ok: false, error: "badVar undeclared" };
+      activeGlsl = src;
+      return { ok: true, error: null };
+    },
+    getCompiledShader: () => activeGlsl,
+    loadLlmConfig: async () => ({ provider: "openai", apiKey: "sk-test" }),
+    requestGenerate: async () => ({ ok: true, glsl: brokenGlsl }),
+    requestRepair: () =>
+      new Promise((resolve) => {
+        resolveRepair = resolve;
+      }),
+    requestCancel: async () => ({ ok: true }),
+    saveRecord: async (rec) => {
+      storedRecord = { ...rec };
+      return storedRecord;
+    },
+    saveGenState: async (st) => {
+      storedGen = { ...st };
+      return storedGen;
+    },
+    onShaderActivated: async (payload) => {
+      activations.push(payload);
+    },
+    showError: (msg) => errors.push(msg),
+  });
+
+  // Start req-1 which enters deferred repair
+  const req1Promise = panel.compileAndPromoteCandidate(brokenGlsl, "Old", "req-1", 0);
+  await Promise.resolve();
+
+  // Start newer req-2 and reject a direct superseded failing compile for req-1
+  panel.setGenState({
+    status: "generating",
+    requestId: "req-2",
+    attempt: 1,
+    error: "",
+    candidateGlsl: "",
+    prompt: "Owl",
+  });
+  const compilesBeforeSuperseded = compileCalls.length;
+  const errorsBeforeSuperseded = errors.length;
+  const staleFail = await panel.compileAndPromoteCandidate(brokenGlsl, "Old", "req-1-old", 0);
+  assert.equal(staleFail.ok, false);
+  assert.equal(compileCalls.length, compilesBeforeSuperseded);
+  assert.equal(errors.length, errorsBeforeSuperseded);
+
+  // Promote req-2 successfully
+  const req2Res = await panel.compileAndPromoteCandidate(glsl2, "Owl", "req-2", 0);
+  assert.equal(req2Res.ok, true);
+  assert.equal(storedRecord.glsl, glsl2);
+  assert.equal(activations.length, 1);
+  assert.equal(activations[0].glsl, glsl2);
+
+  // Resolve deferred req-1 repair with a failure -> must not roll back or write error over req-2
+  const compilesBeforeLateRepair = compileCalls.length;
+  const errorsBeforeLateRepair = errors.length;
+  resolveRepair({ ok: false, error: "late repair failed" });
+  const req1Res = await req1Promise;
+  assert.equal(req1Res.ok, false);
+  assert.equal(compileCalls.length, compilesBeforeLateRepair);
+  assert.equal(errors.length, errorsBeforeLateRepair);
+  assert.equal(storedRecord.glsl, glsl2);
+  assert.equal(activeGlsl, glsl2);
+  assert.equal(activations.length, 1);
+
+  panel.destroy();
+});
+
+Deno.test("createCustomShaderPanel resetGlslBtn clears metadata and invokes onShaderActivated while preserving previousGlsl", async () => {
+  const workingGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.3,0.4,0.8,1.0);}";
+  const env = createPanelEnv({
+    initialRecord: {
+      glsl: workingGlsl,
+      previousGlsl: "",
+      prompt: "Neon fox",
+      title: "Neon fox",
+      updatedAt: 42,
+      status: "ready",
+    },
+  });
+
+  await env.elements.resetGlslBtn.dispatchEvent("click");
+
+  assert.equal(env.getStoredRecord().glsl, "");
+  assert.equal(env.getStoredRecord().previousGlsl, workingGlsl);
+  assert.equal(env.getStoredRecord().prompt, "");
+  assert.equal(env.getStoredRecord().title, "");
+  assert.equal(env.getStoredRecord().status, "empty");
+  assert.equal(env.activated.length, 1);
+  assert.equal(env.activated[0].prompt, "");
+  assert.equal(env.activated[0].title, "");
+  assert.equal(env.activated[0].glsl, "");
+  assert.ok(env.activated[0].updatedAt > 0);
+  assert.equal(env.elements.glslEditorEl.value, DEFAULT_CUSTOM_FRAGMENT_SHADER);
+
   env.panel.destroy();
 });

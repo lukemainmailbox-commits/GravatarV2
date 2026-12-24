@@ -232,7 +232,7 @@ The **Voice Orb**, **Singularity**, **Sonic Horizon**, and **Custom AI** shaders
 - **Portable Profiles**: Export or import `.json` avatar profiles (including optional validated custom GLSL, never API credentials).
 
 ### Custom AI LLM Architecture & Safety
-- **BYOK & Local Providers (`extension/options.html` & Web Live Demo)**: Supports **Google Gemini API (Recommended — Free Tier)** (`gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-4-neon`, `gemini-4-carbon`), **OpenAI** (`gpt-6-luna`, `gpt-5-nano`, `gpt-5-mini`, `gpt-6-sol`, `gpt-6-astra`), **Anthropic Claude** (`claude-sonnet-5-6`, `claude-haiku-5-5`, `claude-opus-5-6`), and **OpenAI-Compatible / Ollama / Custom Proxy** (local presets plus automatic OpenRouter presets when using an `openrouter.ai` endpoint) via an endpoint-specific **Model** dropdown with a **Custom model…** override input. Tracks HTTP requests strictly **in memory** per session and prompts one-click fallback switching on canonical API rate-limit/quota/overload responses (`429`, `529`, `402`, or provider limit codes). Automatically migrates retired `gemini-2.5-flash`, `gemini-2.0-flash`, `gemini-1.5-flash`, `gemini-1.5-pro`, `gpt-4o-mini`, and Claude 3.5 Sonnet IDs while preserving explicit active and custom model choices.
+- **BYOK & Local Providers (`extension/options.html` & Web Live Demo)**: Supports **Google Gemini API (Recommended — Free Tier)** (`gemini-3.5-flash-lite`, `gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`), **OpenAI** (`gpt-6-luna`, `gpt-5-nano`, `gpt-5-mini`, `gpt-6-sol`, `gpt-6-astra`), **Anthropic Claude** (`claude-haiku-5-5`, `claude-sonnet-5-6`, `claude-opus-5-6`), and **OpenAI-Compatible / Ollama / Custom Proxy** (local presets plus automatic OpenRouter presets when using an `openrouter.ai` endpoint) via an endpoint-specific **Model** dropdown with a **Custom model…** override input. Tracks HTTP requests strictly **in memory** per session and prompts one-click fallback switching on canonical API rate-limit/quota/overload responses (`429`, `529`, `402`, or provider limit codes). Automatically migrates retired `gemini-2.5-flash`, `gemini-2.0-flash`, `gemini-1.5-flash`, `gemini-1.5-pro`, `gpt-4o-mini`, and Claude 3.5 Sonnet IDs while preserving explicit active and custom model choices.
 - **Background Orchestration**: LLM requests run in [`extension/background.js`](./extension/background.js) with `storage.session`-backed progress (`shaderAvatarCustomGenState`) so closing and reopening the popup mid-generation preserves and promotes the result.
 - **Validation, Auto-Repair & GPU Resilience**:
   - Static GLSL ES 3.00 validator (`src/shaders/custom-shader-validator.js`) extracts markdown fences, enforces size caps (24 KB), requires `#version 300 es`, `precision`, `void main()`, `out vec4 fragColor;`, balanced delimiters, and rejects `#extension` and unbounded loops (`while`, `do-while`, `for(;;)`).
@@ -309,8 +309,8 @@ deno lint
 # Run the full unit and contract test suite
 deno test --allow-read
 
-# Type-check JSDoc annotations across src/
-deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js
+# Type-check JSDoc annotations across src/ and scripts/
+deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js
 
 # Inspect generated JSDoc API reference
 deno doc src/audio-analysis.js src/audio-capture.js src/audio-gpu.js src/camera-capture.js src/camera-gpu.js src/pwa-register.js src/avatar-engine.js src/avatar-media-bridge.js src/avatar-settings.js src/shaders/avatar-shaders.js src/shaders/custom-shader-validator.js src/llm/shader-prompt.js src/llm/shader-llm-client.js src/extension/webext-api.js src/extension/popup-controller.js
@@ -318,7 +318,7 @@ deno doc src/audio-analysis.js src/audio-capture.js src/audio-gpu.js src/camera-
 
 ### Local Git Hooks (Pre-Push)
 
-Enable the version-controlled `pre-push` hook once per clone so every push runs `deno fmt --check`, `deno lint`, `./build.sh`, and `./test.sh --check` in order and aborts if any step exits non-zero:
+Enable the version-controlled `pre-push` hook once per clone so every push runs `deno fmt --check`, `deno lint`, `./build.sh`, `deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js`, and `./test.sh` (`deno test --allow-read`) in order—matching `.github/workflows/pr-checks.yml`—and aborts if any step exits non-zero:
 
 ```bash
 ./setup-hooks.sh             # Configure core.hooksPath=.githooks and ensure executable bit

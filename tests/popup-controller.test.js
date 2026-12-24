@@ -1759,7 +1759,7 @@ Deno.test("popup routes rate-limit Switch Model CTA to options.html#llm-model-se
       [LLM_CONFIG_STORAGE_KEY]: {
         provider: "gemini",
         endpointUrl: "https://generativelanguage.googleapis.com/v1beta",
-        model: "gemini-4-hydrogen",
+        model: "gemini-3.5-flash-lite",
         apiKey: "gem-key",
       },
     },
@@ -1770,14 +1770,14 @@ Deno.test("popup routes rate-limit Switch Model CTA to options.html#llm-model-se
           code: "RATE_LIMIT",
           limitReached: true,
           provider: "gemini",
-          model: "gemini-4-hydrogen",
+          model: "gemini-3.5-flash-lite",
           error: "Rate limit exceeded (429): quota",
           sessionUsage: {
             totalRequests: 2,
             byModel: [
               {
                 provider: "gemini",
-                model: "gemini-4-hydrogen",
+                model: "gemini-3.5-flash-lite",
                 requests: 2,
                 succeeded: 1,
                 rateLimited: 1,

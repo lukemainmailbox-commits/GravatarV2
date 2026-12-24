@@ -271,3 +271,25 @@ Deno.test("handles permission denial, video.play() errors, and devicechange clea
   await ctrl.destroy();
   assert.equal((env.calls.listeners.get("devicechange") || []).length, 0);
 });
+
+Deno.test("refreshDevices filters out virtual shader-avatar-cam device", async () => {
+  const env = createMockEnv();
+  env.setDevices([
+    { deviceId: "cam-1", kind: "videoinput", label: "FaceTime HD Camera" },
+    { deviceId: "shader-avatar-cam", kind: "videoinput", label: "Shader Avatar Camera" },
+    { deviceId: "mic-1", kind: "audioinput", label: "MacBook Pro Microphone" },
+  ]);
+  const reported = [];
+  const ctrl = createCameraCaptureController({
+    mediaDevices: env.mediaDevices,
+    createVideoElement: () => env.video,
+    onDevicesChange: (d) => reported.push(d),
+  });
+
+  const list = await ctrl.refreshDevices();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].deviceId, "cam-1");
+  assert.equal(reported.at(-1)?.some((d) => d.deviceId === "shader-avatar-cam"), false);
+
+  await ctrl.destroy();
+});

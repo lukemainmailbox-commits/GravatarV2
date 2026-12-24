@@ -16,6 +16,8 @@
 
 ## Checklist
 
+- [ ] Used pre-push githooks (`.githooks/pre-push` via `./setup-hooks.sh`) — _checking this box
+      covers all automated PR checks below_
 - [ ] `deno fmt --check` passes
 - [ ] `deno lint` passes
 - [ ] `./build.sh` runs cleanly (when changing `src/`, `extension/`, `index.html`, `docs.html`, or
