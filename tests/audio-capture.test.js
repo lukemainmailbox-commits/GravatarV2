@@ -406,3 +406,25 @@ Deno.test("attachStream stops nextStream tracks and closes AudioContext when res
     await ctrl.destroy();
   }
 });
+
+Deno.test("refreshDevices filters out virtual shader-avatar-mic device", async () => {
+  const env = createMockEnv();
+  env.setDevices([
+    { deviceId: "mic-1", kind: "audioinput", label: "MacBook Pro Microphone" },
+    { deviceId: "shader-avatar-mic", kind: "audioinput", label: "Shader Avatar Mic" },
+    { deviceId: "spk-1", kind: "audiooutput", label: "MacBook Speakers" },
+  ]);
+  const reported = [];
+  const ctrl = createAudioCaptureController({
+    mediaDevices: env.mediaDevices,
+    AudioContextClass: env.AudioContextClass,
+    onDevicesChange: (d) => reported.push(d),
+  });
+
+  const list = await ctrl.refreshDevices();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].deviceId, "mic-1");
+  assert.equal(reported.at(-1)?.some((d) => d.deviceId === "shader-avatar-mic"), false);
+
+  await ctrl.destroy();
+});

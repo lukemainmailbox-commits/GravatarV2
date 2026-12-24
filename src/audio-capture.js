@@ -1,10 +1,3 @@
-/**
- * @fileoverview Dependency-injected Web Audio capture controller for sampling
- * microphone/loopback input devices (`getUserMedia`) and browser tab/system
- * audio (`getDisplayMedia`), including device enumeration and lifecycle cleanup.
- * @module audio-capture
- */
-
 import { ANALYSER_CONFIG } from "./audio-analysis.js";
 export { ANALYSER_CONFIG };
 
@@ -155,7 +148,7 @@ export function createAudioCaptureController(options = {}) {
     }
     try {
       const all = await mediaDevices.enumerateDevices();
-      devices = all.filter((d) => d.kind === "audioinput");
+      devices = all.filter((d) => d.kind === "audioinput" && d.deviceId !== "shader-avatar-mic");
       onDevicesChange(devices);
     } catch {
       // Ignore device enumeration errors in restricted contexts

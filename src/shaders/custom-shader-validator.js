@@ -157,6 +157,13 @@ export function validateCustomGlsl(rawSource) {
   if (/(?:^|\n)\s*#\s*extension\b/i.test(stripped)) {
     return { ok: false, error: "Shader #extension directives are not permitted." };
   }
+  if (/\bdiscard\s*;/.test(stripped)) {
+    return {
+      ok: false,
+      error:
+        "Shader discard; statements are not permitted; write opaque fragColor = vec4(..., 1.0) instead.",
+    };
+  }
   if (
     /\bwhile\s*\(/.test(stripped) || /\bdo\s*\{/.test(stripped) ||
     /\bfor\s*\(\s*;\s*;\s*\)/.test(stripped)

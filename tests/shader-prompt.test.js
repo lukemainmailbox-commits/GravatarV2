@@ -673,3 +673,77 @@ Deno.test("buildGenerationMessages and buildRepairMessages reinforce single-laye
   assert.match(nullRepair.user, /<compiler_error>\nCompilation failed\n<\/compiler_error>/);
   assert.match(nullRepair.user, /<broken_glsl>\n\n<\/broken_glsl>/);
 });
+
+Deno.test("prompts direct animal/mammal 2D/3D SDF avatars to animate mouth and suitable SDF parts with microphone sound", () => {
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /animal\/mammal 2D\/3D SDF avatars/i);
+  assert.match(
+    PROMPT_REFINEMENT_SYSTEM_PROMPT,
+    /move any mouth SDF with microphone sound so it seems to talk/i,
+  );
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /animate other suitable SDF parts to sound/i);
+  assert.ok(
+    PROMPT_REFINEMENT_SYSTEM_PROMPT.length < 2500,
+    `PROMPT_REFINEMENT_SYSTEM_PROMPT exceeds 2500 chars (${PROMPT_REFINEMENT_SYSTEM_PROMPT.length})`,
+  );
+  for (
+    const excluded of [
+      /WebRTC/i,
+      /Privacy Blur/i,
+      /u_cameraOpacity/i,
+      /VP8\/VP9\/H\.264/i,
+      /Reduced Motion/i,
+      /complete screen takeover/i,
+    ]
+  ) {
+    assert.equal(
+      excluded.test(PROMPT_REFINEMENT_SYSTEM_PROMPT),
+      false,
+      `Unexpected ${excluded} in PROMPT_REFINEMENT_SYSTEM_PROMPT`,
+    );
+  }
+
+  assert.match(SHADER_SYSTEM_PROMPT, /animal\/mammal 2D\/3D SDF avatars/i);
+  assert.match(
+    SHADER_SYSTEM_PROMPT,
+    /move any mouth SDF with mic sound \(vocal envelope\) so it seems to talk/i,
+  );
+  assert.match(SHADER_SYSTEM_PROMPT, /animate other suitable SDF parts.*to mic sound/i);
+  assert.ok(
+    SHADER_SYSTEM_PROMPT.length < 6800,
+    `SHADER_SYSTEM_PROMPT exceeds 6800 chars (${SHADER_SYSTEM_PROMPT.length})`,
+  );
+  assert.equal((SHADER_SYSTEM_PROMPT.match(/0\.28\.\.0\.42/g) ?? []).length, 1);
+  assert.equal((SHADER_SYSTEM_PROMPT.match(/VP8\/VP9\/H\.264/g) ?? []).length, 1);
+  assert.ok((SHADER_SYSTEM_PROMPT.match(/complete screen takeover/gi) ?? []).length <= 1);
+
+  const gen = buildGenerationMessages("Neon wolf head mask");
+  assert.match(gen.user, /animal\/mammal 2D\/3D SDF avatars/i);
+  assert.match(gen.user, /move any mouth SDF with microphone sound so the avatar seems to talk/i);
+  assert.match(gen.user, /animate other suitable SDF parts to microphone sound/i);
+  assert.equal(
+    buildGenerationMessages("Neon wolf head mask", "").user.includes("<refined_prompt>"),
+    false,
+  );
+
+  const repair = buildRepairMessages({
+    description: "Neon wolf head mask",
+    brokenGlsl: "#version 300 es\nvoid main() {}",
+    compilerError: "syntax error",
+    attempt: 1,
+  });
+  assert.match(
+    repair.user,
+    /mic-driven mouth talking and suitable SDF part motion on animal\/mammal avatars/i,
+  );
+});
+
+Deno.test("SHADER_SYSTEM_PROMPT lists discard as FORBIDDEN within the 6800-char budget", () => {
+  assert.match(SHADER_SYSTEM_PROMPT, /FORBIDDEN:[^\n]*\bdiscard\b/);
+  assert.ok(
+    SHADER_SYSTEM_PROMPT.length < 6800,
+    `SHADER_SYSTEM_PROMPT exceeds 6800 chars (${SHADER_SYSTEM_PROMPT.length})`,
+  );
+  assert.equal((SHADER_SYSTEM_PROMPT.match(/0\.28\.\.0\.42/g) ?? []).length, 1);
+  assert.equal((SHADER_SYSTEM_PROMPT.match(/VP8\/VP9\/H\.264/g) ?? []).length, 1);
+  assert.ok((SHADER_SYSTEM_PROMPT.match(/complete screen takeover/gi) ?? []).length <= 1);
+});

@@ -134,3 +134,40 @@ void main() {
   const res = validateCustomGlsl(cameraAwareShader);
   assert.equal(res.ok, true);
 });
+
+Deno.test("validateCustomGlsl rejects discard; statements while allowing comments and identifiers containing discard", () => {
+  const withDiscard = VALID_MINIMAL_SHADER.replace(
+    "fragColor =",
+    "if (uv.x > 0.5) discard; fragColor =",
+  );
+  const resDiscard = validateCustomGlsl(withDiscard);
+  assert.equal(resDiscard.ok, false);
+  assert.match(resDiscard.error ?? "", /discard/i);
+  assert.match(resDiscard.error ?? "", /fragColor\s*=\s*vec4\(\.\.\.,\s*1\.0\)/);
+
+  const withSpacedDiscard = VALID_MINIMAL_SHADER.replace(
+    "fragColor =",
+    "if (uv.y > 0.5) discard ; fragColor =",
+  );
+  const resSpaced = validateCustomGlsl(withSpacedDiscard);
+  assert.equal(resSpaced.ok, false);
+  assert.match(resSpaced.error ?? "", /discard/i);
+
+  const withLineComment = VALID_MINIMAL_SHADER.replace(
+    "fragColor =",
+    "// discard;\n  fragColor =",
+  );
+  assert.equal(validateCustomGlsl(withLineComment).ok, true);
+
+  const withBlockComment = VALID_MINIMAL_SHADER.replace(
+    "fragColor =",
+    "/* discard; */ fragColor =",
+  );
+  assert.equal(validateCustomGlsl(withBlockComment).ok, true);
+
+  const withIdentifier = VALID_MINIMAL_SHADER.replace(
+    "fragColor =",
+    "float discardThreshold = 0.1; fragColor =",
+  );
+  assert.equal(validateCustomGlsl(withIdentifier).ok, true);
+});
