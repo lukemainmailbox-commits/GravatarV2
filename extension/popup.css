@@ -59,6 +59,32 @@ body.options-page {
   color: var(--muted);
 }
 
+.custom-sites-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.custom-site-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.custom-site-origin {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -199,6 +225,19 @@ body.options-page {
   border: 1px solid var(--border);
   border-radius: 7px;
   padding: 6px 8px;
+}
+
+.site-access-bar {
+  display: flex;
+  gap: 6px;
+}
+
+.site-access-bar[hidden] {
+  display: none;
+}
+
+.site-access-bar .action-btn {
+  width: 100%;
 }
 
 .preview-section {
@@ -641,6 +680,7 @@ textarea {
   .group-box,
   .llm-guide,
   .llm-limit-banner,
+  .custom-site-item,
   .preview-frame,
   .preview-paused-badge,
   .audio-meter,

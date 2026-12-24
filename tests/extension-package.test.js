@@ -35,7 +35,7 @@ Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HT
   );
   assert.match(manifest.content_security_policy?.extension_pages ?? "", /script-src\s+'self'/);
   assert.equal(manifest.options_ui?.page, "options.html");
-  assert.deepEqual(manifest.permissions, ["storage"]);
+  assert.deepEqual(manifest.permissions, ["storage", "activeTab", "scripting"]);
   assert.deepEqual(manifest.optional_host_permissions, [
     "https://*/*",
     "http://localhost/*",
@@ -45,17 +45,29 @@ Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HT
   assert.equal(manifest.background?.service_worker, "background.js");
   assert.equal(manifest.background?.type, "module");
 
+  const expectedMatches = [
+    "https://meet.google.com/*",
+    "https://*.zoom.us/*",
+    "https://app.slack.com/*",
+    "https://teams.microsoft.com/*",
+    "https://teams.live.com/*",
+    "https://*.discord.com/*",
+    "https://meet.jit.si/*",
+    "https://app.gather.town/*",
+    "https://*.webex.com/*",
+    "https://*.whereby.com/*",
+    "https://webrtc.github.io/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+  ];
+
   assert.equal(manifest.content_scripts.length, 2);
   const mainScript = manifest.content_scripts.find((c) => c.world === "MAIN");
   const isolatedScript = manifest.content_scripts.find((c) => c.world === "ISOLATED");
   assert.ok(mainScript, "Expected MAIN-world content script");
   assert.ok(isolatedScript, "Expected ISOLATED-world content script");
-  assert.deepEqual(mainScript.matches, ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]);
-  assert.deepEqual(isolatedScript.matches, [
-    "https://*/*",
-    "http://localhost/*",
-    "http://127.0.0.1/*",
-  ]);
+  assert.deepEqual(mainScript.matches, expectedMatches);
+  assert.deepEqual(isolatedScript.matches, expectedMatches);
   assert.deepEqual(mainScript.js, ["page-bridge.js"]);
   assert.deepEqual(isolatedScript.js, ["content-script.js"]);
   assert.equal(mainScript.run_at, "document_start");
@@ -426,4 +438,35 @@ Deno.test("extension error banners default to hidden in HTML and hide when [hidd
     hiddenRuleMatch.index > baseRuleMatch.index,
     ".error-banner[hidden] { display: none; } must follow .error-banner { display: flex; }",
   );
+});
+
+Deno.test("popup.html and popup.css expose #site-access-bar hidden by default with #site-access-btn", async () => {
+  const popupHtml = await readText("extension/popup.html");
+  const popupCss = await readText("extension/popup.css");
+
+  assert.match(
+    popupHtml,
+    /id="site-access-bar"[^>]*class="site-access-bar"[^>]*\bhidden\b[\s\S]*?id="site-access-btn"/,
+  );
+  const barBaseMatch = popupCss.match(/\.site-access-bar\s*\{[\s\S]*?display:\s*flex;/);
+  const barHiddenMatch = popupCss.match(/\.site-access-bar\[hidden\]\s*\{[\s\S]*?display:\s*none;/);
+  assert.ok(barBaseMatch, "Expected .site-access-bar { display: flex; } in popup.css");
+  assert.ok(barHiddenMatch, "Expected .site-access-bar[hidden] { display: none; } in popup.css");
+  assert.ok(
+    barHiddenMatch.index > barBaseMatch.index,
+    ".site-access-bar[hidden] { display: none; } must follow .site-access-bar",
+  );
+});
+
+Deno.test("options.html exposes accessible Custom Call Sites controls", async () => {
+  const optionsHtml = await readText("extension/options.html");
+  assert.match(optionsHtml, /id="custom-sites"/);
+  assert.match(optionsHtml, /<label[^>]*for="custom-site-input"/);
+  assert.match(optionsHtml, /id="custom-site-input"[^>]*type="url"/);
+  assert.match(optionsHtml, /id="add-custom-site-btn"/);
+  assert.match(
+    optionsHtml,
+    /id="custom-sites-status"[^>]*role="status"[^>]*aria-live="polite"/,
+  );
+  assert.match(optionsHtml, /<ul[^>]*id="custom-sites-list"/);
 });

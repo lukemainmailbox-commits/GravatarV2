@@ -97,7 +97,7 @@
         <section id="browsers" class="doc-section" data-doc-section data-keywords="chrome brave arc opera vivaldi edge firefox 140 safari 16.4 macos ios ipados site access">
           <h2>Browser Setup</h2>
           <h3>Chrome, Brave, Arc, Opera &amp; Vivaldi (Chromium 111+)</h3>
-          <p>Uses Manifest V3 with dual-world <code>content_scripts</code> and zero upfront host permissions. Once installed, reload open HTTPS call tabs and click the toolbar icon.</p>
+          <p>Uses Manifest V3 with dual-world <code>content_scripts</code> limited to 13 explicit built-in call-site patterns (no broad static <code>https://*/*</code> warning). Once installed, reload open built-in call tabs and click the toolbar icon. On unlisted HTTPS portals, open the popup and click <strong>Enable on &lt;host&gt;</strong> &rarr; <strong>Reload Tab</strong> (or add them under <strong>Setup &amp; Privacy &rarr; Custom Call Sites</strong>).</p>
           <h3>Microsoft Edge (111+)</h3>
           <p>Compatible with both the Chrome Web Store package and the native Microsoft Edge Add-ons listing once live.</p>
           <h3>Firefox (140.0+)</h3>
@@ -252,7 +252,7 @@
           <p><strong>Reset Defaults</strong> uses an inline two-step confirmation (arms <em>Confirm Reset?</em> for 5 seconds) so accidental clicks are prevented across Chrome, Firefox, and Safari.</p>
         </section>
 
-        <section id="permissions" class="doc-section" data-doc-section data-keywords="storage optional_host_permissions content scripts https permissions least privilege">
+        <section id="permissions" class="doc-section" data-doc-section data-keywords="storage activeTab scripting optional_host_permissions content scripts custom call sites https permissions least privilege">
           <h2>Permissions Explained (Plain English)</h2>
           <div class="table-wrap">
             <table>
@@ -265,15 +265,23 @@
               <tbody>
                 <tr>
                   <td><code>storage</code></td>
-                  <td>Persists avatar preferences across sessions and tabs, and keeps custom GLSL and optional API keys local on your device.</td>
+                  <td>Persists avatar preferences across sessions and tabs, and keeps custom GLSL, user-approved custom call-site origins, and optional API keys local on your device.</td>
+                </tr>
+                <tr>
+                  <td><code>activeTab</code></td>
+                  <td>Lets the toolbar popup check the active tab&rsquo;s URL when you open it so it can offer <strong>Enable on &lt;host&gt;</strong> or <strong>Reload Tab</strong> on unlisted HTTPS call sites.</td>
+                </tr>
+                <tr>
+                  <td><code>scripting</code></td>
+                  <td>Registers persistent <code>document_start</code> content scripts strictly on custom call sites you explicitly enable.</td>
                 </tr>
                 <tr>
                   <td><code>optional_host_permissions</code></td>
-                  <td>Requested only when you configure an external or local Ollama LLM endpoint for Custom AI generation (or click <em>Grant Call Site Access</em> on Firefox).</td>
+                  <td>Requested one origin at a time when you enable an unlisted HTTPS call site, add a site under <em>Custom Call Sites</em>, configure an LLM endpoint for Custom AI generation, or click <em>Grant Call Site Access</em> on Firefox.</td>
                 </tr>
                 <tr>
-                  <td><code>https://*/*</code> content scripts</td>
-                  <td>Attaches the virtual camera and mic bridge on any HTTPS WebRTC video call app. Never reads page text, cookies, or network traffic and makes zero outbound requests.</td>
+                  <td>Explicit built-in <code>content_scripts</code></td>
+                  <td>Attaches the virtual camera and mic bridge automatically only on major WebRTC call apps (<code>meet.google.com</code>, <code>*.zoom.us</code>, <code>app.slack.com</code>, <code>teams.microsoft.com</code>, <code>teams.live.com</code>, <code>*.discord.com</code>, <code>meet.jit.si</code>, <code>app.gather.town</code>, <code>*.webex.com</code>, <code>*.whereby.com</code>, <code>webrtc.github.io</code>) plus localhost. Never reads page text, cookies, or network traffic and makes zero outbound requests.</td>
                 </tr>
               </tbody>
             </table>
@@ -320,7 +328,7 @@
         <section id="troubleshooting" class="doc-section" data-doc-section data-keywords="troubleshooting call camera missing permission denied webgl2 audio silence safari firefox ollama error">
           <h2>Troubleshooting</h2>
           <ul>
-            <li><strong>Avatar not appearing in a call:</strong> Reload the call tab after installing or updating the extension. In Virtual Device Only mode, select <em>Shader Avatar Camera</em> inside the meeting app&rsquo;s video settings.</li>
+            <li><strong>Avatar not appearing in a call:</strong> Reload the call tab after installing or updating the extension. If the call is on a custom or self-hosted HTTPS portal outside the 13 built-in patterns, open the toolbar popup and click <strong>Enable on &lt;host&gt;</strong> &rarr; <strong>Reload Tab</strong> (or add it under <strong>Setup &amp; Privacy &rarr; Custom Call Sites</strong>). In Virtual Device Only mode, select <em>Shader Avatar Camera</em> inside the meeting app&rsquo;s video settings.</li>
             <li><strong>Firefox call site access blocked:</strong> Open <code>about:addons</code> &rarr; <strong>Shader Avatar</strong> &rarr; <strong>Permissions</strong> (or <strong>Setup &amp; Privacy &rarr; Grant Call Site Access</strong>) and allow HTTPS call sites.</li>
             <li><strong>Audio not reacting / Voice Orb stays dim:</strong> Check that your browser did not suspend the <code>AudioContext</code> (click once on the page), confirm the mic is not muted inside the call app, and verify the per-shader <strong>Sound</strong> toggle is checked.</li>
             <li><strong>Mic or camera permission blocked:</strong> Confirm the call page uses HTTPS and that camera/microphone access is allowed in your browser&rsquo;s site settings.</li>

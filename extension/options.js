@@ -7,12 +7,17 @@ import {
 } from "./lib/avatar-settings.js";
 import {
   clearLlmApiKey,
+  enableCustomCallSite,
   getWebExtApi,
+  isBuiltInCallSiteOrigin,
+  loadCustomCallSites,
   loadCustomShaderRecord,
   loadLlmConfig,
   loadStoredAvatarSettings,
+  normalizeCallSiteOriginPattern,
   normalizeLlmOriginPattern,
   openExtensionOptions,
+  removeCustomCallSite,
   requestCallSiteHostPermissions,
   requestLlmHostPermission,
   saveCustomShaderRecord,
@@ -31,6 +36,14 @@ const grantCamBtn =
   /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-cam-btn"));
 const grantSiteAccessBtn =
   /** @type {HTMLButtonElement | null} */ (document.getElementById("grant-site-access-btn"));
+const customSiteInputEl =
+  /** @type {HTMLInputElement | null} */ (document.getElementById("custom-site-input"));
+const addCustomSiteBtn =
+  /** @type {HTMLButtonElement | null} */ (document.getElementById("add-custom-site-btn"));
+const customSitesStatusEl =
+  /** @type {HTMLElement | null} */ (document.getElementById("custom-sites-status"));
+const customSitesListEl =
+  /** @type {HTMLElement | null} */ (document.getElementById("custom-sites-list"));
 const openPreviewBtn =
   /** @type {HTMLButtonElement | null} */ (document.getElementById("open-preview-btn"));
 const optEnabled =
@@ -72,6 +85,7 @@ const llmLimitBannerEl =
 const llmStatusEl = /** @type {HTMLElement | null} */ (document.getElementById("llm-status"));
 
 let settings = sanitizeAvatarSettings(DEFAULT_AVATAR_SETTINGS);
+let customSitesBusy = false;
 const llmForm = bindLlmConfigForm({
   providerEl: llmProviderEl,
   endpointEl: llmEndpointEl,
@@ -135,6 +149,102 @@ grantMicBtn?.addEventListener("click", () => {
 
 grantCamBtn?.addEventListener("click", () => {
   void requestMediaPermission({ video: true, audio: false }, "Camera");
+});
+
+function renderCustomSites(origins) {
+  if (!customSitesListEl) return;
+  const list = Array.isArray(origins) ? origins : [];
+  const doc = customSitesListEl.ownerDocument ?? document;
+  if (typeof customSitesListEl.replaceChildren === "function") {
+    customSitesListEl.replaceChildren();
+  } else {
+    customSitesListEl.textContent = "";
+  }
+  for (const origin of list) {
+    const item = doc.createElement("li");
+    item.className = "custom-site-item";
+    const label = doc.createElement("span");
+    label.className = "custom-site-origin";
+    label.textContent = origin;
+    const removeBtn = doc.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "action-btn";
+    removeBtn.textContent = "Remove";
+    removeBtn.setAttribute("aria-label", `Remove ${origin}`);
+    removeBtn.addEventListener("click", () => {
+      if (customSitesBusy) return;
+      customSitesBusy = true;
+      removeBtn.disabled = true;
+      showError("");
+      void removeCustomCallSite(origin)
+        .then((res) => {
+          if (!res.ok) {
+            showError(res.error || `Failed to remove ${origin}.`);
+            return;
+          }
+          renderCustomSites(res.origins);
+          if (customSitesStatusEl) {
+            customSitesStatusEl.textContent = res.permissionRemoved
+              ? `Removed ${origin} and revoked site access.`
+              : `Removed ${origin} (host access preserved because it is still needed).`;
+          }
+        })
+        .catch(() => {
+          showError(`Failed to remove ${origin}.`);
+        })
+        .finally(() => {
+          customSitesBusy = false;
+          removeBtn.disabled = false;
+        });
+    });
+    item.appendChild(label);
+    item.appendChild(removeBtn);
+    customSitesListEl.appendChild(item);
+  }
+}
+
+addCustomSiteBtn?.addEventListener("click", () => {
+  if (customSitesBusy) return;
+  showError("");
+  const raw = customSiteInputEl?.value ?? "";
+  const norm = normalizeCallSiteOriginPattern(raw);
+  if (!norm.ok) {
+    showError(norm.error);
+    return;
+  }
+  if (isBuiltInCallSiteOrigin(norm.originPattern)) {
+    if (customSitesStatusEl) {
+      customSitesStatusEl.textContent =
+        `${norm.hostLabel} is already supported by default — no custom entry needed.`;
+    }
+    return;
+  }
+  customSitesBusy = true;
+  if (addCustomSiteBtn) addCustomSiteBtn.disabled = true;
+  // Call synchronously so permissions.request stays in the click gesture turn.
+  const enablePromise = enableCustomCallSite(norm.originPattern);
+  void enablePromise
+    .then(async (res) => {
+      if (!res.ok || !res.granted) {
+        showError(res.error || `Site access denied for ${norm.hostLabel}.`);
+        return;
+      }
+      if (customSiteInputEl) customSiteInputEl.value = "";
+      const updated = await loadCustomCallSites();
+      renderCustomSites(updated);
+      if (customSitesStatusEl) {
+        customSitesStatusEl.textContent = res.standalone
+          ? `Added ${res.origin} locally.`
+          : `Added ${res.origin} — reload open tabs on ${res.hostLabel} to activate.`;
+      }
+    })
+    .catch(() => {
+      showError(`Failed to enable ${norm.hostLabel}.`);
+    })
+    .finally(() => {
+      customSitesBusy = false;
+      if (addCustomSiteBtn) addCustomSiteBtn.disabled = false;
+    });
 });
 
 grantSiteAccessBtn?.addEventListener("click", async () => {
@@ -329,12 +439,14 @@ async function hydrateSessionUsage() {
 
 async function initOptions() {
   showError("");
-  const [loadedSettings, loadedLlm] = await Promise.all([
+  const [loadedSettings, loadedLlm, loadedCustomSites] = await Promise.all([
     loadStoredAvatarSettings(),
     loadLlmConfig(),
+    loadCustomCallSites(),
   ]);
   settings = loadedSettings;
   syncOptionsUI();
+  renderCustomSites(loadedCustomSites);
   llmForm.syncForm(loadedLlm);
   await hydrateSessionUsage();
   subscribeAvatarSettingsChanges((next) => {

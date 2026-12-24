@@ -7,7 +7,9 @@
   "description": "Audio-reactive shader avatars for Google Meet, Zoom, Slack calls, and all in-browser video call platforms (100% local WebGL2).",
   "minimum_chrome_version": "111",
   "permissions": [
-    "storage"
+    "storage",
+    "activeTab",
+    "scripting"
   ],
   "optional_host_permissions": [
     "https://*/*",
@@ -44,7 +46,17 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*/*",
+        "https://meet.google.com/*",
+        "https://*.zoom.us/*",
+        "https://app.slack.com/*",
+        "https://teams.microsoft.com/*",
+        "https://teams.live.com/*",
+        "https://*.discord.com/*",
+        "https://meet.jit.si/*",
+        "https://app.gather.town/*",
+        "https://*.webex.com/*",
+        "https://*.whereby.com/*",
+        "https://webrtc.github.io/*",
         "http://localhost/*",
         "http://127.0.0.1/*"
       ],
@@ -57,7 +69,17 @@
     },
     {
       "matches": [
-        "https://*/*",
+        "https://meet.google.com/*",
+        "https://*.zoom.us/*",
+        "https://app.slack.com/*",
+        "https://teams.microsoft.com/*",
+        "https://teams.live.com/*",
+        "https://*.discord.com/*",
+        "https://meet.jit.si/*",
+        "https://app.gather.town/*",
+        "https://*.webex.com/*",
+        "https://*.whereby.com/*",
+        "https://webrtc.github.io/*",
         "http://localhost/*",
         "http://127.0.0.1/*"
       ],

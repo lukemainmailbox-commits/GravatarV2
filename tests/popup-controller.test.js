@@ -113,6 +113,8 @@ function createPopupEnv(options = {}) {
     "popup-error-text",
     "permission-setup-btn",
     "popup-status",
+    "site-access-bar",
+    "site-access-btn",
     "preview-frame",
     "preview-paused-badge",
     "preview-canvas",
@@ -322,10 +324,13 @@ function createPopupEnv(options = {}) {
   const storageSetCalls = [];
   const storageChangedListeners = new Set();
   const openedUrls = [];
+  const reloadedTabIds = [];
   let openedOptionsCount = 0;
 
   const root = {
     browser: {
+      ...(options.permissions ? { permissions: options.permissions } : {}),
+      ...(options.scripting ? { scripting: options.scripting } : {}),
       storage: {
         sync: {
           async get(k) {
@@ -359,8 +364,14 @@ function createPopupEnv(options = {}) {
         async create(opts) {
           openedUrls.push(opts.url);
         },
+        async reload(tabId) {
+          reloadedTabIds.push(tabId);
+        },
         async query() {
-          return [{ id: 1, url: "https://meet.google.com/test" }];
+          return [{
+            id: options.tabId ?? 1,
+            url: options.tabUrl ?? "https://meet.google.com/test",
+          }];
         },
         async sendMessage() {
           if (options.uninjectedTab) throw new Error("Receiving end does not exist");
@@ -574,6 +585,7 @@ function createPopupEnv(options = {}) {
     meterDrawCalls,
     fullscreenState,
     openedUrls,
+    reloadedTabIds,
     revokedUrls,
     createdAnchors,
     timers,
@@ -1814,4 +1826,152 @@ Deno.test("popup routes rate-limit Switch Model CTA to options.html#llm-model-se
   );
 
   env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("popup #site-access-bar enables unlisted HTTPS sites synchronously, switches to Reload Tab, and guards double-taps", async () => {
+  const granted = new Set();
+  const reqCalls = [];
+  let resolveReq = null;
+  let reqMode = "resolve";
+  const scripting = {
+    async getRegisteredContentScripts() {
+      return [];
+    },
+    async unregisterContentScripts() {},
+    async registerContentScripts() {},
+  };
+  const permissions = {
+    async contains({ origins }) {
+      return origins.every((o) => granted.has(o));
+    },
+    request({ origins }) {
+      reqCalls.push([...origins]);
+      if (reqMode === "deferred") {
+        return new Promise((resolve) => {
+          resolveReq = resolve;
+        });
+      }
+      if (reqMode === "deny") {
+        return Promise.resolve(false);
+      }
+      for (const o of origins) granted.add(o);
+      return Promise.resolve(true);
+    },
+  };
+
+  // 1. Unpermitted unlisted HTTPS tab -> Enable -> grant -> Reload Tab -> reload
+  {
+    const env = createPopupEnv({
+      isActionPopup: true,
+      uninjectedTab: true,
+      tabId: 42,
+      tabUrl: "https://calls.example.com/room/7",
+      permissions,
+      scripting,
+    });
+    await env.ctrl.init();
+    const bar = env.elements.get("site-access-bar");
+    const btn = env.elements.get("site-access-btn");
+    const status = env.elements.get("popup-status");
+
+    assert.equal(bar.hidden, false);
+    assert.equal(btn.textContent, "Enable on calls.example.com");
+    assert.equal(status.textContent, "Site access not enabled for calls.example.com");
+
+    // Double-click while pending triggers only one request synchronously
+    reqMode = "deferred";
+    const click1 = btn.dispatchEvent("click");
+    assert.equal(reqCalls.length, 1);
+    assert.deepEqual(reqCalls[0], ["https://calls.example.com/*"]);
+    assert.equal(btn.disabled, true);
+    btn.dispatchEvent("click");
+    assert.equal(reqCalls.length, 1, "Double-tap must not fire duplicate permissions.request");
+
+    granted.add("https://calls.example.com/*");
+    resolveReq(true);
+    await Promise.resolve(click1);
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(btn.disabled, false);
+    assert.equal(btn.textContent, "Reload Tab");
+    assert.equal(status.textContent, "Enabled for calls.example.com — reload tab to activate");
+
+    // Second click reloads the tab
+    await btn.dispatchEvent("click");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(env.reloadedTabIds, [42]);
+    assert.equal(status.textContent, "Reloading calls.example.com...");
+
+    env.win.dispatchEvent("pagehide");
+  }
+
+  // 2. Denied prompt keeps enable mode and surfaces feedback
+  {
+    granted.clear();
+    reqCalls.length = 0;
+    reqMode = "deny";
+    const env = createPopupEnv({
+      isActionPopup: true,
+      uninjectedTab: true,
+      tabId: 43,
+      tabUrl: "https://blocked.example.com/call",
+      permissions,
+      scripting,
+    });
+    await env.ctrl.init();
+    const btn = env.elements.get("site-access-btn");
+    assert.equal(btn.textContent, "Enable on blocked.example.com");
+    await btn.dispatchEvent("click");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(btn.disabled, false);
+    assert.equal(btn.textContent, "Enable on blocked.example.com");
+    assert.equal(env.elements.get("popup-error").hidden, false);
+    assert.match(env.elements.get("popup-error-text").textContent, /denied/i);
+    env.win.dispatchEvent("pagehide");
+  }
+
+  // 3. Already-permitted uninjected tab starts directly in Reload Tab mode
+  {
+    granted.add("https://permitted.example.com/*");
+    const env = createPopupEnv({
+      isActionPopup: true,
+      uninjectedTab: true,
+      tabId: 44,
+      tabUrl: "https://permitted.example.com/meet",
+      permissions,
+      scripting,
+    });
+    await env.ctrl.init();
+    assert.equal(env.elements.get("site-access-bar").hidden, false);
+    assert.equal(env.elements.get("site-access-btn").textContent, "Reload Tab");
+    assert.equal(
+      env.elements.get("popup-status").textContent,
+      "Reload permitted.example.com to activate avatar",
+    );
+    env.win.dispatchEvent("pagehide");
+  }
+
+  // 4. Injected, restricted, store, and standalone tabs keep #site-access-bar hidden
+  for (
+    const cfg of [
+      { isActionPopup: true, uninjectedTab: false, tabUrl: "https://meet.google.com/abc" },
+      { isActionPopup: true, uninjectedTab: true, tabUrl: "chrome://extensions" },
+      {
+        isActionPopup: true,
+        uninjectedTab: true,
+        tabUrl: "https://chromewebstore.google.com/detail/xyz",
+      },
+      { isActionPopup: false, uninjectedTab: true, tabUrl: "https://calls.example.com/room" },
+    ]
+  ) {
+    const env = createPopupEnv({ ...cfg, permissions, scripting });
+    await env.ctrl.init();
+    assert.equal(
+      env.elements.get("site-access-bar").hidden,
+      true,
+      `Expected #site-access-bar hidden for ${JSON.stringify(cfg)}`,
+    );
+    env.win.dispatchEvent("pagehide");
+  }
 });

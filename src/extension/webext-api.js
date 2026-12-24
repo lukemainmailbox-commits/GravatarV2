@@ -30,11 +30,39 @@ export const LLM_CONFIG_STORAGE_KEY = "shaderAvatarLlmConfig";
 export const CUSTOM_GEN_STATE_KEY = "shaderAvatarCustomGenState";
 
 /**
- * Optional host permission patterns requested for call-site injection.
+ * Local-only storage key holding user-approved custom call-site origin patterns.
+ * @type {string}
+ */
+export const CUSTOM_CALL_SITES_STORAGE_KEY = "shaderAvatarCustomSites";
+
+/**
+ * Dynamic content script ID registered for the MAIN-world bridge on custom call sites.
+ * @type {string}
+ */
+export const CUSTOM_MAIN_SCRIPT_ID = "shader-avatar-custom-main";
+
+/**
+ * Dynamic content script ID registered for the ISOLATED-world relay on custom call sites.
+ * @type {string}
+ */
+export const CUSTOM_ISOLATED_SCRIPT_ID = "shader-avatar-custom-isolated";
+
+/**
+ * Built-in call-site host match patterns declared statically and used for Firefox access grants.
  * @type {readonly string[]}
  */
 export const CALL_SITE_ORIGINS = Object.freeze([
-  "https://*/*",
+  "https://meet.google.com/*",
+  "https://*.zoom.us/*",
+  "https://app.slack.com/*",
+  "https://teams.microsoft.com/*",
+  "https://teams.live.com/*",
+  "https://*.discord.com/*",
+  "https://meet.jit.si/*",
+  "https://app.gather.town/*",
+  "https://*.webex.com/*",
+  "https://*.whereby.com/*",
+  "https://webrtc.github.io/*",
   "http://localhost/*",
   "http://127.0.0.1/*",
 ]);
@@ -102,6 +130,54 @@ export const CALL_SITE_ORIGINS = Object.freeze([
  */
 
 /**
+ * Result returned by {@link normalizeCallSiteOriginPattern}.
+ * @typedef {{ ok: true, originPattern: string, hostLabel: string } | { ok: false, error: string }} NormalizedCallSiteOriginResult
+ */
+
+/**
+ * Result returned by {@link hasCallSiteHostPermission}.
+ * @typedef {Object} CallSitePermissionCheckResult
+ * @property {boolean} ok - Whether the origin validated and check ran.
+ * @property {boolean} granted - Whether host permission is currently granted.
+ * @property {string} [origin] - Normalized MV3 origin match pattern.
+ * @property {string} [hostLabel] - Display host label (hostname and optional port).
+ * @property {boolean} [standalone] - `true` when running outside a WebExtension host.
+ * @property {string} [error] - Error message when invalid or check failed.
+ */
+
+/**
+ * Result returned by {@link syncCustomCallSiteContentScripts}.
+ * @typedef {Object} SyncCustomCallSitesResult
+ * @property {boolean} ok - Whether reconciliation succeeded.
+ * @property {string[]} origins - Active custom call-site origin patterns after pruning.
+ * @property {boolean} mainRegistered - Whether the MAIN-world dynamic script is registered.
+ * @property {boolean} isolatedRegistered - Whether the ISOLATED-world dynamic script is registered.
+ * @property {string} [error] - Error message if reconciliation failed.
+ */
+
+/**
+ * Result returned by {@link enableCustomCallSite}.
+ * @typedef {Object} EnableCustomCallSiteResult
+ * @property {boolean} ok - Whether the enable flow succeeded.
+ * @property {boolean} granted - Whether host permission is granted.
+ * @property {string} [origin] - Normalized MV3 origin match pattern.
+ * @property {string} [hostLabel] - Display host label (hostname and optional port).
+ * @property {boolean} [isBuiltIn] - `true` when already covered by {@link CALL_SITE_ORIGINS}.
+ * @property {boolean} standalone - `true` when running outside a WebExtension host.
+ * @property {string} [error] - Error message when invalid, denied, or failed.
+ */
+
+/**
+ * Result returned by {@link removeCustomCallSite}.
+ * @typedef {Object} RemoveCustomCallSiteResult
+ * @property {boolean} ok - Whether removal and re-sync succeeded.
+ * @property {string} [origin] - Normalized origin pattern that was removed.
+ * @property {boolean} permissionRemoved - Whether the host permission was also revoked.
+ * @property {string[]} origins - Remaining stored custom call-site origin patterns.
+ * @property {string} [error] - Error message when invalid or failed.
+ */
+
+/**
  * Active tab bridge status snapshot returned by {@link queryActiveTabStatus}.
  * @typedef {Object} ActiveTabStatusResult
  * @property {boolean} available - Whether tab status querying succeeded.
@@ -109,6 +185,7 @@ export const CALL_SITE_ORIGINS = Object.freeze([
  * @property {string} reason - Result code (`"ok"`, `"standalone"`, `"no-tab"`, or `"not-injected"`).
  * @property {any} status - Highest-ranked bridge status object, or `null`.
  * @property {string} tabUrl - Active tab URL when available.
+ * @property {number | null} tabId - Active tab ID when available.
  */
 
 /**
@@ -454,23 +531,40 @@ export async function queryActiveTabStatus(root = globalThis) {
   if (
     !api?.tabs || typeof api.tabs.query !== "function" || typeof api.tabs.sendMessage !== "function"
   ) {
-    return { available: false, injected: false, reason: "standalone", status: null, tabUrl: "" };
+    return {
+      available: false,
+      injected: false,
+      reason: "standalone",
+      status: null,
+      tabUrl: "",
+      tabId: null,
+    };
   }
+  let tabUrl = "";
+  let tabId = null;
   try {
     const tabs = await api.tabs.query({ active: true, currentWindow: true });
     const tab = tabs?.[0];
-    const tabUrl = typeof tab?.url === "string" ? tab.url : "";
-    if (!tab?.id) {
-      return { available: false, injected: false, reason: "no-tab", status: null, tabUrl };
+    tabUrl = typeof tab?.url === "string" ? tab.url : "";
+    tabId = typeof tab?.id === "number" ? tab.id : null;
+    if (!tabId) {
+      return {
+        available: false,
+        injected: false,
+        reason: "no-tab",
+        status: null,
+        tabUrl,
+        tabId: null,
+      };
     }
 
     if (api.webNavigation && typeof api.webNavigation.getAllFrames === "function") {
       try {
-        const frames = await api.webNavigation.getAllFrames({ tabId: tab.id });
+        const frames = await api.webNavigation.getAllFrames({ tabId });
         if (Array.isArray(frames) && frames.length > 0) {
           const settled = await Promise.allSettled(
             frames.map((f) =>
-              api.tabs.sendMessage(tab.id, { type: "GET_TAB_STATUS" }, { frameId: f.frameId })
+              api.tabs.sendMessage(tabId, { type: "GET_TAB_STATUS" }, { frameId: f.frameId })
             ),
           );
           const fulfilled = settled
@@ -487,7 +581,14 @@ export async function queryActiveTabStatus(root = globalThis) {
                 bestStatus = s;
               }
             }
-            return { available: true, injected: true, reason: "ok", status: bestStatus, tabUrl };
+            return {
+              available: true,
+              injected: true,
+              reason: "ok",
+              status: bestStatus,
+              tabUrl,
+              tabId,
+            };
           }
         }
       } catch {
@@ -495,13 +596,14 @@ export async function queryActiveTabStatus(root = globalThis) {
       }
     }
 
-    const resp = await api.tabs.sendMessage(tab.id, { type: "GET_TAB_STATUS" });
+    const resp = await api.tabs.sendMessage(tabId, { type: "GET_TAB_STATUS" });
     return {
       available: true,
       injected: true,
       reason: "ok",
       status: resp?.status ?? null,
       tabUrl,
+      tabId,
     };
   } catch {
     return {
@@ -509,7 +611,8 @@ export async function queryActiveTabStatus(root = globalThis) {
       injected: false,
       reason: "not-injected",
       status: null,
-      tabUrl: "",
+      tabUrl,
+      tabId,
     };
   }
 }
@@ -933,4 +1036,468 @@ export function requestCallSiteHostPermissions(root = globalThis) {
       : "Call site host permission request failed.";
     return Promise.resolve({ ok: false, granted: false, origins, standalone: false, error: msg });
   }
+}
+
+const MAX_CUSTOM_CALL_SITES = 50;
+const RESTRICTED_STORE_HOSTS = new Set(["chromewebstore.google.com", "addons.mozilla.org"]);
+const DEFAULT_LLM_ORIGINS = Object.freeze({
+  gemini: "https://generativelanguage.googleapis.com/*",
+  openai: "https://api.openai.com/*",
+  anthropic: "https://api.anthropic.com/*",
+});
+
+/**
+ * Validates a call-site URL or origin pattern and normalizes it to an MV3 origin match pattern.
+ * Allows `https://` hosts or `http://localhost` / `http://127.0.0.1`, rejecting restricted
+ * browser schemes, wildcard hostnames, and extension web store domains.
+ *
+ * @param {unknown} rawUrl
+ * @returns {NormalizedCallSiteOriginResult}
+ */
+export function normalizeCallSiteOriginPattern(rawUrl) {
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) {
+    return { ok: false, error: "Call site URL is required." };
+  }
+  const trimmed = rawUrl.trim();
+  const candidate = trimmed.endsWith("/*") ? trimmed.slice(0, -2) : trimmed;
+  let parsed;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return { ok: false, error: "Enter a valid HTTPS URL (e.g., https://calls.example.com)." };
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  const isLocalHttp = parsed.protocol === "http:" &&
+    (hostname === "localhost" || hostname === "127.0.0.1");
+  if (parsed.protocol !== "https:" && !isLocalHttp) {
+    return {
+      ok: false,
+      error: "Call site URL must use https:// (or http://localhost / http://127.0.0.1).",
+    };
+  }
+  if (!hostname || hostname.includes("*")) {
+    return { ok: false, error: "Call site URL must specify a concrete hostname." };
+  }
+  if (
+    RESTRICTED_STORE_HOSTS.has(hostname) ||
+    (hostname === "chrome.google.com" &&
+      (parsed.pathname === "/webstore" || parsed.pathname.startsWith("/webstore/")))
+  ) {
+    return { ok: false, error: "Extensions cannot run on browser web store pages." };
+  }
+  return {
+    ok: true,
+    originPattern: `${parsed.origin}/*`,
+    hostLabel: parsed.host,
+  };
+}
+
+/**
+ * Checks whether a call-site URL or origin pattern is already covered by {@link CALL_SITE_ORIGINS}.
+ * Supports wildcard subdomain entries such as `https://*.zoom.us/*`.
+ *
+ * @param {unknown} originPattern
+ * @returns {boolean}
+ */
+export function isBuiltInCallSiteOrigin(originPattern) {
+  const norm = normalizeCallSiteOriginPattern(originPattern);
+  if (!norm.ok) return false;
+  let candidate;
+  try {
+    candidate = new URL(norm.originPattern.slice(0, -2));
+  } catch {
+    return false;
+  }
+  const candHost = candidate.hostname.toLowerCase();
+  for (const builtIn of CALL_SITE_ORIGINS) {
+    const match = builtIn.match(/^(https?:)\/\/([^/]+)\/\*$/i);
+    if (!match) continue;
+    const scheme = match[1].toLowerCase();
+    const patternHost = match[2].toLowerCase();
+    if (candidate.protocol !== scheme) continue;
+    if (patternHost.startsWith("*.")) {
+      const base = patternHost.slice(2);
+      if (candHost === base || candHost.endsWith(`.${base}`)) return true;
+    } else if (candHost === patternHost) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Normalizes, deduplicates, excludes built-in sites, and caps a custom call-site list at 50 entries.
+ *
+ * @param {unknown} raw
+ * @returns {string[]}
+ */
+export function sanitizeCustomCallSites(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const entry of raw) {
+    const norm = normalizeCallSiteOriginPattern(entry);
+    if (!norm.ok || isBuiltInCallSiteOrigin(norm.originPattern)) continue;
+    if (seen.has(norm.originPattern)) continue;
+    seen.add(norm.originPattern);
+    out.push(norm.originPattern);
+    if (out.length >= MAX_CUSTOM_CALL_SITES) break;
+  }
+  return out;
+}
+
+/**
+ * Loads user-added custom call-site origin patterns strictly from `storage.local`.
+ * @param {any} [root=globalThis]
+ * @returns {Promise<string[]>}
+ */
+export async function loadCustomCallSites(root = globalThis) {
+  const raw = await readLocalOnlyKey(CUSTOM_CALL_SITES_STORAGE_KEY, root);
+  return sanitizeCustomCallSites(raw);
+}
+
+/**
+ * Persists sanitized custom call-site origin patterns strictly to `storage.local`.
+ * @param {unknown} origins
+ * @param {any} [root=globalThis]
+ * @returns {Promise<string[]>}
+ */
+export async function saveCustomCallSites(origins, root = globalThis) {
+  const clean = sanitizeCustomCallSites(origins);
+  await writeLocalOnlyKey(CUSTOM_CALL_SITES_STORAGE_KEY, clean, root);
+  return clean;
+}
+
+/**
+ * Checks whether optional host permission is currently granted for a call-site URL or origin.
+ * @param {unknown} originPattern
+ * @param {any} [root=globalThis]
+ * @returns {Promise<CallSitePermissionCheckResult>}
+ */
+export async function hasCallSiteHostPermission(originPattern, root = globalThis) {
+  const norm = normalizeCallSiteOriginPattern(originPattern);
+  if (!norm.ok) return { ok: false, granted: false, error: norm.error };
+  const api = getWebExtApi(root);
+  if (!api?.permissions || typeof api.permissions.contains !== "function") {
+    return {
+      ok: true,
+      granted: true,
+      origin: norm.originPattern,
+      hostLabel: norm.hostLabel,
+      standalone: true,
+    };
+  }
+  try {
+    const granted = await api.permissions.contains({ origins: [norm.originPattern] });
+    return {
+      ok: true,
+      granted: Boolean(granted),
+      origin: norm.originPattern,
+      hostLabel: norm.hostLabel,
+      standalone: false,
+    };
+  } catch {
+    return {
+      ok: false,
+      granted: false,
+      origin: norm.originPattern,
+      hostLabel: norm.hostLabel,
+      error: "Failed to check host permission.",
+    };
+  }
+}
+
+async function unregisterCustomScripts(scripting) {
+  const targetIds = [CUSTOM_MAIN_SCRIPT_ID, CUSTOM_ISOLATED_SCRIPT_ID];
+  if (typeof scripting.getRegisteredContentScripts === "function") {
+    try {
+      const existing = await scripting.getRegisteredContentScripts({ ids: targetIds });
+      const idsToRemove = Array.isArray(existing)
+        ? existing.map((s) => s?.id).filter((id) => targetIds.includes(id))
+        : [];
+      if (idsToRemove.length > 0) {
+        await scripting.unregisterContentScripts({ ids: idsToRemove });
+      }
+      return;
+    } catch {
+      // Fall back to unregistering IDs individually
+    }
+  }
+  for (const id of targetIds) {
+    try {
+      await scripting.unregisterContentScripts({ ids: [id] });
+    } catch {
+      // Script ID may not be registered yet
+    }
+  }
+}
+
+/**
+ * Reconciles stored custom call sites with granted host permissions, pruning revoked origins
+ * from `storage.local` and updating dynamic `document_start` content script registrations.
+ * Falls back to registering only the `ISOLATED` script when `world: "MAIN"` throws (Safari 16.4).
+ *
+ * @param {any} [root=globalThis]
+ * @returns {Promise<SyncCustomCallSitesResult>}
+ */
+export async function syncCustomCallSiteContentScripts(root = globalThis) {
+  const api = getWebExtApi(root);
+  const stored = await loadCustomCallSites(root);
+  const activeOrigins = [];
+
+  if (api?.permissions && typeof api.permissions.contains === "function") {
+    for (const origin of stored) {
+      try {
+        const granted = await api.permissions.contains({ origins: [origin] });
+        if (granted) activeOrigins.push(origin);
+      } catch {
+        // Treat failed permission lookup as ungranted for this origin
+      }
+    }
+  } else {
+    activeOrigins.push(...stored);
+  }
+
+  if (
+    activeOrigins.length !== stored.length ||
+    activeOrigins.some((origin, idx) => origin !== stored[idx])
+  ) {
+    await saveCustomCallSites(activeOrigins, root);
+  }
+
+  const scripting = api?.scripting;
+  if (
+    !scripting ||
+    typeof scripting.registerContentScripts !== "function" ||
+    typeof scripting.unregisterContentScripts !== "function"
+  ) {
+    return {
+      ok: true,
+      origins: activeOrigins,
+      mainRegistered: false,
+      isolatedRegistered: false,
+    };
+  }
+
+  try {
+    await unregisterCustomScripts(scripting);
+    if (activeOrigins.length === 0) {
+      return {
+        ok: true,
+        origins: [],
+        mainRegistered: false,
+        isolatedRegistered: false,
+      };
+    }
+
+    const mainScript = {
+      id: CUSTOM_MAIN_SCRIPT_ID,
+      matches: [...activeOrigins],
+      js: ["page-bridge.js"],
+      world: "MAIN",
+      runAt: "document_start",
+      allFrames: true,
+      persistAcrossSessions: true,
+    };
+    const isolatedScript = {
+      id: CUSTOM_ISOLATED_SCRIPT_ID,
+      matches: [...activeOrigins],
+      js: ["content-script.js"],
+      world: "ISOLATED",
+      runAt: "document_start",
+      allFrames: true,
+      persistAcrossSessions: true,
+    };
+
+    let mainRegistered = false;
+    let isolatedRegistered = false;
+    try {
+      await scripting.registerContentScripts([mainScript, isolatedScript]);
+      mainRegistered = true;
+      isolatedRegistered = true;
+    } catch {
+      // Safari 16.4 may reject world: "MAIN"; keep ISOLATED script active for fallback injection
+      await scripting.registerContentScripts([isolatedScript]);
+      isolatedRegistered = true;
+    }
+
+    return {
+      ok: true,
+      origins: activeOrigins,
+      mainRegistered,
+      isolatedRegistered,
+    };
+  } catch (err) {
+    const msg = err && typeof err === "object" && "message" in err
+      ? String(err.message)
+      : "Failed to sync custom call-site content scripts.";
+    return {
+      ok: false,
+      origins: activeOrigins,
+      mainRegistered: false,
+      isolatedRegistered: false,
+      error: msg,
+    };
+  }
+}
+
+/**
+ * Requests host permission for a single call-site origin synchronously inside the caller's
+ * user gesture turn, then persists non-built-in origins to `storage.local` and re-syncs
+ * dynamic content scripts.
+ *
+ * @param {unknown} rawUrlOrOrigin
+ * @param {any} [root=globalThis]
+ * @returns {Promise<EnableCustomCallSiteResult>}
+ */
+export function enableCustomCallSite(rawUrlOrOrigin, root = globalThis) {
+  const norm = normalizeCallSiteOriginPattern(rawUrlOrOrigin);
+  if (!norm.ok) {
+    return Promise.resolve({
+      ok: false,
+      granted: false,
+      standalone: false,
+      error: norm.error,
+    });
+  }
+  const { originPattern, hostLabel } = norm;
+  const isBuiltIn = isBuiltInCallSiteOrigin(originPattern);
+  const api = getWebExtApi(root);
+  if (!api?.permissions || typeof api.permissions.request !== "function") {
+    return Promise.resolve({
+      ok: true,
+      granted: true,
+      origin: originPattern,
+      hostLabel,
+      isBuiltIn,
+      standalone: true,
+    });
+  }
+
+  let reqPromise;
+  try {
+    reqPromise = Promise.resolve(api.permissions.request({ origins: [originPattern] }));
+  } catch (err) {
+    const msg = err && typeof err === "object" && "message" in err
+      ? String(err.message)
+      : "Host permission request failed.";
+    return Promise.resolve({
+      ok: false,
+      granted: false,
+      origin: originPattern,
+      hostLabel,
+      isBuiltIn,
+      standalone: false,
+      error: msg,
+    });
+  }
+
+  return reqPromise
+    .then(async (granted) => {
+      if (!granted) {
+        return {
+          ok: false,
+          granted: false,
+          origin: originPattern,
+          hostLabel,
+          isBuiltIn,
+          standalone: false,
+          error: `Site access denied for ${hostLabel}.`,
+        };
+      }
+      if (!isBuiltIn) {
+        const existing = await loadCustomCallSites(root);
+        await saveCustomCallSites([...existing, originPattern], root);
+        const synced = await syncCustomCallSiteContentScripts(root);
+        if (!synced.ok) {
+          return {
+            ok: false,
+            granted: true,
+            origin: originPattern,
+            hostLabel,
+            isBuiltIn,
+            standalone: false,
+            error: synced.error || "Failed to register custom call-site scripts.",
+          };
+        }
+      }
+      return {
+        ok: true,
+        granted: true,
+        origin: originPattern,
+        hostLabel,
+        isBuiltIn,
+        standalone: false,
+      };
+    })
+    .catch((err) => {
+      const msg = err && typeof err === "object" && "message" in err
+        ? String(err.message)
+        : "Host permission request failed.";
+      return {
+        ok: false,
+        granted: false,
+        origin: originPattern,
+        hostLabel,
+        isBuiltIn,
+        standalone: false,
+        error: msg,
+      };
+    });
+}
+
+/**
+ * Removes a custom call-site origin from `storage.local`, re-syncs dynamic content scripts,
+ * and revokes its host permission unless it matches the active LLM endpoint.
+ *
+ * @param {unknown} originPattern
+ * @param {any} [root=globalThis]
+ * @returns {Promise<RemoveCustomCallSiteResult>}
+ */
+export async function removeCustomCallSite(originPattern, root = globalThis) {
+  const norm = normalizeCallSiteOriginPattern(originPattern);
+  if (!norm.ok) {
+    return {
+      ok: false,
+      permissionRemoved: false,
+      origins: await loadCustomCallSites(root),
+      error: norm.error,
+    };
+  }
+  const target = norm.originPattern;
+  const existing = await loadCustomCallSites(root);
+  const next = existing.filter((origin) => origin !== target);
+  await saveCustomCallSites(next, root);
+  await syncCustomCallSiteContentScripts(root);
+
+  let llmOrigin = "";
+  const llmConfig = await loadLlmConfig(root);
+  if (llmConfig.endpointUrl) {
+    const llmNorm = normalizeLlmOriginPattern(llmConfig.endpointUrl);
+    if (llmNorm.ok) llmOrigin = llmNorm.originPattern;
+  } else if (llmConfig.apiKey && Object.hasOwn(DEFAULT_LLM_ORIGINS, llmConfig.provider)) {
+    llmOrigin = /** @type {Record<string, string>} */ (DEFAULT_LLM_ORIGINS)[llmConfig.provider];
+  }
+
+  let permissionRemoved = false;
+  const api = getWebExtApi(root);
+  if (
+    target !== llmOrigin &&
+    !isBuiltInCallSiteOrigin(target) &&
+    api?.permissions &&
+    typeof api.permissions.remove === "function"
+  ) {
+    try {
+      permissionRemoved = Boolean(await api.permissions.remove({ origins: [target] }));
+    } catch {
+      permissionRemoved = false;
+    }
+  }
+
+  return {
+    ok: true,
+    origin: target,
+    permissionRemoved,
+    origins: next,
+  };
 }

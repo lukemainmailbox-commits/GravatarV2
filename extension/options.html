@@ -71,6 +71,20 @@
       </div>
     </section>
 
+    <section id="custom-sites" class="panel" aria-labelledby="custom-sites-heading">
+      <h2 id="custom-sites-heading">Custom Call Sites</h2>
+      <p class="options-text">
+        Major video call platforms (Google Meet, Zoom Web, Slack, Microsoft Teams, Discord Web, Jitsi, Gather, Webex, and Whereby) are supported automatically. Add any other HTTPS call portal below (stored strictly in <code>storage.local</code>) so Shader Avatar can inject persistently at page load.
+      </p>
+      <div class="control-row">
+        <label for="custom-site-input">Custom Call Site URL</label>
+        <input id="custom-site-input" type="url" placeholder="https://calls.example.com" />
+        <button id="add-custom-site-btn" type="button" class="action-btn">Add Site</button>
+      </div>
+      <div id="custom-sites-status" class="hint-line" role="status" aria-live="polite"></div>
+      <ul id="custom-sites-list" class="custom-sites-list"></ul>
+    </section>
+
     <section id="llm-setup" class="panel" aria-labelledby="llm-setup-heading">
       <h2 id="llm-setup-heading">Custom Avatar LLM Setup</h2>
       <p class="options-text">

@@ -58,15 +58,23 @@ Renders a local, audio-reactive WebGL2 shader avatar (Voice Orb, Singularity, So
 ### Permission Justifications
 - **`storage`**:
   ```text
-  Used solely to save and synchronize the user's local avatar settings (selected shader, palette, slider parameters, output resolution/FPS, audio mode, and optional camera blur preferences) across tabs via chrome.storage.sync (with local fallback), and to store compiled custom GLSL and optional BYOK LLM credentials strictly in chrome.storage.local.
+  Used solely to save and synchronize the user's local avatar settings (selected shader, palette, slider parameters, output resolution/FPS, audio mode, and optional camera blur preferences) across tabs via chrome.storage.sync (with local fallback), and to store compiled custom GLSL, user-approved custom call-site origins, and optional BYOK LLM credentials strictly in chrome.storage.local.
+  ```
+- **`activeTab`**:
+  ```text
+  Used solely when the user opens the toolbar popup to detect the active tab's URL and offer a one-click "Enable on <host>" or "Reload Tab" button on unlisted HTTPS video call sites without requesting the broader "tabs" permission or broad static host permissions.
+  ```
+- **`scripting`**:
+  ```text
+  Used solely to register and reconcile persistent document_start content scripts (page-bridge.js and content-script.js) on custom HTTPS call sites explicitly approved by the user via optional_host_permissions.
   ```
 - **`optional_host_permissions` (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`)**:
   ```text
-  Requested on-demand only when the user explicitly configures an LLM provider (Gemini, OpenAI, Anthropic, or a local Ollama/OpenAI-compatible endpoint) in Setup & Privacy so the extension's background service worker can generate custom GLSL shader code from the user's text prompt.
+  Requested strictly one origin at a time when the user explicitly clicks "Enable on <host>" in the popup, adds a custom call site in Setup & Privacy, or configures an LLM provider (Gemini, OpenAI, Anthropic, or a local Ollama/OpenAI-compatible endpoint) so the extension can inject into that chosen call portal or contact that chosen LLM endpoint.
   ```
-- **Host / Content Script Scope (`https://*/*`)**:
+- **Explicit Built-In `content_scripts` Sites**:
   ```text
-  WebRTC video calls occur on a wide variety of HTTPS domains beyond public meeting apps—including custom enterprise portals, telehealth rooms, university LMS platforms, and self-hosted Jitsi/WebRTC instances. To wrap navigator.mediaDevices.enumerateDevices() and navigator.mediaDevices.getUserMedia() before the call app initializes, the content script runs at document_start on HTTPS pages. It does not read page DOM content, cookies, form inputs, or network requests, and it makes zero external network calls.
+  Static content scripts run at document_start only on an explicit allowlist of major WebRTC call platforms and local development hosts: meet.google.com, *.zoom.us, app.slack.com, teams.microsoft.com, teams.live.com, *.discord.com, meet.jit.si, app.gather.town, *.webex.com, *.whereby.com, webrtc.github.io, http://localhost/*, and http://127.0.0.1/*. For any custom or self-hosted HTTPS portal, users opt in per origin from the popup ("Enable on <host>") or Setup & Privacy → Custom Call Sites. The content scripts do not read page DOM content, cookies, form inputs, or network requests, and make zero external network calls.
   ```
 
 ### Data Usage Certification
@@ -85,7 +93,7 @@ Include these instructions in the **Testing Instructions** field on the Privacy 
 
 ```text
 1. Install the extension and click the toolbar icon ("Gravatar V2") to view the live WebGL2 Voice Orb preview. Switch between "Singularity", "Sonic Horizon" (including Midnight Moon (Night)), and "Custom", and adjust Speed/Peaks/Spin/Gravity/Palette sliders.
-2. Open a standard HTTPS WebRTC test page such as https://webrtc.github.io/samples/src/content/getusermedia/gum/ (or join a Google Meet / Jitsi Meet preview).
+2. Open a built-in HTTPS WebRTC call or test page such as https://webrtc.github.io/samples/src/content/getusermedia/gum/ (or join a Google Meet / Jitsi Meet preview). On any unlisted HTTPS site, open the popup and click "Enable on <host>" followed by "Reload Tab" to verify persistent on-demand activation.
 3. Click "Open camera" on the test page:
    - In default "Replace Default Camera" mode, the page receives the live WebGL2 Voice Orb video stream directly without requiring a physical webcam.
    - Switch to "Singularity" or "Sonic Horizon" in the extension popup to observe the live stream update immediately in-place, and use "Pause" to freeze animation without dropping to raw webcam passthrough.

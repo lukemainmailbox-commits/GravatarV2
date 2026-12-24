@@ -77,7 +77,7 @@ Complete these checks once before submitting to any store:
 5. **Complete the Privacy Practices tab**
    Use the prepared copy in [`store/STORE_LISTING.md`](./store/STORE_LISTING.md) to fill out:
    - **Single Purpose Statement**
-   - **Permission Justifications** for `storage`, `optional_host_permissions`, and `https://*/*` content scripts
+   - **Permission Justifications** for `storage`, `activeTab`, `scripting`, `optional_host_permissions`, and explicit built-in `content_scripts` sites
    - **Data Usage:** Select **No** (no user data collected; leave all data-type checkboxes unchecked)
    - **Certifications:** Check all three Limited Use compliance boxes
    - **Privacy Policy URL:** Paste the public HTTPS URL where you hosted `store/privacy-policy.html`
@@ -87,7 +87,7 @@ Complete these checks once before submitting to any store:
    - Paste the **Reviewer Verification Instructions** from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md) so the review team can test the extension in under 2 minutes with no login or external account.
 
 7. **Submit for review**
-   Click **Submit for Review**. Because the manifest declares broad `https://*/*` content script matching (needed for arbitrary WebRTC meeting portals), expect a manual review that can take several days.
+   Click **Submit for Review**. The manifest limits static `content_scripts` to 13 explicit built-in call-site patterns (avoiding broad static `https://*/*` warnings) and uses `activeTab` + `scripting` + `optional_host_permissions` for per-origin custom call sites.
 
 ---
 
@@ -130,7 +130,7 @@ Complete these checks once before submitting to any store:
    - Fill out the name, summary, description (adapted from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md)), category, license (`MIT License` — see [`LICENSE`](./LICENSE)), screenshots, hosted HTTPS Privacy Policy URL, and Support URL.
    - In **Notes to Reviewers**, clarify:
      - Built-in shaders are 100% local with zero network requests; Custom AI is opt-in BYOK.
-     - Testing steps: grant site access under `about:addons` → **Gravatar V2** → **Permissions** (or **Setup & Privacy → Grant Call Site Access**), open `https://webrtc.github.io/samples/src/content/getusermedia/gum/`, and click **Open camera** to see the live avatar stream.
+     - Testing steps: grant built-in site access under `about:addons` → **Gravatar V2** → **Permissions** (or **Setup & Privacy → Grant Call Site Access**, which requests only the 13 built-in call-site patterns), open `https://webrtc.github.io/samples/src/content/getusermedia/gum/`, and click **Open camera** to see the live avatar stream. Custom/self-hosted HTTPS portals can be added per origin from the popup (**Enable on `<host>`**) or **Setup & Privacy → Custom Call Sites**.
 
 8. **Submit for review**
    Once approved and signed by Mozilla, the add-on publishes publicly for free on `addons.mozilla.org`.

@@ -1,17 +1,3 @@
-/**
- * @fileoverview Zero-dependency Chrome Web Store (CWS) release packager.
- * 1. Runs `buildExtension()` so `extension/` is up to date.
- * 2. Generates CWS-compliant store graphics in `store/assets/` (128x128 store
- *    icon + 24-bit opaque RGB promo tiles and 1280x800 screenshots).
- * 3. Runs an automated CWS Manifest V3 & security policy audit on `extension/`.
- * 4. Packages `extension/` into a deterministic ZIP archive at
- *    `dist/cws/shader-avatar-cws-v<version>.zip` with `manifest.json` at root.
- * 5. Writes SHA-256 release metadata to `dist/cws/release-manifest.json`.
- *
- * Usage:
- *   deno run --allow-read --allow-write scripts/package-cws.js
- */
-
 import { buildExtension, crc32, encodePng } from "./build-extension.js";
 
 const ROOT_URL = new URL("../", import.meta.url);
@@ -400,15 +386,21 @@ async function collectExtensionFiles(dirUrl, prefix = "") {
  * against Chrome Web Store Manifest V3 rules.
  *
  * @param {string[]} relFiles
+ * @param {URL} [baseDirUrl]
+ * @param {(rel: string) => Promise<string>} [readTextFile]
  * @returns {Promise<Record<string, any>>}
  */
-export async function auditExtensionForCws(relFiles) {
+export async function auditExtensionForCws(
+  relFiles,
+  baseDirUrl = wsUrl("extension/"),
+  readTextFile = (rel) => Deno.readTextFile(new URL(rel, baseDirUrl)),
+) {
   const fileSet = new Set(relFiles);
   if (!fileSet.has("manifest.json")) {
     throw new Error("CWS Audit: manifest.json missing from extension root.");
   }
 
-  const manifest = JSON.parse(await Deno.readTextFile(wsUrl("extension/manifest.json")));
+  const manifest = JSON.parse(await readTextFile("manifest.json"));
 
   if (manifest.manifest_version !== 3) {
     throw new Error("CWS Audit: manifest_version must be 3.");
@@ -446,12 +438,18 @@ export async function auditExtensionForCws(relFiles) {
   }
   if (manifest.options_ui?.page) referenced.push(manifest.options_ui.page);
   if (manifest.background?.service_worker) referenced.push(manifest.background.service_worker);
+  const broadWildcardPatterns = new Set(["https://*/*", "http://*/*", "*://*/*", "<all_urls>"]);
   if (Array.isArray(manifest.content_scripts)) {
     for (const cs of manifest.content_scripts) {
       if (!Array.isArray(cs.matches) || cs.matches.length === 0) {
         throw new Error("CWS Audit: content_scripts entry is missing matches.");
       }
       for (const pattern of cs.matches) {
+        if (broadWildcardPatterns.has(pattern)) {
+          throw new Error(
+            `CWS Audit: broad static wildcard match pattern "${pattern}" is not allowed in content_scripts[].matches.`,
+          );
+        }
         const isAllowedLocalhost = pattern === "http://localhost/*" ||
           pattern === "http://127.0.0.1/*";
         if (!pattern.startsWith("https://") && !isAllowedLocalhost) {
@@ -486,14 +484,14 @@ export async function auditExtensionForCws(relFiles) {
 
   for (const rel of relFiles) {
     if (rel.endsWith(".js")) {
-      const code = await Deno.readTextFile(wsUrl(`extension/${rel}`));
+      const code = await readTextFile(rel);
       for (const rule of forbiddenJs) {
         if (rule.re.test(code)) {
           throw new Error(`CWS Audit: ${rel} contains forbidden ${rule.label}.`);
         }
       }
     } else if (rel.endsWith(".html")) {
-      const html = await Deno.readTextFile(wsUrl(`extension/${rel}`));
+      const html = await readTextFile(rel);
       for (const rule of forbiddenHtml) {
         if (rule.re.test(html)) {
           throw new Error(`CWS Audit: ${rel} contains forbidden ${rule.label}.`);
