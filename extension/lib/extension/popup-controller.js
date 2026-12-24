@@ -15,11 +15,14 @@ import {
   DEFAULT_CUSTOM_GEN_STATE,
   DEFAULT_CUSTOM_SHADER_RECORD,
   DEFAULT_LLM_CONFIG,
+  enableCustomCallSite,
   getWebExtApi,
+  hasCallSiteHostPermission,
   loadCustomGenState,
   loadCustomShaderRecord,
   loadLlmConfig,
   loadStoredAvatarSettingsWithMeta,
+  normalizeCallSiteOriginPattern,
   openExtensionOptions,
   queryActiveTabStatus,
   saveCustomGenState,
@@ -164,6 +167,8 @@ export function createPopupController(deps = {}) {
     permissionSetupBtn:
       /** @type {HTMLButtonElement | null} */ (doc.getElementById("permission-setup-btn")),
     statusLine: /** @type {HTMLElement} */ (doc.getElementById("popup-status")),
+    siteAccessBar: /** @type {HTMLElement | null} */ (doc.getElementById("site-access-bar")),
+    siteAccessBtn: /** @type {HTMLButtonElement | null} */ (doc.getElementById("site-access-btn")),
     previewFrame: /** @type {HTMLElement | null} */ (doc.getElementById("preview-frame")),
     previewPausedBadge:
       /** @type {HTMLElement | null} */ (doc.getElementById("preview-paused-badge")),
@@ -292,6 +297,13 @@ export function createPopupController(deps = {}) {
   /** @type {any} */
   let resetConfirmTimer = null;
   let cleanedUp = false;
+  /** @type {"hidden" | "enable" | "reload"} */
+  let siteAccessMode = "hidden";
+  let pendingSiteOrigin = "";
+  let pendingSiteHost = "";
+  /** @type {number | null} */
+  let pendingSiteTabId = null;
+  let siteAccessBusy = false;
   const meterCtx = el.audioMeter && typeof el.audioMeter.getContext === "function"
     ? el.audioMeter.getContext("2d")
     : null;
@@ -941,17 +953,57 @@ export function createPopupController(deps = {}) {
     return "Voice Orb";
   }
 
+  function hideSiteAccessBar() {
+    siteAccessMode = "hidden";
+    pendingSiteOrigin = "";
+    pendingSiteHost = "";
+    pendingSiteTabId = null;
+    if (el.siteAccessBar) el.siteAccessBar.hidden = true;
+    if (el.siteAccessBtn) el.siteAccessBtn.disabled = false;
+  }
+
+  function showSiteAccessBar(mode, origin, hostLabel, tabId) {
+    siteAccessMode = mode;
+    pendingSiteOrigin = origin;
+    pendingSiteHost = hostLabel;
+    pendingSiteTabId = tabId;
+    if (el.siteAccessBar) el.siteAccessBar.hidden = false;
+    if (el.siteAccessBtn) {
+      el.siteAccessBtn.disabled = siteAccessBusy;
+      el.siteAccessBtn.textContent = mode === "reload" ? "Reload Tab" : `Enable on ${hostLabel}`;
+    }
+  }
+
   async function refreshTabStatus() {
     const res = await queryActiveTabStatus(root);
     if (!res.available) {
       if (res.reason === "not-injected") {
+        if (isActionPopup) {
+          const norm = normalizeCallSiteOriginPattern(res.tabUrl);
+          if (norm.ok) {
+            const perm = await hasCallSiteHostPermission(norm.originPattern, root);
+            if (perm.ok && !perm.granted) {
+              showSiteAccessBar("enable", norm.originPattern, norm.hostLabel, res.tabId);
+              el.statusLine.textContent = `Site access not enabled for ${norm.hostLabel}`;
+              return;
+            }
+            if (perm.ok && perm.granted) {
+              showSiteAccessBar("reload", norm.originPattern, norm.hostLabel, res.tabId);
+              el.statusLine.textContent = `Reload ${norm.hostLabel} to activate avatar`;
+              return;
+            }
+          }
+        }
+        hideSiteAccessBar();
         el.statusLine.textContent =
           "Not injected on this tab — reload call tab or check site access";
       } else {
+        hideSiteAccessBar();
         el.statusLine.textContent = "Standalone preview — open on a call tab to inject avatar";
       }
       return;
     }
+    hideSiteAccessBar();
     const s = res.status;
     if (!s) {
       el.statusLine.textContent = "Bridge ready on this tab (awaiting call stream)";
@@ -1486,6 +1538,54 @@ export function createPopupController(deps = {}) {
 
     el.openOptionsBtn.addEventListener("click", () => {
       void openExtensionOptions("options.html", root);
+    });
+
+    el.siteAccessBtn?.addEventListener("click", () => {
+      if (siteAccessBusy || siteAccessMode === "hidden") return;
+      showError("");
+      const origin = pendingSiteOrigin;
+      const hostLabel = pendingSiteHost;
+      const tabId = pendingSiteTabId;
+      if (siteAccessMode === "reload") {
+        if (tabId && api?.tabs && typeof api.tabs.reload === "function") {
+          siteAccessBusy = true;
+          if (el.siteAccessBtn) el.siteAccessBtn.disabled = true;
+          el.statusLine.textContent = hostLabel ? `Reloading ${hostLabel}...` : "Reloading tab...";
+          void Promise.resolve(api.tabs.reload(tabId))
+            .catch(() => {
+              showError("Failed to reload tab. Please refresh the page manually.");
+            })
+            .finally(() => {
+              siteAccessBusy = false;
+              if (el.siteAccessBtn) el.siteAccessBtn.disabled = false;
+            });
+        }
+        return;
+      }
+
+      if (!origin) return;
+      siteAccessBusy = true;
+      if (el.siteAccessBtn) el.siteAccessBtn.disabled = true;
+      // Invoke enableCustomCallSite synchronously so permissions.request stays in the gesture turn.
+      const enablePromise = enableCustomCallSite(origin, root);
+      void enablePromise
+        .then((res) => {
+          if (!res.ok || !res.granted) {
+            showError(res.error || `Site access denied for ${hostLabel}.`);
+            showSiteAccessBar("enable", origin, hostLabel, tabId);
+            return;
+          }
+          showSiteAccessBar("reload", origin, hostLabel, tabId);
+          el.statusLine.textContent = `Enabled for ${hostLabel} — reload tab to activate`;
+        })
+        .catch(() => {
+          showError(`Site access request failed for ${hostLabel}.`);
+          showSiteAccessBar("enable", origin, hostLabel, tabId);
+        })
+        .finally(() => {
+          siteAccessBusy = false;
+          if (el.siteAccessBtn) el.siteAccessBtn.disabled = false;
+        });
     });
 
     doc?.addEventListener?.("fullscreenchange", syncFullscreenUI);

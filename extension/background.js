@@ -11,6 +11,7 @@ import {
   saveCustomGenState,
   saveStoredAvatarSettings,
   subscribeAvatarSettingsChanges,
+  syncCustomCallSiteContentScripts,
   updateExtensionBadge,
 } from "./lib/extension/webext-api.js";
 
@@ -30,12 +31,20 @@ async function initDefaultsAndBadge() {
 if (ext?.runtime?.onInstalled) {
   ext.runtime.onInstalled.addListener(() => {
     void initDefaultsAndBadge();
+    void syncCustomCallSiteContentScripts();
   });
 }
 
 if (ext?.runtime?.onStartup) {
   ext.runtime.onStartup.addListener(() => {
     void initDefaultsAndBadge();
+    void syncCustomCallSiteContentScripts();
+  });
+}
+
+if (ext?.permissions?.onRemoved && typeof ext.permissions.onRemoved.addListener === "function") {
+  ext.permissions.onRemoved.addListener(() => {
+    void syncCustomCallSiteContentScripts();
   });
 }
 
@@ -280,6 +289,14 @@ if (ext?.runtime?.onMessage) {
       void Promise.resolve()
         .then(() => sendResponse({ ok: true, sessionUsage: getSessionLlmUsage() }))
         .catch((err) => replyError(err, "Failed to read session LLM usage."));
+      return true;
+    }
+
+    if (message.type === "SYNC_CUSTOM_CALL_SITES") {
+      void Promise.resolve()
+        .then(() => syncCustomCallSiteContentScripts())
+        .then((res) => sendResponse(res))
+        .catch((err) => replyError(err, "Failed to sync custom call sites."));
       return true;
     }
 

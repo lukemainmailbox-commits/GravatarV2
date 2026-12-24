@@ -77,9 +77,11 @@
       <section>
         <h2>4. Local Preferences &amp; Permissions</h2>
         <ul>
-          <li><code>storage</code>: Saves avatar preferences in <code>storage.sync</code> (with <code>storage.local</code> fallback), and keeps compiled custom GLSL and optional LLM API keys exclusively in <code>storage.local</code>.</li>
-          <li><code>optional_host_permissions</code> (<code>https://*/*</code>, <code>http://localhost/*</code>, <code>http://127.0.0.1/*</code>): Requested on demand only when you configure an LLM endpoint (or grant site access on Firefox).</li>
-          <li><code>https://*/*</code> content scripts: Registers the virtual camera and microphone bridge on <code>navigator.mediaDevices</code> across HTTPS web call apps (Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi Meet, Gather, and custom WebRTC apps). The content script never reads page content and makes zero external network requests.</li>
+          <li><code>storage</code>: Saves avatar preferences in <code>storage.sync</code> (with <code>storage.local</code> fallback), and keeps compiled custom GLSL, user-approved custom call-site origins, and optional LLM API keys exclusively in <code>storage.local</code>.</li>
+          <li><code>activeTab</code>: Used only when you open the toolbar popup so it can inspect the current tab URL and offer <strong>Enable on &lt;host&gt;</strong> or <strong>Reload Tab</strong> on unlisted HTTPS call sites.</li>
+          <li><code>scripting</code>: Registers persistent <code>document_start</code> content scripts strictly on custom call sites you explicitly enable.</li>
+          <li><code>optional_host_permissions</code> (<code>https://*/*</code>, <code>http://localhost/*</code>, <code>http://127.0.0.1/*</code>): Requested on demand one origin at a time when you enable a custom call site, configure an LLM endpoint, or grant built-in site access on Firefox.</li>
+          <li><strong>Explicit built-in content scripts</strong>: Static scripts attach automatically only on <code>meet.google.com</code>, <code>*.zoom.us</code>, <code>app.slack.com</code>, <code>teams.microsoft.com</code>, <code>teams.live.com</code>, <code>*.discord.com</code>, <code>meet.jit.si</code>, <code>app.gather.town</code>, <code>*.webex.com</code>, <code>*.whereby.com</code>, <code>webrtc.github.io</code>, <code>http://localhost/*</code>, and <code>http://127.0.0.1/*</code>. They never read page content and make zero external network requests.</li>
         </ul>
       </section>
 

@@ -3,26 +3,38 @@ import {
   AVATAR_STORAGE_KEY,
   CALL_SITE_ORIGINS,
   clearLlmApiKey,
+  CUSTOM_CALL_SITES_STORAGE_KEY,
   CUSTOM_GEN_STATE_KEY,
+  CUSTOM_ISOLATED_SCRIPT_ID,
+  CUSTOM_MAIN_SCRIPT_ID,
+  enableCustomCallSite,
   getWebExtApi,
+  hasCallSiteHostPermission,
   hasLlmHostPermission,
+  isBuiltInCallSiteOrigin,
   LLM_CONFIG_STORAGE_KEY,
+  loadCustomCallSites,
   loadCustomGenState,
   loadCustomShaderRecord,
   loadLlmConfig,
   loadStoredAvatarSettings,
+  normalizeCallSiteOriginPattern,
   normalizeLlmOriginPattern,
   openExtensionOptions,
   queryActiveTabStatus,
+  removeCustomCallSite,
   requestCallSiteHostPermissions,
   requestLlmHostPermission,
+  sanitizeCustomCallSites,
   sanitizeCustomGenState,
   sanitizeLlmConfig,
+  saveCustomCallSites,
   saveCustomGenState,
   saveCustomShaderRecord,
   saveLlmConfig,
   saveStoredAvatarSettings,
   subscribeAvatarSettingsChanges,
+  syncCustomCallSiteContentScripts,
   updateExtensionBadge,
 } from "../src/extension/webext-api.js";
 import { DEFAULT_AVATAR_SETTINGS } from "../src/avatar-settings.js";
@@ -308,6 +320,8 @@ Deno.test("queryActiveTabStatus distinguishes uninjected tabs from idle injected
   assert.equal(uninjectedRes.injected, false);
   assert.equal(uninjectedRes.reason, "not-injected");
   assert.equal(uninjectedRes.status, null);
+  assert.equal(uninjectedRes.tabUrl, "chrome://extensions");
+  assert.equal(uninjectedRes.tabId, 12);
 
   // 2. Multi-frame aggregation prefers active call frame over idle top frame
   const multiFrameRoot = {
@@ -356,6 +370,8 @@ Deno.test("queryActiveTabStatus distinguishes uninjected tabs from idle injected
   assert.equal(multiRes.injected, true);
   assert.equal(multiRes.status?.activeVideoSessions, 1);
   assert.equal(multiRes.status?.shader, "singularity");
+  assert.equal(multiRes.tabUrl, "https://meet.google.com/abc");
+  assert.equal(multiRes.tabId, 15);
 });
 
 Deno.test("updateExtensionBadge sets dark text color (#0b0d12) on #22d3ee background for WCAG AA contrast", async () => {
@@ -533,7 +549,7 @@ Deno.test("requestLlmHostPermission and requestCallSiteHostPermissions invoke pe
     1,
     "requestCallSiteHostPermissions must invoke permissions.request synchronously",
   );
-  assert.deepEqual(requestedOrigins, ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]);
+  assert.deepEqual(requestedOrigins, [...CALL_SITE_ORIGINS]);
   assert.deepEqual(await sitePromise, {
     ok: true,
     granted: true,
@@ -649,4 +665,333 @@ Deno.test("sanitizeLlmConfig migrates retired model IDs while preserving active,
     "my-fine-tune",
   );
   assert.equal(sanitizeLlmConfig({ provider: "custom", model: "" }).model, "");
+});
+
+Deno.test("CALL_SITE_ORIGINS matches the 13 explicit built-in call-site patterns", () => {
+  assert.deepEqual([...CALL_SITE_ORIGINS], [
+    "https://meet.google.com/*",
+    "https://*.zoom.us/*",
+    "https://app.slack.com/*",
+    "https://teams.microsoft.com/*",
+    "https://teams.live.com/*",
+    "https://*.discord.com/*",
+    "https://meet.jit.si/*",
+    "https://app.gather.town/*",
+    "https://*.webex.com/*",
+    "https://*.whereby.com/*",
+    "https://webrtc.github.io/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+  ]);
+});
+
+Deno.test("normalizeCallSiteOriginPattern, isBuiltInCallSiteOrigin, and sanitizeCustomCallSites validate, match wildcards, deduplicate, and cap at 50", () => {
+  assert.deepEqual(
+    normalizeCallSiteOriginPattern("https://calls.example.com/room/123?foo=bar#hash"),
+    { ok: true, originPattern: "https://calls.example.com/*", hostLabel: "calls.example.com" },
+  );
+  assert.deepEqual(normalizeCallSiteOriginPattern("http://localhost:3000/call"), {
+    ok: true,
+    originPattern: "http://localhost:3000/*",
+    hostLabel: "localhost:3000",
+  });
+  assert.deepEqual(normalizeCallSiteOriginPattern("http://127.0.0.1:8080/meeting"), {
+    ok: true,
+    originPattern: "http://127.0.0.1:8080/*",
+    hostLabel: "127.0.0.1:8080",
+  });
+
+  for (
+    const invalid of [
+      "",
+      "   ",
+      null,
+      "not-a-url",
+      "http://example.com/call",
+      "https://*/*",
+      "https://*.example.com/*",
+      "chrome://extensions",
+      "chrome-extension://abcdef/popup.html",
+      "moz-extension://abcdef/popup.html",
+      "edge://settings",
+      "about:blank",
+      "file:///tmp/index.html",
+      "data:text/html,hi",
+      "https://chromewebstore.google.com/detail/xyz",
+      "https://chrome.google.com/webstore/detail/xyz",
+      "https://addons.mozilla.org/en-US/firefox/",
+    ]
+  ) {
+    assert.equal(
+      normalizeCallSiteOriginPattern(invalid).ok,
+      false,
+      `Expected ${String(invalid)} to be rejected`,
+    );
+  }
+
+  assert.equal(isBuiltInCallSiteOrigin("https://meet.google.com/*"), true);
+  assert.equal(isBuiltInCallSiteOrigin("https://us02web.zoom.us/*"), true);
+  assert.equal(isBuiltInCallSiteOrigin("https://zoom.us/*"), true);
+  assert.equal(isBuiltInCallSiteOrigin("https://ptb.discord.com/*"), true);
+  assert.equal(isBuiltInCallSiteOrigin("http://localhost:3000/*"), true);
+  assert.equal(isBuiltInCallSiteOrigin("http://127.0.0.1:8080/*"), true);
+  assert.equal(isBuiltInCallSiteOrigin("https://calls.example.com/*"), false);
+  assert.equal(isBuiltInCallSiteOrigin("https://notzoom.us/*"), false);
+  assert.equal(isBuiltInCallSiteOrigin("invalid"), false);
+
+  const many = Array.from({ length: 65 }, (_, i) => `https://site${i}.example.com/room`);
+  const sanitized = sanitizeCustomCallSites([
+    "https://meet.google.com/abc",
+    "https://us02web.zoom.us/j/123",
+    "https://calls.example.com/a",
+    "https://calls.example.com/b?x=1",
+    "chrome://extensions",
+    ...many,
+  ]);
+  assert.equal(sanitized.length, 50);
+  assert.equal(sanitized[0], "https://calls.example.com/*");
+  assert.equal(sanitized.includes("https://meet.google.com/*"), false);
+  assert.equal(sanitized.includes("https://us02web.zoom.us/*"), false);
+  assert.equal(new Set(sanitized).size, 50);
+});
+
+Deno.test("custom call-site storage stays in storage.local and syncCustomCallSiteContentScripts prunes revoked grants and falls back when world MAIN throws", async () => {
+  const localMem = new Map();
+  const syncWrites = [];
+  const granted = new Set(["https://calls.example.com/*", "https://team.example.org/*"]);
+  const registered = new Map();
+  const unregisteredCalls = [];
+  let throwMainWorld = false;
+
+  const root = {
+    browser: {
+      storage: {
+        local: {
+          async get(k) {
+            return localMem.has(k) ? { [k]: localMem.get(k) } : {};
+          },
+          async set(obj) {
+            for (const [k, v] of Object.entries(obj)) localMem.set(k, v);
+          },
+        },
+        sync: {
+          async set(obj) {
+            syncWrites.push(obj);
+          },
+        },
+      },
+      permissions: {
+        async contains({ origins }) {
+          return origins.every((o) => granted.has(o));
+        },
+      },
+      scripting: {
+        async getRegisteredContentScripts() {
+          return [...registered.values()];
+        },
+        async unregisterContentScripts({ ids }) {
+          unregisteredCalls.push([...ids]);
+          for (const id of ids) registered.delete(id);
+        },
+        async registerContentScripts(scripts) {
+          for (const s of scripts) {
+            if (throwMainWorld && s.world === "MAIN") {
+              throw new Error("world MAIN not supported");
+            }
+            registered.set(s.id, s);
+          }
+        },
+      },
+    },
+  };
+
+  const saved = await saveCustomCallSites([
+    "https://calls.example.com/room",
+    "https://revoked.example.net/",
+    "https://meet.google.com/abc",
+  ], root);
+  assert.deepEqual(saved, ["https://calls.example.com/*", "https://revoked.example.net/*"]);
+  assert.equal(syncWrites.length, 0, "Custom call sites must never write to storage.sync");
+  assert.deepEqual(await loadCustomCallSites(root), saved);
+
+  const synced = await syncCustomCallSiteContentScripts(root);
+  assert.equal(synced.ok, true);
+  assert.deepEqual(synced.origins, ["https://calls.example.com/*"]);
+  assert.deepEqual(localMem.get(CUSTOM_CALL_SITES_STORAGE_KEY), ["https://calls.example.com/*"]);
+  assert.deepEqual(registered.get(CUSTOM_MAIN_SCRIPT_ID), {
+    id: CUSTOM_MAIN_SCRIPT_ID,
+    matches: ["https://calls.example.com/*"],
+    js: ["page-bridge.js"],
+    world: "MAIN",
+    runAt: "document_start",
+    allFrames: true,
+    persistAcrossSessions: true,
+  });
+  assert.deepEqual(registered.get(CUSTOM_ISOLATED_SCRIPT_ID), {
+    id: CUSTOM_ISOLATED_SCRIPT_ID,
+    matches: ["https://calls.example.com/*"],
+    js: ["content-script.js"],
+    world: "ISOLATED",
+    runAt: "document_start",
+    allFrames: true,
+    persistAcrossSessions: true,
+  });
+
+  // Safari 16.4 fallback: MAIN throws -> ISOLATED still registered
+  throwMainWorld = true;
+  const fallbackRes = await syncCustomCallSiteContentScripts(root);
+  assert.equal(fallbackRes.ok, true);
+  assert.equal(registered.has(CUSTOM_MAIN_SCRIPT_ID), false);
+  assert.equal(registered.has(CUSTOM_ISOLATED_SCRIPT_ID), true);
+
+  // Zero remaining origins unregisters both IDs
+  throwMainWorld = false;
+  granted.clear();
+  const emptyRes = await syncCustomCallSiteContentScripts(root);
+  assert.equal(emptyRes.ok, true);
+  assert.deepEqual(emptyRes.origins, []);
+  assert.equal(registered.size, 0);
+  assert.ok(unregisteredCalls.length >= 1);
+});
+
+Deno.test("hasCallSiteHostPermission, enableCustomCallSite (synchronous), and removeCustomCallSite (LLM-safe) handle happy and sad paths", async () => {
+  const localMem = new Map();
+  const granted = new Set();
+  const removedPermissions = [];
+  let reqCalls = 0;
+
+  const root = {
+    browser: {
+      storage: {
+        local: {
+          async get(k) {
+            return localMem.has(k) ? { [k]: localMem.get(k) } : {};
+          },
+          async set(obj) {
+            for (const [k, v] of Object.entries(obj)) localMem.set(k, v);
+          },
+        },
+      },
+      permissions: {
+        async contains({ origins }) {
+          return origins.every((o) => granted.has(o));
+        },
+        request({ origins }) {
+          reqCalls++;
+          for (const o of origins) granted.add(o);
+          return Promise.resolve(true);
+        },
+        async remove({ origins }) {
+          removedPermissions.push([...origins]);
+          for (const o of origins) granted.delete(o);
+          return true;
+        },
+      },
+      scripting: {
+        async getRegisteredContentScripts() {
+          return [];
+        },
+        async unregisterContentScripts() {},
+        async registerContentScripts() {},
+      },
+    },
+  };
+
+  assert.equal(
+    (await hasCallSiteHostPermission("https://calls.example.com/room", root)).granted,
+    false,
+  );
+  assert.equal((await hasCallSiteHostPermission("chrome://extensions", root)).ok, false);
+  assert.equal(
+    (await hasCallSiteHostPermission("https://calls.example.com/*", {})).standalone,
+    true,
+  );
+
+  // Synchronous request before any await
+  const enablePromise = enableCustomCallSite("https://calls.example.com/room/42", root);
+  assert.equal(reqCalls, 1, "enableCustomCallSite must call permissions.request synchronously");
+  const enableRes = await enablePromise;
+  assert.equal(enableRes.ok, true);
+  assert.equal(enableRes.granted, true);
+  assert.equal(enableRes.isBuiltIn, false);
+  assert.equal(enableRes.origin, "https://calls.example.com/*");
+  assert.equal(enableRes.hostLabel, "calls.example.com");
+  assert.deepEqual(localMem.get(CUSTOM_CALL_SITES_STORAGE_KEY), ["https://calls.example.com/*"]);
+  assert.equal(
+    (await hasCallSiteHostPermission("https://calls.example.com/*", root)).granted,
+    true,
+  );
+
+  // Built-in site does not enter custom storage
+  const builtInRes = await enableCustomCallSite("https://meet.google.com/abc", root);
+  assert.equal(builtInRes.ok, true);
+  assert.equal(builtInRes.isBuiltIn, true);
+  assert.deepEqual(localMem.get(CUSTOM_CALL_SITES_STORAGE_KEY), ["https://calls.example.com/*"]);
+
+  // Standalone fallback
+  const standaloneRes = await enableCustomCallSite("https://calls.example.com", {});
+  assert.equal(standaloneRes.ok, true);
+  assert.equal(standaloneRes.standalone, true);
+
+  // Remove non-LLM origin -> revokes host permission
+  const removeNonLlm = await removeCustomCallSite("https://calls.example.com/*", root);
+  assert.equal(removeNonLlm.ok, true);
+  assert.equal(removeNonLlm.permissionRemoved, true);
+  assert.deepEqual(removedPermissions, [["https://calls.example.com/*"]]);
+  assert.deepEqual(localMem.get(CUSTOM_CALL_SITES_STORAGE_KEY), []);
+
+  // Remove origin shared with active LLM endpoint -> preserves permission
+  await enableCustomCallSite("https://proxy.example.com/meet", root);
+  await saveLlmConfig({
+    provider: "custom",
+    endpointUrl: "https://proxy.example.com/v1/chat/completions",
+    model: "qwen2.5-coder",
+    apiKey: "sk-x",
+  }, root);
+  removedPermissions.length = 0;
+  const removeShared = await removeCustomCallSite("https://proxy.example.com/*", root);
+  assert.equal(removeShared.ok, true);
+  assert.equal(removeShared.permissionRemoved, false);
+  assert.deepEqual(removedPermissions, []);
+  assert.deepEqual(localMem.get(CUSTOM_CALL_SITES_STORAGE_KEY), []);
+
+  // Denied and rejected enableCustomCallSite
+  const deniedRes = await enableCustomCallSite("https://denied.example.com", {
+    browser: {
+      permissions: {
+        request: async () => false,
+      },
+    },
+  });
+  assert.equal(deniedRes.ok, false);
+  assert.equal(deniedRes.granted, false);
+  assert.match(deniedRes.error ?? "", /denied/i);
+
+  const rejectedRes = await enableCustomCallSite("https://err.example.com", {
+    browser: {
+      permissions: {
+        request: async () => {
+          throw new Error("user gesture required");
+        },
+      },
+    },
+  });
+  assert.equal(rejectedRes.ok, false);
+  assert.equal(rejectedRes.granted, false);
+  assert.match(rejectedRes.error ?? "", /user gesture required/i);
+
+  // Invalid URL skips request
+  let invalidReqCalls = 0;
+  const invalidRes = await enableCustomCallSite("chrome://settings", {
+    browser: {
+      permissions: {
+        request() {
+          invalidReqCalls++;
+          return Promise.resolve(true);
+        },
+      },
+    },
+  });
+  assert.equal(invalidRes.ok, false);
+  assert.equal(invalidReqCalls, 0);
 });

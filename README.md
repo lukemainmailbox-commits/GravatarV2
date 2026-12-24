@@ -168,7 +168,7 @@ Built to align with **WCAG 2.2 AA** and the [GOV.UK Service Manual assistive tec
 │       ├── popup-controller.js          # Extension popup state, live preview, Custom AI loop, & profile actions
 │       └── webext-api.js                # Cross-browser storage reconciliation, local-only key/GLSL helpers, & host perms
 ├── extension/                           # Built Chrome/Edge Manifest V3 extension package
-│   ├── manifest.json                    # MV3 manifest with storage & on-demand optional_host_permissions
+│   ├── manifest.json                    # MV3 manifest with storage/activeTab/scripting, explicit call-site allowlist & optional_host_permissions
 │   ├── background.js                    # Service worker badge sync & LLM generation/repair orchestration
 │   ├── content-script.js                # ISOLATED-world storage relay & Safari fallback injector
 │   ├── page-bridge.js                   # Bundled MAIN-world IIFE (never bundles src/llm/*)
