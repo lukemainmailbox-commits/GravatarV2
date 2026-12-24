@@ -9,14 +9,26 @@ async function readText(relPath) {
 Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HTTPS content scripts, and storage permission", async () => {
   const manifest = JSON.parse(await readText("extension/manifest.json"));
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.short_name, "ShaderAvatar");
+  assert.equal(
+    manifest.name,
+    "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
+  );
+  assert.equal(manifest.short_name, "Gravatar V2");
+  assert.ok(
+    manifest.short_name.length <= 12,
+    `manifest.short_name exceeds 12 chars (${manifest.short_name.length})`,
+  );
+  assert.equal(manifest.action?.default_title, "Gravatar V2");
   assert.ok(manifest.name.length <= 75, `manifest.name exceeds 75 chars (${manifest.name.length})`);
   assert.ok(
     manifest.description.length <= 132,
     `manifest.description exceeds 132 chars (${manifest.description.length})`,
   );
-  assert.match(manifest.name, /Horizon/i);
-  assert.match(manifest.description, /Sonic Horizon/i);
+  assert.match(manifest.name, /Audio-reactive/i);
+  assert.match(manifest.description, /Google Meet/i);
+  assert.match(manifest.description, /Zoom/i);
+  assert.match(manifest.description, /Slack/i);
+  assert.match(manifest.description, /in-browser video call platforms/i);
   assert.ok(
     Number(manifest.minimum_chrome_version) >= 111,
     "minimum_chrome_version >= 111 required for world: MAIN",

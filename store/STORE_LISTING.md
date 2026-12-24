@@ -6,13 +6,13 @@ Copy and paste the fields below directly into the **Chrome Web Store Developer D
 
 ## 1. Store Listing Tab
 
-- **Item Name** *(56 / 75 chars)*:
+- **Item Name** *(71 / 75 chars)*:
   ```text
-  Shader Avatar — Voice Orb, Singularity, Horizon & Custom
+  Gravatar V2 — Audio-reactive real-time shader avatars for browser calls
   ```
-- **Summary / Short Description** *(124 / 132 chars — matches `manifest.json`)*:
+- **Summary / Short Description** *(126 / 132 chars — matches `manifest.json`)*:
   ```text
-  Apply live audio-reactive Voice Orb, Singularity, Sonic Horizon, or custom AI GLSL shaders to browser video and audio calls.
+  Audio-reactive shader avatars for Google Meet, Zoom, Slack calls, and all in-browser video call platforms (100% local WebGL2).
   ```
 - **Category**: `Communication`
 - **Language**: `English`
@@ -21,7 +21,7 @@ Copy and paste the fields below directly into the **Chrome Web Store Developer D
 ```text
 Turn any browser-based voice or video call into a personal, privacy-first GLSL visual presence.
 
-Shader Avatar — Voice Orb, Singularity, Horizon & Custom renders real-time WebGL2 (GLSL ES 3.00) fragment shaders directly into your outgoing WebRTC camera and microphone streams—no OS drivers, virtual webcam installs, or cloud servers required.
+Gravatar V2 — Audio-reactive real-time shader avatars for browser calls renders real-time WebGL2 (GLSL ES 3.00) fragment shaders directly into your outgoing WebRTC camera and microphone streams—working seamlessly with Google Meet, Zoom, Slack calls, and all in-browser video call platforms with no OS drivers, virtual webcam installs, or cloud servers required.
 
 FOUR AUDIO-REACTIVE AVATARS
 • Voice Orb: A calm, studio-lit 3D liquid glass sphere tuned for human speech frequencies. Smoothly illuminates as you speak and dims into a serene standby glow during silence. Includes 4 studio palettes (Studio Azure, Aurora Silk, Warm Amber, Iridescent Pearl) plus Fluidity and Glow controls.
@@ -30,7 +30,7 @@ FOUR AUDIO-REACTIVE AVATARS
 • Custom AI Shader: Describe any avatar in plain English and generate a safe, audio-reactive WebGL2 GLSL ES 3.00 fragment shader using your own API key (Gemini, OpenAI, Anthropic) or a local Ollama endpoint, complete with automatic compile-error repair and a collapsible View / Edit GLSL editor.
 
 DESIGNED FOR REAL VIDEO CALLS
-• Works with Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi Meet, Gather, and any standard WebRTC app.
+• Works with Google Meet, Zoom (Web), Slack calls (Huddles), Microsoft Teams Web, Discord Web, Jitsi Meet, Gather, and all in-browser video call platforms using WebRTC.
 • Two Call Modes:
   1. Replace Default Camera — automatically replaces your default camera stream in calls.
   2. Virtual Device Only — exposes "Shader Avatar Camera" and "Shader Avatar Mic" in your call's device picker.
@@ -84,7 +84,7 @@ Renders a local, audio-reactive WebGL2 shader avatar (Voice Orb, Singularity, So
 Include these instructions in the **Testing Instructions** field on the Privacy / Submission tab so reviewers can verify behavior in under 2 minutes:
 
 ```text
-1. Install the extension and click the toolbar icon ("Shader Avatar") to view the live WebGL2 Voice Orb preview. Switch between "Singularity", "Sonic Horizon" (including Midnight Moon (Night)), and "Custom", and adjust Speed/Peaks/Spin/Gravity/Palette sliders.
+1. Install the extension and click the toolbar icon ("Gravatar V2") to view the live WebGL2 Voice Orb preview. Switch between "Singularity", "Sonic Horizon" (including Midnight Moon (Night)), and "Custom", and adjust Speed/Peaks/Spin/Gravity/Palette sliders.
 2. Open a standard HTTPS WebRTC test page such as https://webrtc.github.io/samples/src/content/getusermedia/gum/ (or join a Google Meet / Jitsi Meet preview).
 3. Click "Open camera" on the test page:
    - In default "Replace Default Camera" mode, the page receives the live WebGL2 Voice Orb video stream directly without requiring a physical webcam.

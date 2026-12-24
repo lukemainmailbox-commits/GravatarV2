@@ -104,6 +104,12 @@ Deno.test("extension/ passes automated Chrome Web Store security & MV3 policy au
   const relFiles = releaseManifest.entries.map((e) => e.path);
   const manifest = await auditExtensionForCws(relFiles);
   assert.equal(manifest.manifest_version, 3);
+  assert.equal(
+    manifest.name,
+    "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
+  );
+  assert.equal(manifest.short_name, "Gravatar V2");
+  assert.equal(manifest.action?.default_title, "Gravatar V2");
 });
 
 Deno.test("store/assets/ PNG graphics satisfy exact Chrome Web Store dimensions and color types", async () => {
@@ -140,10 +146,20 @@ Deno.test("store/ documentation includes privacy policy and CWS submission guide
   const privacyHtml = await Deno.readTextFile(new URL("store/privacy-policy.html", ROOT));
   const listingMd = await Deno.readTextFile(new URL("store/STORE_LISTING.md", ROOT));
 
+  assert.match(privacyMd, /Gravatar V2/);
   assert.match(privacyMd, /Limited Use/i);
   assert.match(privacyMd, /chrome\.storage\.sync/);
   assert.match(privacyHtml, /<html\s+lang="en"/);
+  assert.match(privacyHtml, /Gravatar V2/);
   assert.match(privacyHtml, /Zero Data Collection/i);
+  assert.ok(
+    listingMd.includes("Gravatar V2 — Audio-reactive real-time shader avatars for browser calls"),
+  );
+  assert.match(listingMd, /Google Meet/i);
+  assert.match(listingMd, /Zoom/i);
+  assert.match(listingMd, /Slack calls/i);
+  assert.match(listingMd, /all in-browser video call platforms/i);
+  assert.ok(listingMd.includes('("Gravatar V2")'));
   assert.match(listingMd, /Single Purpose Statement/i);
   assert.match(listingMd, /Reviewer Verification Instructions/i);
   assert.match(listingMd, /dist\/cws\/shader-avatar-cws-v1\.0\.0\.zip/);
