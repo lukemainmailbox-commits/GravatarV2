@@ -656,8 +656,10 @@ Deno.test("background.js handles async messages safely and always invokes sendRe
 Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ without mutating input", () => {
   const chromeManifest = {
     manifest_version: 3,
-    name: "Shader Avatar",
+    name: "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
+    short_name: "Gravatar V2",
     version: "1.0.0",
+    action: { default_title: "Gravatar V2" },
     version_name: "1.0.0",
     minimum_chrome_version: "111",
     permissions: ["storage"],
@@ -698,6 +700,9 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
   assert.deepEqual(firefox.permissions, ["storage"]);
   assert.deepEqual(firefox.optional_host_permissions, chromeManifest.optional_host_permissions);
   assert.equal(firefox.content_scripts.find((c) => c.world === "MAIN")?.js[0], "page-bridge.js");
+  assert.equal(firefox.name, chromeManifest.name);
+  assert.equal(firefox.short_name, chromeManifest.short_name);
+  assert.equal(firefox.action?.default_title, chromeManifest.action.default_title);
   assert.equal(
     firefox.content_scripts.find((c) => c.world === "ISOLATED")?.js[0],
     "content-script.js",
@@ -711,6 +716,12 @@ Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/
   const relFiles = releaseManifest.entries.map((e) => e.path);
   const audited = await auditExtensionForFirefox(relFiles);
   assert.equal(audited.manifest_version, 3);
+  assert.equal(
+    audited.name,
+    "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
+  );
+  assert.equal(audited.short_name, "Gravatar V2");
+  assert.equal(audited.action?.default_title, "Gravatar V2");
 
   const validBase = {
     manifest_version: 3,
@@ -744,6 +755,8 @@ Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/
   }
 
   await expectAuditFailure({ ...validBase, manifest_version: 2 }, {}, /manifest_version/);
+  await expectAuditFailure({ ...validBase, name: "" }, {}, /manifest\.name/);
+  await expectAuditFailure({ ...validBase, name: "G".repeat(76) }, {}, /manifest\.name/);
   await expectAuditFailure(
     { ...validBase, background: { service_worker: "background.js", scripts: ["background.js"] } },
     {},
