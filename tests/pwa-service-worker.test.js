@@ -414,7 +414,7 @@ Deno.test("sw fetch ignores cross-origin POST LLM calls and localhost Ollama POS
 
   const geminiRes = await h.dispatch("fetch", {
     request: new h.MockRequest(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
       { method: "POST", mode: "cors" },
     ),
   });

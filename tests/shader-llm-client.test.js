@@ -31,7 +31,7 @@ Deno.test("LLM_PROVIDERS exposes updated defaults and BYOK setup metadata", () =
     LLM_PROVIDERS.gemini.defaultEndpoint,
     "https://generativelanguage.googleapis.com/v1beta",
   );
-  assert.equal(LLM_PROVIDERS.gemini.defaultModel, "gemini-4-hydrogen");
+  assert.equal(LLM_PROVIDERS.gemini.defaultModel, "gemini-3.5-flash-lite");
   assert.match(LLM_PROVIDERS.gemini.label, /Recommended/);
   assert.match(LLM_PROVIDERS.gemini.label, /Free Tier/);
   assert.equal(LLM_PROVIDERS.gemini.keyUrl, "https://aistudio.google.com/app/apikey");
@@ -40,13 +40,15 @@ Deno.test("LLM_PROVIDERS exposes updated defaults and BYOK setup metadata", () =
   assert.ok(LLM_PROVIDERS.gemini.hintLinkLabel && LLM_PROVIDERS.gemini.hintLinkLabel.length > 0);
   assert.ok(LLM_PROVIDERS.gemini.setupSteps.length >= 3);
   assert.ok(LLM_PROVIDERS.gemini.hint.length > 0);
+  assert.match(LLM_PROVIDERS.gemini.hint, /gemini-3\.8-flash/);
+  assert.match(LLM_PROVIDERS.gemini.hint, /gemini-4-hydrogen/);
 
   assert.equal(LLM_PROVIDERS.openai.defaultEndpoint, "https://api.openai.com/v1");
   assert.equal(LLM_PROVIDERS.openai.defaultModel, "gpt-6-luna");
   assert.equal(LLM_PROVIDERS.openai.keyUrl, "https://platform.openai.com/api-keys");
 
   assert.equal(LLM_PROVIDERS.anthropic.defaultEndpoint, "https://api.anthropic.com/v1/messages");
-  assert.equal(LLM_PROVIDERS.anthropic.defaultModel, "claude-sonnet-5-6");
+  assert.equal(LLM_PROVIDERS.anthropic.defaultModel, "claude-haiku-5-5");
   assert.equal(LLM_PROVIDERS.anthropic.keyUrl, "https://console.anthropic.com/settings/keys");
 
   assert.equal(LLM_PROVIDERS.custom.defaultEndpoint, "http://localhost:11434/v1");
@@ -66,9 +68,13 @@ Deno.test("sanitizeLlmConfig migrates retired models while preserving active and
   ) {
     assert.equal(
       sanitizeLlmConfig({ provider: "gemini", model: retired }).model,
-      "gemini-4-hydrogen",
+      "gemini-3.5-flash-lite",
     );
   }
+  assert.equal(
+    sanitizeLlmConfig({ provider: "gemini", model: "gemini-4-hydrogen" }).model,
+    "gemini-4-hydrogen",
+  );
   assert.equal(
     sanitizeLlmConfig({ provider: "gemini", model: "gemini-3.5-flash-lite" }).model,
     "gemini-3.5-flash-lite",
@@ -83,10 +89,16 @@ Deno.test("sanitizeLlmConfig migrates retired models while preserving active and
   );
   assert.equal(
     sanitizeLlmConfig({ provider: "gemini", model: "models/" }).model,
-    "gemini-4-hydrogen",
+    "gemini-3.5-flash-lite",
   );
-  assert.equal(sanitizeLlmConfig({ provider: "gemini", model: "" }).model, "gemini-4-hydrogen");
-  assert.equal(sanitizeLlmConfig({ provider: "gemini", model: 123 }).model, "gemini-4-hydrogen");
+  assert.equal(
+    sanitizeLlmConfig({ provider: "gemini", model: "" }).model,
+    "gemini-3.5-flash-lite",
+  );
+  assert.equal(
+    sanitizeLlmConfig({ provider: "gemini", model: 123 }).model,
+    "gemini-3.5-flash-lite",
+  );
 
   assert.equal(sanitizeLlmConfig({ provider: "openai", model: "gpt-4o-mini" }).model, "gpt-6-luna");
   assert.equal(
@@ -103,9 +115,25 @@ Deno.test("sanitizeLlmConfig migrates retired models while preserving active and
   ) {
     assert.equal(
       sanitizeLlmConfig({ provider: "anthropic", model: retired }).model,
-      "claude-sonnet-5-6",
+      "claude-haiku-5-5",
     );
   }
+  assert.equal(
+    sanitizeLlmConfig({ provider: "anthropic", model: "claude-sonnet-5-6" }).model,
+    "claude-sonnet-5-6",
+  );
+  assert.equal(
+    sanitizeLlmConfig({ provider: "anthropic", model: "claude-opus-5-6" }).model,
+    "claude-opus-5-6",
+  );
+  assert.equal(
+    sanitizeLlmConfig({ provider: "anthropic", model: "" }).model,
+    "claude-haiku-5-5",
+  );
+  assert.equal(
+    sanitizeLlmConfig({ provider: "anthropic", model: 123 }).model,
+    "claude-haiku-5-5",
+  );
 
   assert.equal(sanitizeLlmConfig({ provider: "custom", model: "llama3.1" }).model, "llama3.1");
   assert.equal(sanitizeLlmConfig({ provider: "custom", model: "mistral" }).model, "mistral");
@@ -120,22 +148,22 @@ Deno.test("buildProviderRequest constructs requests for Gemini, OpenAI, Anthropi
   const msgs = { system: "sys", user: "usr" };
 
   const gem = buildProviderRequest(
-    { provider: "gemini", apiKey: "gem-key", model: "gemini-4-hydrogen" },
+    { provider: "gemini", apiKey: "gem-key", model: "" },
     msgs,
   );
   assert.match(
     gem.url,
-    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-4-hydrogen:generateContent$/,
+    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/,
   );
   assert.equal(/** @type {any} */ (gem.init.headers)["x-goog-api-key"], "gem-key");
 
   const gemPrefixed = buildProviderRequest(
-    { provider: "gemini", apiKey: "gem-key", model: "models/gemini-4-hydrogen" },
+    { provider: "gemini", apiKey: "gem-key", model: "models/gemini-3.5-flash-lite" },
     msgs,
   );
   assert.match(
     gemPrefixed.url,
-    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-4-hydrogen:generateContent$/,
+    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/,
   );
   assert.equal(gemPrefixed.url.includes("models%2F"), false);
 
@@ -145,7 +173,7 @@ Deno.test("buildProviderRequest constructs requests for Gemini, OpenAI, Anthropi
   );
   assert.match(
     gemMigrated.url,
-    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-4-hydrogen:generateContent$/,
+    /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/,
   );
 
   const oai = buildProviderRequest(
@@ -156,7 +184,7 @@ Deno.test("buildProviderRequest constructs requests for Gemini, OpenAI, Anthropi
   assert.equal(/** @type {any} */ (oai.init.headers).Authorization, "Bearer oai-key");
 
   const ant = buildProviderRequest(
-    { provider: "anthropic", apiKey: "ant-key", model: "claude-sonnet-5-6" },
+    { provider: "anthropic", apiKey: "ant-key", model: "claude-haiku-5-5" },
     msgs,
   );
   assert.equal(ant.url, "https://api.anthropic.com/v1/messages");
@@ -178,7 +206,14 @@ Deno.test("buildProviderRequest constructs requests for Gemini, OpenAI, Anthropi
 Deno.test("buildProviderRequest gates Gemini thinkingConfig, omits reasoning temperature on OpenAI, and uses neutral missing-key copy", () => {
   const msgs = { system: "sys", user: "usr" };
 
-  for (const model of ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-helium"]) {
+  for (
+    const model of [
+      "gemini-3.5-flash-lite",
+      "gemini-4-hydrogen",
+      "gemini-3.8-flash",
+      "gemini-helium",
+    ]
+  ) {
     const req = buildProviderRequest(
       { provider: "gemini", apiKey: "k", model },
       msgs,
@@ -909,9 +944,9 @@ Deno.test("LLM_PROVIDERS.models, CUSTOM_MODEL_OPTION_VALUE, and getModelOptionsF
 
   const expectedByProvider = {
     gemini: [
-      ["gemini-4-hydrogen", "free"],
-      ["gemini-3.8-flash", "free"],
       ["gemini-3.5-flash-lite", "free"],
+      ["gemini-3.8-flash", "free"],
+      ["gemini-4-hydrogen", "free"],
       ["gemini-4-neon", "balanced"],
       ["gemini-4-carbon", "flagship"],
     ],
@@ -923,8 +958,8 @@ Deno.test("LLM_PROVIDERS.models, CUSTOM_MODEL_OPTION_VALUE, and getModelOptionsF
       ["gpt-6-astra", "flagship"],
     ],
     anthropic: [
-      ["claude-sonnet-5-6", "balanced"],
       ["claude-haiku-5-5", "low-cost"],
+      ["claude-sonnet-5-6", "balanced"],
       ["claude-opus-5-6", "flagship"],
     ],
     custom: [
@@ -959,10 +994,11 @@ Deno.test("LLM_PROVIDERS.models, CUSTOM_MODEL_OPTION_VALUE, and getModelOptionsF
   }
 
   const expectedOpenRouter = [
-    ["google/gemini-4-hydrogen", "low-cost"],
+    ["google/gemini-3.5-flash-lite", "low-cost"],
     ["openai/gpt-6-luna", "low-cost"],
     ["anthropic/claude-haiku-5-5", "low-cost"],
     ["qwen/qwen3-coder", "low-cost"],
+    ["google/gemini-4-hydrogen", "balanced"],
     ["anthropic/claude-sonnet-5-6", "balanced"],
     ["openai/gpt-6-sol", "balanced"],
   ];
@@ -997,29 +1033,32 @@ Deno.test("LLM_PROVIDERS.models, CUSTOM_MODEL_OPTION_VALUE, and getModelOptionsF
 Deno.test("suggestFallbackModels excludes current model, ranks by tier, and deprioritizes rate-limited models", () => {
   const geminiSuggestions = suggestFallbackModels(
     "gemini",
-    "gemini-4-hydrogen",
+    "gemini-3.5-flash-lite",
     "",
     null,
   );
-  assert.equal(geminiSuggestions.some((m) => m.id === "gemini-4-hydrogen"), false);
+  assert.equal(geminiSuggestions.some((m) => m.id === "gemini-3.5-flash-lite"), false);
   assert.deepEqual(
     geminiSuggestions.map((m) => m.id),
-    ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-neon", "gemini-4-carbon"],
+    ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon"],
   );
 
   // Leading models/ prefix is normalized
-  const prefixed = suggestFallbackModels("gemini", "models/gemini-4-hydrogen");
-  assert.equal(prefixed.some((m) => m.id === "gemini-4-hydrogen"), false);
+  const prefixed = suggestFallbackModels("gemini", "models/gemini-3.5-flash-lite");
+  assert.equal(prefixed.some((m) => m.id === "gemini-3.5-flash-lite"), false);
 
-  // Anthropic puts low-cost haiku ahead of flagship opus when balanced sonnet is current
-  const anthSuggestions = suggestFallbackModels("anthropic", "claude-sonnet-5-6");
+  assert.equal(suggestFallbackModels("gemini", "gemini-4-hydrogen")[0].id, "gemini-3.5-flash-lite");
+
+  // Anthropic puts balanced sonnet ahead of flagship opus when low-cost haiku is current
+  const anthSuggestions = suggestFallbackModels("anthropic", "claude-haiku-5-5");
+  assert.equal(anthSuggestions.some((m) => m.id === "claude-haiku-5-5"), false);
   assert.deepEqual(
     anthSuggestions.map((m) => m.id),
-    ["claude-haiku-5-5", "claude-opus-5-6"],
+    ["claude-sonnet-5-6", "claude-opus-5-6"],
   );
 
   // Deprioritize models that already hit rate limits in the current session
-  const withLimits = suggestFallbackModels("gemini", "gemini-4-hydrogen", "", {
+  const withLimits = suggestFallbackModels("gemini", "gemini-3.5-flash-lite", "", {
     totalRequests: 5,
     byModel: [
       {
@@ -1036,7 +1075,7 @@ Deno.test("suggestFallbackModels excludes current model, ranks by tier, and depr
     ],
     lastRateLimited: null,
   });
-  assert.equal(withLimits[0].id, "gemini-3.5-flash-lite");
+  assert.equal(withLimits[0].id, "gemini-4-hydrogen");
   assert.equal(withLimits.at(-1)?.id, "gemini-3.8-flash");
 });
 

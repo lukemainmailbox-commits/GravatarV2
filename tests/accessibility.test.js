@@ -307,7 +307,7 @@ Deno.test("index.html and site.css expose updated Gemini BYOK setup UI, directio
   assert.match(html, /id="llm-model-select"/);
   assert.match(html, /id="llm-model-custom-row"[^>]*\bhidden\b/);
   assert.match(html, /<label[^>]*for="llm-model"[^>]*>Custom Model ID<\/label>/);
-  assert.match(html, /id="llm-model"[^>]*placeholder="gemini-4-hydrogen"/);
+  assert.match(html, /id="llm-model"[^>]*placeholder="gemini-3\.5-flash-lite"/);
   assert.match(html, /id="llm-api-key"[^>]*placeholder="Enter Google Gemini API key"/);
   assert.match(
     html,

@@ -351,7 +351,7 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
   assert.match(optionsHtml, /id="llm-model-select"/);
   assert.match(optionsHtml, /id="llm-model-custom-row"[^>]*\bhidden\b/);
   assert.match(optionsHtml, /<label[^>]*for="llm-model"[^>]*>Custom Model ID<\/label>/);
-  assert.match(optionsHtml, /id="llm-model"[^>]*placeholder="gemini-4-hydrogen"/);
+  assert.match(optionsHtml, /id="llm-model"[^>]*placeholder="gemini-3\.5-flash-lite"/);
   assert.match(optionsHtml, /id="llm-api-key"[^>]*placeholder="Enter Google Gemini API key"/);
   assert.match(
     optionsHtml,

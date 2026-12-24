@@ -601,9 +601,13 @@ Deno.test("sanitizeLlmConfig migrates retired model IDs while preserving active,
   ) {
     assert.equal(
       sanitizeLlmConfig({ provider: "gemini", model: retired }).model,
-      "gemini-4-hydrogen",
+      "gemini-3.5-flash-lite",
     );
   }
+  assert.equal(
+    sanitizeLlmConfig({ provider: "gemini", model: "gemini-4-hydrogen" }).model,
+    "gemini-4-hydrogen",
+  );
   assert.equal(
     sanitizeLlmConfig({ provider: "gemini", model: "gemini-3.5-flash-lite" }).model,
     "gemini-3.5-flash-lite",
@@ -630,9 +634,14 @@ Deno.test("sanitizeLlmConfig migrates retired model IDs while preserving active,
   ) {
     assert.equal(
       sanitizeLlmConfig({ provider: "anthropic", model: retired }).model,
-      "claude-sonnet-5-6",
+      "claude-haiku-5-5",
     );
   }
+  assert.equal(
+    sanitizeLlmConfig({ provider: "anthropic", model: "claude-sonnet-5-6" }).model,
+    "claude-sonnet-5-6",
+  );
+  assert.equal(sanitizeLlmConfig({ provider: "anthropic", model: "" }).model, "");
 
   assert.equal(sanitizeLlmConfig({ provider: "custom", model: "llama3.1" }).model, "llama3.1");
   assert.equal(
