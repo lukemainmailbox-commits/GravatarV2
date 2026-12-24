@@ -209,6 +209,8 @@ Deno.test("docs.html #custom-ai keywords cover Gemini BYOK/Ollama/providers and 
   for (
     const kw of [
       "gemini",
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
       "byok",
       "free",
       "ollama",

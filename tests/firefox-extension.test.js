@@ -903,7 +903,7 @@ Deno.test("options.js populates #llm-model-select, hydrates GET_LLM_SESSION_USAG
     hash: "#llm-model-select",
     provider: "gemini",
     endpointUrl: "https://generativelanguage.googleapis.com/v1beta",
-    model: "gemini-4-hydrogen",
+    model: "gemini-3.5-flash-lite",
     runtimeSendMessage: async (msg) => {
       if (msg.type === "GET_LLM_SESSION_USAGE") {
         return {
@@ -913,7 +913,7 @@ Deno.test("options.js populates #llm-model-select, hydrates GET_LLM_SESSION_USAG
             byModel: [
               {
                 provider: "gemini",
-                model: "gemini-4-hydrogen",
+                model: "gemini-3.5-flash-lite",
                 requests: 3,
                 succeeded: 2,
                 rateLimited: 1,
@@ -925,7 +925,7 @@ Deno.test("options.js populates #llm-model-select, hydrates GET_LLM_SESSION_USAG
             ],
             lastRateLimited: {
               provider: "gemini",
-              model: "gemini-4-hydrogen",
+              model: "gemini-3.5-flash-lite",
               reason: "Rate limit exceeded (429): quota",
               retryAfterSeconds: 20,
               at: 1,
@@ -945,7 +945,7 @@ Deno.test("options.js populates #llm-model-select, hydrates GET_LLM_SESSION_USAG
       h.sentMessages.some((m) => m.type === "GET_LLM_SESSION_USAGE"),
       "Expected options.js to send GET_LLM_SESSION_USAGE on init",
     );
-    assert.match(h.elements.get("llm-usage-status").textContent, /3 on gemini-4-hydrogen/);
+    assert.match(h.elements.get("llm-usage-status").textContent, /3 on gemini-3\.5-flash-lite/);
     assert.equal(h.elements.get("llm-rate-limit-banner").hidden, false);
   } finally {
     h.restore();

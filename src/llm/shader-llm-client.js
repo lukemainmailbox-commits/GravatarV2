@@ -172,11 +172,11 @@ export const LLM_PROVIDERS = Object.freeze({
     id: "gemini",
     label: "Google Gemini API (Recommended — Free Tier)",
     defaultEndpoint: "https://generativelanguage.googleapis.com/v1beta",
-    defaultModel: "gemini-4-hydrogen",
+    defaultModel: "gemini-3.5-flash-lite",
     models: Object.freeze([
       Object.freeze({
-        id: "gemini-4-hydrogen",
-        label: "gemini-4-hydrogen (Default — Free Tier)",
+        id: "gemini-3.5-flash-lite",
+        label: "gemini-3.5-flash-lite (Default — Ultra-Fast Lite, Free Tier, High Quota)",
         tier: "free",
       }),
       Object.freeze({
@@ -185,8 +185,8 @@ export const LLM_PROVIDERS = Object.freeze({
         tier: "free",
       }),
       Object.freeze({
-        id: "gemini-3.5-flash-lite",
-        label: "gemini-3.5-flash-lite (Ultra-Fast Lite — Free Tier, High Quota)",
+        id: "gemini-4-hydrogen",
+        label: "gemini-4-hydrogen (Higher Demand — Free Tier, Lower Quota)",
         tier: "free",
       }),
       Object.freeze({
@@ -209,7 +209,7 @@ export const LLM_PROVIDERS = Object.freeze({
     keyUrl: "https://aistudio.google.com/app/apikey",
     keyLinkLabel: "Get a free Gemini API key (Google AI Studio)",
     hint:
-      "Free Tier prompts/outputs may be used by Google to improve its products and have rate limits. Alternate free models: gemini-3.8-flash or gemini-3.5-flash-lite.",
+      "Free Tier prompts/outputs may be used by Google to improve its products and have rate limits. Alternate free models: gemini-3.8-flash or gemini-4-hydrogen.",
     hintUrl: "https://aistudio.google.com/rate-limit",
     hintLinkLabel: "View Gemini rate limits",
   }),
@@ -259,17 +259,17 @@ export const LLM_PROVIDERS = Object.freeze({
     id: "anthropic",
     label: "Anthropic Claude",
     defaultEndpoint: "https://api.anthropic.com/v1/messages",
-    defaultModel: "claude-sonnet-5-6",
+    defaultModel: "claude-haiku-5-5",
     models: Object.freeze([
       Object.freeze({
-        id: "claude-sonnet-5-6",
-        label: "claude-sonnet-5-6 (Default — Balanced Speed & Coding)",
-        tier: "balanced",
+        id: "claude-haiku-5-5",
+        label: "claude-haiku-5-5 (Default — Fast, Low-Cost, Retry-Friendly)",
+        tier: "low-cost",
       }),
       Object.freeze({
-        id: "claude-haiku-5-5",
-        label: "claude-haiku-5-5 (Low-Cost — Fast & Retry-Friendly)",
-        tier: "low-cost",
+        id: "claude-sonnet-5-6",
+        label: "claude-sonnet-5-6 (Balanced Speed & Coding)",
+        tier: "balanced",
       }),
       Object.freeze({
         id: "claude-opus-5-6",
@@ -335,8 +335,8 @@ export const LLM_PROVIDERS = Object.freeze({
 /** @type {readonly Readonly<LlmModelOption>[]} */
 const OPENROUTER_MODELS = Object.freeze([
   Object.freeze({
-    id: "google/gemini-4-hydrogen",
-    label: "google/gemini-4-hydrogen (Gemini — Low-Cost / Balanced)",
+    id: "google/gemini-3.5-flash-lite",
+    label: "google/gemini-3.5-flash-lite (Default — Ultra-Fast Lite, Retry-Friendly)",
     tier: "low-cost",
   }),
   Object.freeze({
@@ -353,6 +353,11 @@ const OPENROUTER_MODELS = Object.freeze([
     id: "qwen/qwen3-coder",
     label: "qwen/qwen3-coder (Open-Weight Coding — Low-Cost)",
     tier: "low-cost",
+  }),
+  Object.freeze({
+    id: "google/gemini-4-hydrogen",
+    label: "google/gemini-4-hydrogen (Gemini — Balanced / Higher Demand)",
+    tier: "balanced",
   }),
   Object.freeze({
     id: "anthropic/claude-sonnet-5-6",
@@ -539,18 +544,18 @@ export function resetSessionLlmUsage() {
 
 const LEGACY_MODEL_MIGRATIONS = Object.freeze({
   gemini: Object.freeze({
-    "gemini-2.5-flash": "gemini-4-hydrogen",
-    "gemini-2.0-flash": "gemini-4-hydrogen",
-    "gemini-1.5-flash": "gemini-4-hydrogen",
-    "gemini-1.5-pro": "gemini-4-hydrogen",
+    "gemini-2.5-flash": "gemini-3.5-flash-lite",
+    "gemini-2.0-flash": "gemini-3.5-flash-lite",
+    "gemini-1.5-flash": "gemini-3.5-flash-lite",
+    "gemini-1.5-pro": "gemini-3.5-flash-lite",
   }),
   openai: Object.freeze({
     "gpt-4o-mini": "gpt-6-luna",
   }),
   anthropic: Object.freeze({
-    "claude-3-5-sonnet-latest": "claude-sonnet-5-6",
-    "claude-3-5-sonnet-20241022": "claude-sonnet-5-6",
-    "claude-3-5-sonnet-20240620": "claude-sonnet-5-6",
+    "claude-3-5-sonnet-latest": "claude-haiku-5-5",
+    "claude-3-5-sonnet-20241022": "claude-haiku-5-5",
+    "claude-3-5-sonnet-20240620": "claude-haiku-5-5",
   }),
 });
 

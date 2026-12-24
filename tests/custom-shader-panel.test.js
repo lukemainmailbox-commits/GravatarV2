@@ -256,7 +256,7 @@ Deno.test("bindLlmConfigForm switches defaults without overwriting custom edits,
   });
 
   assert.equal(endpointEl.value, "https://generativelanguage.googleapis.com/v1beta");
-  assert.equal(modelEl.value, "gemini-4-hydrogen");
+  assert.equal(modelEl.value, "gemini-3.5-flash-lite");
   assert.equal(apiKeyEl.placeholder, "Enter Google Gemini API key");
   assert.equal(guideEl.children[0].tagName, "OL");
   assert.equal(guideEl.children[0].children.length, 3);
@@ -281,7 +281,7 @@ Deno.test("bindLlmConfigForm switches defaults without overwriting custom edits,
 
   providerEl.value = "anthropic";
   await providerEl.dispatchEvent("change");
-  assert.equal(modelEl.value, "claude-sonnet-5-6");
+  assert.equal(modelEl.value, "claude-haiku-5-5");
   assert.equal(apiKeyEl.placeholder, "Enter Anthropic Claude API key");
 
   // Custom non-default endpoint survives provider switch
@@ -711,8 +711,8 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
 
   // Populates Gemini presets + final Custom model… option; custom row hidden
   assert.equal(modelSelectEl.children.at(-1)?.value, CUSTOM_MODEL_OPTION_VALUE);
-  assert.equal(modelSelectEl.value, "gemini-4-hydrogen");
-  assert.equal(modelEl.value, "gemini-4-hydrogen");
+  assert.equal(modelSelectEl.value, "gemini-3.5-flash-lite");
+  assert.equal(modelEl.value, "gemini-3.5-flash-lite");
   assert.equal(modelCustomRowEl.hidden, true);
   assert.equal(limitBannerEl.hidden, true);
   assert.match(usageEl.textContent, /Session requests:\s*0/);
@@ -756,19 +756,27 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
   assert.equal(modelCustomRowEl.hidden, false);
   assert.equal(modelEl.value, "gpt-4.1-mini");
 
+  // syncForm preserves explicitly saved active higher-tier presets
+  form.syncForm({ provider: "gemini", model: "gemini-4-hydrogen", apiKey: "k" });
+  assert.equal(modelSelectEl.value, "gemini-4-hydrogen");
+  assert.equal(modelCustomRowEl.hidden, true);
+  form.syncForm({ provider: "anthropic", model: "claude-sonnet-5-6", apiKey: "k" });
+  assert.equal(modelSelectEl.value, "claude-sonnet-5-6");
+  assert.equal(modelCustomRowEl.hidden, true);
+
   // OpenRouter endpoint detection swaps untouched preset cleanly without clobbering custom models
   form.syncForm({ provider: "custom", endpointUrl: "http://localhost:11434/v1", apiKey: "" });
   assert.equal(modelSelectEl.value, "qwen2.5-coder");
   endpointEl.value = "https://openrouter.ai/api/v1";
   await endpointEl.dispatchEvent("input");
-  assert.equal(modelSelectEl.value, "google/gemini-4-hydrogen");
-  assert.equal(modelEl.value, "google/gemini-4-hydrogen");
+  assert.equal(modelSelectEl.value, "google/gemini-3.5-flash-lite");
+  assert.equal(modelEl.value, "google/gemini-3.5-flash-lite");
   assert.equal(modelCustomRowEl.hidden, true);
 
   modelSelectEl.value = CUSTOM_MODEL_OPTION_VALUE;
   await modelSelectEl.dispatchEvent("change");
   modelEl.value = "   ";
-  assert.equal(form.readConfig().model, "google/gemini-4-hydrogen");
+  assert.equal(form.readConfig().model, "google/gemini-3.5-flash-lite");
 
   modelEl.value = "openrouter/custom-model";
   await modelEl.dispatchEvent("input");
@@ -778,13 +786,13 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
   assert.equal(modelEl.value, "openrouter/custom-model");
 
   // High session request count without canonical limit never shows limit banner
-  form.syncForm({ provider: "gemini", model: "gemini-4-hydrogen", apiKey: "k" });
+  form.syncForm({ provider: "gemini", model: "gemini-3.5-flash-lite", apiKey: "k" });
   form.syncUsage({
     totalRequests: 25,
     byModel: [
       {
         provider: "gemini",
-        model: "gemini-4-hydrogen",
+        model: "gemini-3.5-flash-lite",
         requests: 25,
         succeeded: 25,
         rateLimited: 0,
@@ -796,7 +804,7 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
     ],
     lastRateLimited: null,
   });
-  assert.match(usageEl.textContent, /25 on gemini-4-hydrogen/);
+  assert.match(usageEl.textContent, /25 on gemini-3\.5-flash-lite/);
   assert.equal(limitBannerEl.hidden, true);
 
   // Canonical rate limit on currently selected model reveals banner with up to 2 fallback buttons
@@ -805,7 +813,7 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
     byModel: [
       {
         provider: "gemini",
-        model: "gemini-4-hydrogen",
+        model: "gemini-3.5-flash-lite",
         requests: 3,
         succeeded: 2,
         rateLimited: 1,
@@ -828,7 +836,7 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
     ],
     lastRateLimited: {
       provider: "gemini",
-      model: "gemini-4-hydrogen",
+      model: "gemini-3.5-flash-lite",
       reason: "Rate limit exceeded (429): quota",
       retryAfterSeconds: 30,
       at: 2,
@@ -842,7 +850,7 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
   const switchBtns = actionsWrap.children.filter((c) => c.tagName === "BUTTON");
   assert.equal(switchBtns.length, 2);
   assert.match(switchBtns[0].textContent, /gemini-3\.8-flash/);
-  assert.match(switchBtns[1].textContent, /gemini-3\.5-flash-lite/);
+  assert.match(switchBtns[1].textContent, /gemini-4-hydrogen/);
 
   // Clicking a fallback button switches model, hides banner, and emits onChange
   const countBeforeSwitch = changes.length;
@@ -857,9 +865,9 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
   form.syncUsage({
     totalRequests: 10,
     byModel: [
-      "gemini-4-hydrogen",
-      "gemini-3.8-flash",
       "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
+      "gemini-4-hydrogen",
       "gemini-4-neon",
       "gemini-4-carbon",
     ].map((model) => ({
@@ -948,7 +956,7 @@ Deno.test("bindLlmConfigForm tolerates null dropdown/usage/banner elements and m
     byModel: [
       {
         provider: "gemini",
-        model: "gemini-4-hydrogen",
+        model: "gemini-3.5-flash-lite",
         requests: 1,
         succeeded: 0,
         rateLimited: 1,
@@ -977,7 +985,7 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
     initialLlmConfig: {
       provider: "gemini",
       endpointUrl: "https://generativelanguage.googleapis.com/v1beta",
-      model: "gemini-4-hydrogen",
+      model: "gemini-3.5-flash-lite",
       apiKey: "gem-key",
     },
     compileShader(src) {
@@ -992,14 +1000,14 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
           code: "RATE_LIMIT",
           limitReached: true,
           provider: "gemini",
-          model: "gemini-4-hydrogen",
+          model: "gemini-3.5-flash-lite",
           error: "Rate limit exceeded (429): quota",
           sessionUsage: {
             totalRequests: 4,
             byModel: [
               {
                 provider: "gemini",
-                model: "gemini-4-hydrogen",
+                model: "gemini-3.5-flash-lite",
                 requests: 3,
                 succeeded: 2,
                 rateLimited: 1,
@@ -1019,7 +1027,7 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
           code: "RATE_LIMIT",
           limitReached: true,
           provider: "gemini",
-          model: "gemini-4-hydrogen",
+          model: "gemini-3.5-flash-lite",
           error: "Rate limit exceeded (429)",
         };
       }
@@ -1037,7 +1045,7 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
         code: "RATE_LIMIT",
         limitReached: true,
         provider: "gemini",
-        model: "gemini-4-hydrogen",
+        model: "gemini-3.5-flash-lite",
         error: "Rate limit exceeded (429): repair quota",
       };
     },
@@ -1050,7 +1058,7 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
   await env.elements.generateBtn.dispatchEvent("click");
   assert.equal(env.elements.setupLlmBtn.hidden, false);
   assert.equal(env.elements.setupLlmBtn.textContent, "Switch Model in LLM Setup");
-  assert.match(env.errors.at(-1), /gemini-4-hydrogen/);
+  assert.match(env.errors.at(-1), /gemini-3\.5-flash-lite/);
   assert.match(env.errors.at(-1), /3 session request/);
   assert.match(env.errors.at(-1), /gemini-3\.8-flash/);
 
@@ -1076,13 +1084,13 @@ Deno.test("createCustomShaderPanel surfaces canonical rate-limit CTA, passes con
   env.setLlmConfig({
     provider: "gemini",
     endpointUrl: "https://generativelanguage.googleapis.com/v1beta",
-    model: "gemini-4-hydrogen",
+    model: "gemini-3.5-flash-lite",
     apiKey: "gem-key",
   });
   await env.elements.generateBtn.dispatchEvent("click");
   assert.equal(env.elements.setupLlmBtn.hidden, false);
   assert.equal(env.elements.setupLlmBtn.textContent, "Switch Model in LLM Setup");
-  assert.match(env.errors.at(-1), /gemini-4-hydrogen/);
+  assert.match(env.errors.at(-1), /gemini-3\.5-flash-lite/);
 
   // Rate limit during repair also triggers Switch Model CTA
   mode = "rate-limit-repair";
