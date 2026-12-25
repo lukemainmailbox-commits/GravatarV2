@@ -3,6 +3,10 @@ import { buildExtension, generateOrbIconPng } from "./build-extension.js";
 
 const ROOT_URL = new URL("../", import.meta.url);
 
+export const SAFARI_EXTENSION_VERSION = "1.0.0";
+
+const VERSION_RE = /^\d+(?:\.\d+)*$/;
+
 /**
  * Resolves a workspace-relative path to a `URL`.
  * @param {string} relPath
@@ -31,12 +35,19 @@ async function sha256Hex(bytes) {
  * `browser_specific_settings.safari`).
  *
  * @param {Record<string, any>} chromeManifest
+ * @param {{ version?: string }} [options={}]
  * @returns {Record<string, any>}
  */
-export function createSafariManifest(chromeManifest) {
+export function createSafariManifest(chromeManifest, options = {}) {
   const safariManifest = structuredClone(chromeManifest);
   delete safariManifest.minimum_chrome_version;
   delete safariManifest.version_name;
+
+  const version = options.version ?? SAFARI_EXTENSION_VERSION;
+  if (typeof version !== "string" || !VERSION_RE.test(version)) {
+    throw new Error(`Invalid Safari extension version "${version}".`);
+  }
+  safariManifest.version = version;
 
   safariManifest.icons = {
     ...(safariManifest.icons ?? {}),
@@ -87,9 +98,10 @@ async function collectFiles(dirUrl, prefix = "") {
 
 /**
  * Builds `dist/safari/web-extension/` and `dist/safari/release-manifest.json`.
+ * @param {{ version?: string }} [options={}]
  * @returns {Promise<{ version: string, fileCount: number }>}
  */
-export async function buildSafariWebExtension() {
+export async function buildSafariWebExtension(options = {}) {
   await buildExtension();
 
   const outDirUrl = wsUrl("dist/safari/web-extension/");
@@ -111,7 +123,7 @@ export async function buildSafariWebExtension() {
 
   // Write Safari-tailored manifest.json
   const chromeManifest = JSON.parse(await Deno.readTextFile(wsUrl("extension/manifest.json")));
-  const safariManifest = createSafariManifest(chromeManifest);
+  const safariManifest = createSafariManifest(chromeManifest, options);
   await Deno.writeTextFile(
     new URL("manifest.json", outDirUrl),
     JSON.stringify(safariManifest, null, 2) + "\n",

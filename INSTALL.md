@@ -1,6 +1,20 @@
-# Local Build & Installation Guide
+# Installation & Local Build Guide
 
-This guide covers building and installing **WebGL2 GLSL Shaders / Shader Avatar** locally as both an **offline Progressive Web App (PWA)** and a **Manifest V3 browser extension**.
+This guide covers installing **Gravatar V2 / Shader Avatar** directly from the **Chrome Web Store** (recommended for Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi), as well as building and installing locally as an **offline Progressive Web App (PWA)** or sideloaded **Manifest V3 browser extension**.
+
+## Chrome Web Store (Recommended — Live Install)
+
+**Gravatar V2 — Audio-reactive real-time shader avatars for browser calls** (`v1.0.0`) is live on the Chrome Web Store as of **December 25, 2026**. It supports **Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi (`111+`)** with no local build tools or Developer Mode required.
+
+- **Store listing:** [https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak)
+
+1. Open the [Gravatar V2 Chrome Web Store listing](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) and click **Add to Chrome** (or your Chromium browser's install button).
+2. Confirm installation and pin **Gravatar V2** to your browser toolbar.
+3. Open or reload a built-in call tab (Google Meet, Zoom Web, Slack, Microsoft Teams, Discord Web, Jitsi Meet, Gather, Webex, Whereby, `webrtc.github.io`, or `localhost`). On any other HTTPS call portal, open the toolbar popup and click **Enable on `<host>`** → **Reload Tab** (or manage sites under **Setup & Privacy → Custom Call Sites**).
+4. Click the **Gravatar V2** toolbar icon to pick **Voice Orb**, **Singularity**, **Sonic Horizon**, or **Custom AI**, toggle **Pause / Resume** (live-feed freeze), or open **Setup & Privacy** (`options.html`) for first-time mic/camera permissions and optional BYOK/Ollama setup.
+5. Updates are delivered automatically by the Chrome Web Store.
+
+*Continue below if you want to install the offline PWA locally, develop from source, or sideload the Firefox or Safari builds.*
 
 ## Prerequisites
 
@@ -18,25 +32,25 @@ This guide covers building and installing **WebGL2 GLSL Shaders / Shader Avatar*
 ./build-pwa.sh        # or: deno run --allow-read --allow-write scripts/build-pwa.js
 ```
 
-This generates PNG icons in `icons/`, stamps a deterministic SHA-256 `CACHE_VERSION` into `sw.js`, audits `manifest.webmanifest`, `index.html`, `docs.html`, `privacy.html`, `styles/site.css`, and precached module coverage, and emits the self-contained static offline bundle into `dist/pwa/`.
+This generates PNG icons in `src/pwa/icons/`, stamps a deterministic SHA-256 `CACHE_VERSION` into `dist/pwa/sw.js` (leaving the tracked `src/pwa/sw.js` template clean), audits `src/pwa/manifest.webmanifest`, `src/pwa/index.html`, `src/pwa/docs.html`, `src/pwa/privacy.html`, `src/pwa/styles/site.css`, and precached module coverage, and emits the self-contained static offline bundle into `dist/pwa/`.
 
 ### Build & Install Locally (Works After Stopping the Server)
 
-> **Why opening `index.html` via `file://` will not work:** Native ES modules are blocked over `file://` by browser CORS rules, and browsers disable Service Workers, microphone, and camera permissions outside `http://localhost`, `http://127.0.0.1`, or `https://`. Using `./build-pwa.sh --serve` (or `./run.sh --pwa`) serves the freshly audited `dist/pwa/` bundle on `http://localhost:8123`. If you previously installed the app from a different port, uninstall it from your browser's apps manager first.
+> **Why opening `src/pwa/index.html` via `file://` will not work:** Native ES modules are blocked over `file://` by browser CORS rules, and browsers disable Service Workers, microphone, and camera permissions outside `http://localhost`, `http://127.0.0.1`, or `https://`. Using `./run.sh` (or `./build-pwa.sh --serve`) builds and serves the freshly audited `dist/pwa/` bundle on `http://localhost:8123`. If you previously installed the app from a different port, uninstall it from your browser's apps manager first.
 
 1. Build fresh offline assets and serve `dist/pwa/` strictly on `http://localhost:8123`:
    ```bash
-   ./build-pwa.sh --serve    # or: ./run.sh --pwa
+   ./run.sh                  # or: ./build-pwa.sh --serve (--pwa flag still accepted)
    ```
 2. Open `http://localhost:8123` in a Chromium browser (Chrome, Edge, Brave, or Arc).
 3. Wait until the status pill in the header displays **Offline ready** (meaning `sw.js` has finished precaching the app shell).
 4. Click **Install App** in the header (or the install icon in the address bar / browser menu → *Install Shader Avatar*).
 5. Stop the local server with `Ctrl+C`.
-6. Launch the installed app—the landing page, live 3-shader WebGL2 sandbox (plus local **Mic / Input** and **Camera**), [`docs.html`](./docs.html), and [`privacy.html`](./privacy.html) open and work fully offline from the cache-first Service Worker.
+6. Launch the installed app—the landing page, live 4-shader WebGL2 sandbox (plus local **Mic / Input** and **Camera**), [`src/pwa/docs.html`](./src/pwa/docs.html), and [`src/pwa/privacy.html`](./src/pwa/privacy.html) open and work fully offline from the cache-first Service Worker.
 
 ### Updating a Locally Installed PWA
 
-1. Run `./build-pwa.sh --serve` (or `./run.sh --pwa`).
+1. Run `./run.sh` (or `./build-pwa.sh --serve`).
 2. Reopen the installed app.
 3. When the **Reload to update** button appears, click **Reload to update**.
 4. Wait until **Offline ready** reappears, then stop the server with `Ctrl+C`.
@@ -85,7 +99,9 @@ To test subpath-hosted behavior locally before pushing:
 
 ### Chrome / Edge / Brave / Arc
 
-1. Build the Chrome target:
+> **Tip:** Most users should install the published build directly from the [Chrome Web Store](#chrome-web-store-recommended--live-install). Use the steps below only when developing from source or testing local changes.
+
+1. Build the Chrome target (the generated `extension/lib/`, `extension/page-bridge.js`, and `extension/icons/` are not committed or version-controlled, so this step is required after every clone and `src/` change):
    ```bash
    ./build-extension.sh chrome
    ```
@@ -126,4 +142,4 @@ Rebuild with `./build-extension.sh <target>`, then:
 
 Refresh any open video call tab after reloading so `page-bridge.js` re-injects at `document_start`.
 
-For store packaging and Chrome Web Store, Firefox Add-ons (AMO), and Safari App Store submission checklists, see [PRODUCT_VISION.md](./PRODUCT_VISION.md), [store/STORE_LISTING.md](./store/STORE_LISTING.md), and [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md).
+For store packaging and Chrome Web Store, Firefox Add-ons (AMO), and Safari App Store submission checklists, see [PUBLISHING.md](./PUBLISHING.md), [PRODUCT_VISION.md](./PRODUCT_VISION.md), [store/STORE_LISTING.md](./store/STORE_LISTING.md), and [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md).

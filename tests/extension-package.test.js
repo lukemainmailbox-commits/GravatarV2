@@ -9,6 +9,8 @@ async function readText(relPath) {
 Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HTTPS content scripts, and storage permission", async () => {
   const manifest = JSON.parse(await readText("extension/manifest.json"));
   assert.equal(manifest.manifest_version, 3);
+  assert.equal(manifest.version, "1.0.1");
+  assert.equal(manifest.version_name, "1.0.1");
   assert.equal(
     manifest.name,
     "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
@@ -176,6 +178,11 @@ Deno.test("extension/page-bridge.js does not bundle unused createAudioCaptureCon
     "extension/page-bridge.js must never bundle LLM prompt builders",
   );
   assert.equal(
+    bundle.includes("BASIC_SHADER_SYSTEM_PROMPT"),
+    false,
+    "extension/page-bridge.js must never bundle BASIC_SHADER_SYSTEM_PROMPT",
+  );
+  assert.equal(
     bundle.includes("PROMPT_REFINEMENT_SYSTEM_PROMPT"),
     false,
     "extension/page-bridge.js must never bundle PROMPT_REFINEMENT_SYSTEM_PROMPT",
@@ -195,36 +202,6 @@ Deno.test("extension/page-bridge.js does not bundle unused createAudioCaptureCon
     false,
     "extension/page-bridge.js must never bundle bindLlmConfigForm",
   );
-});
-
-Deno.test("extension/lib/ modules stay synced with src/", async () => {
-  const pairs = [
-    ["src/audio-analysis.js", "extension/lib/audio-analysis.js"],
-    ["src/audio-capture.js", "extension/lib/audio-capture.js"],
-    ["src/audio-gpu.js", "extension/lib/audio-gpu.js"],
-    ["src/camera-capture.js", "extension/lib/camera-capture.js"],
-    ["src/camera-gpu.js", "extension/lib/camera-gpu.js"],
-    ["src/shaders/avatar-shaders.js", "extension/lib/shaders/avatar-shaders.js"],
-    ["src/shaders/custom-shader-validator.js", "extension/lib/shaders/custom-shader-validator.js"],
-    ["src/llm/shader-prompt.js", "extension/lib/llm/shader-prompt.js"],
-    ["src/llm/shader-llm-client.js", "extension/lib/llm/shader-llm-client.js"],
-    ["src/avatar-settings.js", "extension/lib/avatar-settings.js"],
-    ["src/avatar-audio-pipeline.js", "extension/lib/avatar-audio-pipeline.js"],
-    ["src/avatar-engine.js", "extension/lib/avatar-engine.js"],
-    ["src/extension/webext-api.js", "extension/lib/extension/webext-api.js"],
-    ["src/custom-shader-panel.js", "extension/lib/custom-shader-panel.js"],
-    ["src/extension/popup-controller.js", "extension/lib/extension/popup-controller.js"],
-  ];
-
-  for (const [srcPath, libPath] of pairs) {
-    const srcText = await readText(srcPath);
-    const libText = await readText(libPath);
-    assert.equal(
-      libText,
-      srcText,
-      `${libPath} is out of sync with ${srcPath}; re-run scripts/build-extension.js`,
-    );
-  }
 });
 
 Deno.test("extension/popup.html and popup.css satisfy WCAG 2.2 AA accessibility structure", async () => {
@@ -342,6 +319,10 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
   assert.match(popupHtml, /id="audio-level-meter"/);
   assert.match(popupHtml, /id="permission-setup-btn"/);
   assert.match(popupHtml, /id="custom-prompt"/);
+  assert.match(
+    popupHtml,
+    /<label[^>]*for="custom-prompt-mode"[^>]*>Generation Prompt<\/label>[\s\S]*?<select[^>]*id="custom-prompt-mode"[^>]*>[\s\S]*?<option[^>]*value="basic"[^>]*>Basic \(Creative\)<\/option>[\s\S]*?<option[^>]*value="detailed"[^>]*>Detailed \(Guided\)<\/option>[\s\S]*?<\/select>/,
+  );
   assert.match(popupHtml, /id="custom-glsl-editor"/);
   assert.match(optionsHtml, /id="grant-mic-btn"/);
   assert.match(optionsHtml, /id="grant-cam-btn"/);

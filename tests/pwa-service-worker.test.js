@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-const SW_URL = new URL("../sw.js", import.meta.url);
+const SW_URL = new URL("../src/pwa/sw.js", import.meta.url);
 const SW_SRC = await Deno.readTextFile(SW_URL);
 
 function createMockCacheStorage(initial = {}) {
@@ -399,9 +399,10 @@ Deno.test("sw install precaches multi-page HTML, shared CSS, and site modules", 
       "src/shaders/custom-shader-validator.js",
       "src/llm/shader-prompt.js",
       "src/llm/shader-llm-client.js",
-      "src/site-config.js",
-      "src/site-ui.js",
-      "src/docs-search.js",
+      "pwa-register.js",
+      "site-config.js",
+      "site-ui.js",
+      "docs-search.js",
     ]
   ) {
     assert.equal(urls.has(`${scope}${rel}`), true, `Expected ${rel} to be precached`);

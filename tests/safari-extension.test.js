@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { convertSafariXcodeProject, createSafariManifest } from "../scripts/build-safari.js";
+import {
+  convertSafariXcodeProject,
+  createSafariManifest,
+  SAFARI_EXTENSION_VERSION,
+} from "../scripts/build-safari.js";
 
 const ROOT = new URL("../", import.meta.url);
 
@@ -15,8 +19,8 @@ Deno.test("createSafariManifest strips Chrome-only keys and adds Safari 16.4+ se
     manifest_version: 3,
     name: "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
     short_name: "Gravatar V2",
-    version: "1.0.0",
-    version_name: "1.0.0",
+    version: "1.0.1",
+    version_name: "1.0.1",
     minimum_chrome_version: "111",
     action: { default_title: "Gravatar V2" },
     icons: { "16": "icons/icon-16.png", "128": "icons/icon-128.png" },
@@ -29,7 +33,16 @@ Deno.test("createSafariManifest strips Chrome-only keys and adds Safari 16.4+ se
   assert.equal(safari.short_name, chromeManifest.short_name);
   assert.equal(safari.action?.default_title, chromeManifest.action.default_title);
   assert.equal(safari.minimum_chrome_version, undefined);
+  assert.equal(safari.version, SAFARI_EXTENSION_VERSION);
+  assert.equal(safari.version, "1.0.0");
   assert.equal(safari.version_name, undefined);
+  assert.equal(createSafariManifest(chromeManifest, { version: "1.2.3" }).version, "1.2.3");
+  for (const badVersion of ["", "1.0.0-beta", 100]) {
+    assert.throws(
+      () => createSafariManifest(chromeManifest, { version: badVersion }),
+      /Invalid Safari extension version/,
+    );
+  }
   assert.equal(safari.icons["256"], "icons/icon-256.png");
   assert.equal(safari.icons["512"], "icons/icon-512.png");
   assert.equal(safari.browser_specific_settings?.safari?.strict_min_version, "16.4");
@@ -49,6 +62,8 @@ Deno.test("dist/safari/web-extension/ and release-manifest.json are complete and
     await Deno.readTextFile(new URL("dist/safari/web-extension/manifest.json", ROOT)),
   );
 
+  assert.equal(releaseManifest.version, "1.0.0");
+  assert.equal(manifest.version, "1.0.0");
   assert.equal(manifest.manifest_version, 3);
   assert.equal(
     manifest.name,

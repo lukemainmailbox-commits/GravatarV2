@@ -1,6 +1,8 @@
 import { encodePng, generateOrbIconPng } from "./build-extension.js";
 
 const ROOT_URL = new URL("../", import.meta.url);
+export const PWA_SRC_DIR = "src/pwa/";
+const PWA_SRC_URL = new URL(PWA_SRC_DIR, ROOT_URL);
 const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
 export const PWA_ICON_SPECS = [
@@ -28,6 +30,22 @@ function wsUrl(relPath) {
   return new URL(relPath, ROOT_URL);
 }
 
+export function resolvePwaSourceUrl(relPath) {
+  if (typeof relPath !== "string" || relPath.trim() === "") {
+    throw new Error(`Invalid PWA source path: expected a non-empty string.`);
+  }
+  if (relPath.startsWith("/") || relPath.includes("\\")) {
+    throw new Error(`Invalid PWA source path "${relPath}".`);
+  }
+  if (relPath.split("/").includes("..")) {
+    throw new Error(`Invalid PWA source path "${relPath}": parent traversal is not allowed.`);
+  }
+  if (relPath === "src/pwa" || relPath.startsWith(PWA_SRC_DIR)) {
+    throw new Error(`Invalid PWA source path "${relPath}": omit the "${PWA_SRC_DIR}" prefix.`);
+  }
+  return relPath.startsWith("src/") ? new URL(relPath, ROOT_URL) : new URL(relPath, PWA_SRC_URL);
+}
+
 async function sha256Hex(bytes) {
   const hashBuf = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
   return Array.from(new Uint8Array(hashBuf))
@@ -43,8 +61,16 @@ function normalizeRelPath(fromRelPath, specifier) {
   const stack = [...fromDirParts];
   for (const part of specParts) {
     if (part === "." || part === "") continue;
-    if (part === "..") stack.pop();
-    else stack.push(part);
+    if (part === "..") {
+      if (stack.length === 0) {
+        throw new Error(
+          `PWA Audit: import "${specifier}" from "${fromRelPath}" escapes the PWA root.`,
+        );
+      }
+      stack.pop();
+    } else {
+      stack.push(part);
+    }
   }
   return "./" + stack.join("/");
 }
@@ -123,7 +149,7 @@ export function readPngDimensions(bytes) {
 
 function extractModuleImports(source) {
   const imports = [];
-  const re = /(?:^|\n)\s*import\s+(?:[\s\S]*?\s+from\s+)?["'](\.{1,2}\/[^"']+)["']/g;
+  const re = /(?:^|\n)\s*import\s+(?:[^;"']*?\s+from\s+)?["'](\.{1,2}\/[^"']+)["']/g;
   let match;
   while ((match = re.exec(source)) !== null) {
     imports.push(match[1]);
@@ -149,7 +175,7 @@ function assertNoRootRelativePaths(label, htmlText, moduleScriptBody, moduleSour
     }
   }
 
-  const staticImportRe = /(?:^|\n)\s*import\s+(?:[\s\S]*?\s+from\s+)?["'](\/(?!\/)[^"']+)["']/;
+  const staticImportRe = /(?:^|\n)\s*import\s+(?:[^;"']*?\s+from\s+)?["'](\/(?!\/)[^"']+)["']/;
   const dynamicImportRe = /\bimport\s*\(\s*["'](\/(?!\/)[^"']+)["']\s*\)/;
   const targets = moduleScriptBody ? [[label, moduleScriptBody], ...moduleSources] : moduleSources;
   for (const [targetLabel, source] of targets) {
@@ -267,10 +293,11 @@ export function stampSwCacheVersion(swSource, version) {
 }
 
 export async function auditPwa(options = {}) {
-  const baseDirUrl = options.baseDirUrl ?? ROOT_URL;
-  const readTextFile = options.readTextFile ??
-    ((rel) => Deno.readTextFile(new URL(rel, baseDirUrl)));
-  const readFile = options.readFile ?? ((rel) => Deno.readFile(new URL(rel, baseDirUrl)));
+  const resolveUrl = options.baseDirUrl
+    ? (rel) => new URL(rel, options.baseDirUrl)
+    : resolvePwaSourceUrl;
+  const readTextFile = options.readTextFile ?? ((rel) => Deno.readTextFile(resolveUrl(rel)));
+  const readFile = options.readFile ?? ((rel) => Deno.readFile(resolveUrl(rel)));
 
   const manifestRaw = await readTextFile("manifest.webmanifest");
   const manifest = JSON.parse(manifestRaw);
@@ -482,8 +509,8 @@ export async function auditPwa(options = {}) {
     }
 
     const pageModules = await collectHtmlModuleGraph(pageHtml, readTextFile);
-    if (!pageModules.includes("./src/pwa-register.js")) {
-      throw new Error(`PWA Audit: ${pageRel} must transitively import ./src/pwa-register.js.`);
+    if (!pageModules.includes("./pwa-register.js")) {
+      throw new Error(`PWA Audit: ${pageRel} must transitively import ./pwa-register.js.`);
     }
     for (const modPath of pageModules) {
       allModules.add(modPath);
@@ -601,16 +628,16 @@ export async function auditPagesBundle(options = {}) {
 }
 
 export async function buildPwa() {
-  await Deno.mkdir(wsUrl("icons/"), { recursive: true });
+  await Deno.mkdir(resolvePwaSourceUrl("icons/"), { recursive: true });
 
   for (const spec of PWA_ICON_SPECS) {
     const png = spec.solid
       ? await generateSolidOrbIconPng(spec.size, { artScale: spec.artScale })
       : await generateOrbIconPng(spec.size);
-    await Deno.writeFile(wsUrl(spec.relPath), png);
+    await Deno.writeFile(resolvePwaSourceUrl(spec.relPath), png);
   }
 
-  const swTemplate = await Deno.readTextFile(wsUrl("sw.js"));
+  const swTemplate = await Deno.readTextFile(resolvePwaSourceUrl("sw.js"));
   const precacheAssets = parseSwPrecacheAssets(swTemplate);
   const hashFiles = Array.from(
     new Set(precacheAssets.map(toPlainRelPath)),
@@ -618,13 +645,10 @@ export async function buildPwa() {
 
   const entries = [];
   for (const relPath of hashFiles) {
-    entries.push([relPath, await Deno.readFile(wsUrl(relPath))]);
+    entries.push([relPath, await Deno.readFile(resolvePwaSourceUrl(relPath))]);
   }
   const cacheVersion = await computePwaContentHash(entries);
   const stampedSw = stampSwCacheVersion(swTemplate, cacheVersion);
-  if (stampedSw !== swTemplate) {
-    await Deno.writeTextFile(wsUrl("sw.js"), stampedSw);
-  }
 
   const audit = await auditPwa();
 
@@ -640,7 +664,9 @@ export async function buildPwa() {
   const manifestEntries = [];
 
   for (const relPath of stageFiles) {
-    const bytes = await Deno.readFile(wsUrl(relPath));
+    const bytes = relPath === "sw.js"
+      ? new TextEncoder().encode(stampedSw)
+      : await Deno.readFile(resolvePwaSourceUrl(relPath));
     const dstUrl = new URL(relPath, outDirUrl);
     const parentPath = relPath.split("/").slice(0, -1).join("/");
     if (parentPath) {

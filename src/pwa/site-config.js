@@ -67,9 +67,10 @@ export const STORE_LISTINGS = Object.freeze([
     id: "chrome",
     name: "Chrome Web Store",
     browsers: "Chrome, Brave, Arc, Opera, Vivaldi",
-    status: "coming-soon",
+    status: "live",
     price: "Free",
-    url: "",
+    url:
+      "https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak",
     minVersion: "Chrome 111+",
     installHint:
       "Install free from the Chrome Web Store for Chrome, Brave, Arc, Opera, and Vivaldi.",

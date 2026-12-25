@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   AVATAR_SETTINGS_VERSION,
+  CUSTOM_PROMPT_MODES,
   DEFAULT_AVATAR_SETTINGS,
   mergeAvatarSettings,
   parseAvatarSettings,
@@ -279,5 +280,56 @@ Deno.test("parseAvatarSettings backfills new fields for legacy JSON profiles", (
     assert.equal(parsed.settings.singularity.cameraEnabled, true);
     assert.equal(parsed.settings.custom.audioReactive, true);
     assert.equal(parsed.settings.custom.cameraEnabled, true);
+    assert.equal(parsed.settings.custom.promptMode, "basic");
+  }
+});
+
+Deno.test("CUSTOM_PROMPT_MODES and custom.promptMode sanitize, merge, and round-trip cleanly", () => {
+  assert.equal(Object.isFrozen(CUSTOM_PROMPT_MODES), true);
+  assert.deepEqual(CUSTOM_PROMPT_MODES, ["basic", "detailed"]);
+  assert.equal(DEFAULT_AVATAR_SETTINGS.custom.promptMode, "basic");
+
+  assert.equal(
+    sanitizeAvatarSettings({ custom: { promptMode: "detailed" } }).custom.promptMode,
+    "detailed",
+  );
+  assert.equal(
+    sanitizeAvatarSettings({ custom: { promptMode: "basic" } }).custom.promptMode,
+    "basic",
+  );
+
+  for (const bad of [undefined, null, 123, "BASIC", "verbose", ""]) {
+    assert.equal(
+      sanitizeAvatarSettings({ custom: { promptMode: bad } }).custom.promptMode,
+      "basic",
+    );
+  }
+
+  const base = sanitizeAvatarSettings({
+    custom: {
+      prompt: "Glowing fox",
+      title: "Fox",
+      audioReactive: false,
+      cameraEnabled: false,
+      promptMode: "basic",
+    },
+  });
+  const merged = mergeAvatarSettings(base, { custom: { promptMode: "detailed" } });
+  assert.equal(merged.custom.promptMode, "detailed");
+  assert.equal(merged.custom.prompt, "Glowing fox");
+  assert.equal(merged.custom.title, "Fox");
+  assert.equal(merged.custom.audioReactive, false);
+  assert.equal(merged.custom.cameraEnabled, false);
+
+  for (const mode of ["detailed", "basic"]) {
+    const profile = mergeAvatarSettings(DEFAULT_AVATAR_SETTINGS, {
+      shader: "custom",
+      custom: { promptMode: mode },
+    });
+    const parsed = parseAvatarSettings(serializeAvatarSettings(profile));
+    assert.equal(parsed.ok, true);
+    if (parsed.ok) {
+      assert.equal(parsed.settings.custom.promptMode, mode);
+    }
   }
 });

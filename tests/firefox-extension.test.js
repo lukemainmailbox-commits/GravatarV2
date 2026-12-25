@@ -3,8 +3,15 @@ import {
   auditExtensionForFirefox,
   createFirefoxManifest,
   DEFAULT_GECKO_ID,
+  FIREFOX_EXTENSION_VERSION,
   MIN_FIREFOX_VERSION,
 } from "../scripts/build-firefox.js";
+import { resetLlmRequestPacer } from "../extension/lib/llm/shader-llm-client.js";
+import {
+  BASIC_SHADER_SYSTEM_PROMPT,
+  PROMPT_REFINEMENT_SYSTEM_PROMPT,
+  SHADER_SYSTEM_PROMPT,
+} from "../extension/lib/llm/shader-prompt.js";
 
 const ROOT = new URL("../", import.meta.url);
 
@@ -460,12 +467,14 @@ async function loadBackgroundHarness({
   customSites = [],
   grantedOrigins = [],
   registerError = null,
+  storedSettings = null,
 } = {}) {
   let messageListener = null;
   const installedListeners = [];
   const startupListeners = [];
   const permissionRemovedListeners = [];
   const scriptingCalls = [];
+  const genStateHistory = [];
   const sessionMem = new Map();
   const localMem = new Map([
     [
@@ -487,11 +496,17 @@ async function loadBackgroundHarness({
         return localMem.has(key) ? { [key]: localMem.get(key) } : {};
       },
       async set(obj) {
+        if (obj && Object.hasOwn(obj, "shaderAvatarCustomGenState")) {
+          genStateHistory.push(structuredClone(obj.shaderAvatarCustomGenState));
+        }
         for (const [k, v] of Object.entries(obj)) localMem.set(k, v);
       },
     },
     sync: {
-      async get() {
+      async get(key) {
+        if (storedSettings && (key === "shaderAvatarSettings" || key == null)) {
+          return { shaderAvatarSettings: storedSettings };
+        }
         return {};
       },
       async set() {},
@@ -520,6 +535,9 @@ async function loadBackgroundHarness({
           return sessionMem.has(key) ? { [key]: sessionMem.get(key) } : {};
         },
         async set(obj) {
+          if (obj && Object.hasOwn(obj, "shaderAvatarCustomGenState")) {
+            genStateHistory.push(structuredClone(obj.shaderAvatarCustomGenState));
+          }
           for (const [k, v] of Object.entries(obj)) sessionMem.set(k, v);
         },
       };
@@ -626,6 +644,8 @@ async function loadBackgroundHarness({
       startupListeners,
       permissionRemovedListeners,
       scriptingCalls,
+      genStateHistory,
+      sessionMem,
       send(message) {
         return new Promise((resolve) => {
           const handled = messageListener(message, {}, (resp) => resolve({ handled, resp }));
@@ -753,9 +773,9 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
     manifest_version: 3,
     name: "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
     short_name: "Gravatar V2",
-    version: "1.0.0",
+    version: "1.0.1",
     action: { default_title: "Gravatar V2" },
-    version_name: "1.0.0",
+    version_name: "1.0.1",
     minimum_chrome_version: "111",
     permissions: ["storage"],
     optional_host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
@@ -783,7 +803,16 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
   const firefox = createFirefoxManifest(chromeManifest);
   assert.deepEqual(chromeManifest, snapshot, "Input manifest must not be mutated");
   assert.equal(firefox.minimum_chrome_version, undefined);
+  assert.equal(firefox.version, FIREFOX_EXTENSION_VERSION);
+  assert.equal(firefox.version, "1.0.0");
   assert.equal(firefox.version_name, undefined);
+  assert.equal(createFirefoxManifest(chromeManifest, { version: "1.2.3" }).version, "1.2.3");
+  for (const badVersion of ["", "1.0.0-beta", 100]) {
+    assert.throws(
+      () => createFirefoxManifest(chromeManifest, { version: badVersion }),
+      /Invalid Firefox extension version/,
+    );
+  }
   assert.equal(firefox.web_accessible_resources, undefined);
   assert.deepEqual(firefox.background, { scripts: ["background.js"], type: "module" });
   assert.equal(firefox.background.service_worker, undefined);
@@ -937,6 +966,8 @@ Deno.test("dist/firefox/ release-manifest, .xpi archive, and JS files pass integ
   const releaseManifest = JSON.parse(
     await Deno.readTextFile(new URL("dist/firefox/release-manifest.json", ROOT)),
   );
+  assert.equal(releaseManifest.version, "1.0.0");
+  assert.equal(releaseManifest.xpiFile, "dist/firefox/shader-avatar-firefox-v1.0.0.xpi");
   const xpiBytes = await Deno.readFile(new URL(releaseManifest.xpiFile, ROOT));
 
   assert.deepEqual(Array.from(xpiBytes.slice(0, 4)), [0x50, 0x4b, 0x03, 0x04]);
@@ -1275,5 +1306,359 @@ Deno.test("options.js manages Custom Call Sites safely (add, normalize, built-in
     } finally {
       h.restore();
     }
+  }
+});
+
+Deno.test("background.js persists sleeping between paced requests and settles cleanly on ready or cancel", async () => {
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.7,0.9,1.0);}";
+  const brief = "Geometric cyan fox emblem with smooth breathing rim glow.";
+  const origDateNow = Date.now;
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const collapseAdjacent = (statuses) =>
+    statuses.filter((status, idx) => idx === 0 || status !== statuses[idx - 1]);
+
+  // Happy path: refine -> sleep -> generate (INVALID_GLSL) -> sleep -> repair -> ready, then REPAIR_CUSTOM_SHADER
+  {
+    let fakeNow = 10000;
+    let calls = 0;
+    resetLlmRequestPacer();
+    Date.now = () => fakeNow;
+    globalThis.setTimeout = /** @type {any} */ ((fn, ms) => {
+      if (ms === 1500) {
+        fakeNow += ms;
+        queueMicrotask(fn);
+        return 1;
+      }
+      return origSetTimeout(fn, ms);
+    });
+    globalThis.clearTimeout = /** @type {any} */ ((id) => {
+      if (id === 1) return;
+      return origClearTimeout(id);
+    });
+
+    const bg = await loadBackgroundHarness({
+      fetchImpl: async () => {
+        calls++;
+        const text = calls === 1 ? brief : calls === 2 ? "void main() {}" : validGlsl;
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+    try {
+      const gen = await bg.send({
+        type: "GENERATE_CUSTOM_SHADER",
+        requestId: "req-sleep-bg",
+        prompt: "Neon fox",
+      });
+      assert.equal(gen.handled, true);
+      assert.equal(gen.resp.ok, true);
+      assert.equal(calls, 3);
+      assert.deepEqual(
+        collapseAdjacent(bg.genStateHistory.map((s) => s.status)),
+        ["refining", "sleeping", "generating", "repairing", "sleeping", "repairing", "ready"],
+      );
+      assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.status, "ready");
+
+      bg.genStateHistory.length = 0;
+      const rep = await bg.send({
+        type: "REPAIR_CUSTOM_SHADER",
+        requestId: "req-sleep-bg-r1",
+        prompt: "Neon fox",
+        brokenGlsl: "void main() {}",
+        compilerError: "syntax error",
+        attempt: 1,
+        refinedPrompt: brief,
+      });
+      assert.equal(rep.handled, true);
+      assert.equal(rep.resp.ok, true);
+      assert.equal(calls, 4);
+      assert.deepEqual(
+        collapseAdjacent(bg.genStateHistory.map((s) => s.status)),
+        ["repairing", "sleeping", "repairing", "ready"],
+      );
+      assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.status, "ready");
+    } finally {
+      bg.restore();
+      resetLlmRequestPacer();
+      Date.now = origDateNow;
+      globalThis.setTimeout = origSetTimeout;
+      globalThis.clearTimeout = origClearTimeout;
+    }
+  }
+
+  // Sad path: cancel during sleeping settles to idle without sending Stage 2
+  {
+    const fakeNow = 20000;
+    let calls = 0;
+    let timerSeq = 1000;
+    /** @type {Map<number, () => void>} */
+    const heldTimers = new Map();
+    resetLlmRequestPacer();
+    Date.now = () => fakeNow;
+    globalThis.setTimeout = /** @type {any} */ ((fn, ms) => {
+      if (ms === 1500) {
+        const id = ++timerSeq;
+        heldTimers.set(id, fn);
+        return id;
+      }
+      return origSetTimeout(fn, ms);
+    });
+    globalThis.clearTimeout = /** @type {any} */ ((id) => {
+      if (heldTimers.has(id)) {
+        heldTimers.delete(id);
+        return;
+      }
+      return origClearTimeout(id);
+    });
+
+    const bg = await loadBackgroundHarness({
+      fetchImpl: async () => {
+        calls++;
+        return new Response(JSON.stringify({ choices: [{ message: { content: brief } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+    try {
+      const genPromise = bg.send({
+        type: "GENERATE_CUSTOM_SHADER",
+        requestId: "req-sleep-cancel",
+        prompt: "Neon fox",
+      });
+      for (let i = 0; i < 20; i++) {
+        if (bg.genStateHistory.some((s) => s.status === "sleeping")) break;
+        await new Promise((r) => origSetTimeout(r, 0));
+      }
+      assert.ok(bg.genStateHistory.some((s) => s.status === "sleeping"));
+
+      const cancelRes = await bg.send({ type: "CANCEL_CUSTOM_SHADER" });
+      assert.equal(cancelRes.handled, true);
+      assert.equal(cancelRes.resp.ok, true);
+
+      const genRes = await genPromise;
+      assert.equal(genRes.handled, true);
+      assert.equal(genRes.resp.ok, false);
+      assert.equal(genRes.resp.code, "ABORTED");
+      assert.equal(calls, 1);
+      assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.status, "idle");
+      assert.equal(bg.genStateHistory.some((s) => s.status === "generating"), false);
+      assert.equal(bg.genStateHistory.some((s) => s.status === "repairing"), false);
+    } finally {
+      bg.restore();
+      resetLlmRequestPacer();
+      Date.now = origDateNow;
+      globalThis.setTimeout = origSetTimeout;
+      globalThis.clearTimeout = origClearTimeout;
+    }
+  }
+});
+
+Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 repairs", async () => {
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.7,0.9,1.0);}";
+  const brief = "Bold cybernetic fox mask with localized cyan rim glow.";
+  const origDateNow = Date.now;
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  let fakeNow = 30000;
+  Date.now = () => fakeNow;
+  globalThis.setTimeout = /** @type {any} */ ((fn, ms) => {
+    if (ms === 1500) {
+      fakeNow += ms;
+      queueMicrotask(fn);
+      return 1;
+    }
+    return origSetTimeout(fn, ms);
+  });
+  globalThis.clearTimeout = /** @type {any} */ ((id) => {
+    if (id === 1) return;
+    return origClearTimeout(id);
+  });
+
+  try {
+    // 1. Explicit basic & detailed promptMode on GENERATE_CUSTOM_SHADER
+    for (
+      const [promptMode, expectedStage2] of [
+        ["basic", BASIC_SHADER_SYSTEM_PROMPT],
+        ["detailed", SHADER_SYSTEM_PROMPT],
+      ]
+    ) {
+      resetLlmRequestPacer();
+      const bodies = [];
+      const bg = await loadBackgroundHarness({
+        fetchImpl: async (_url, init) => {
+          const body = JSON.parse(String(init?.body ?? "{}"));
+          bodies.push(body);
+          const text = bodies.length === 1 ? brief : validGlsl;
+          return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        },
+      });
+      try {
+        const res = await bg.send({
+          type: "GENERATE_CUSTOM_SHADER",
+          requestId: `req-mode-${promptMode}`,
+          prompt: "Neon fox",
+          promptMode,
+        });
+        assert.equal(res.resp.ok, true);
+        assert.equal(bodies.length, 2);
+        assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(bodies[1].messages[0].content, expectedStage2);
+      } finally {
+        bg.restore();
+      }
+    }
+
+    // 2. Omitted promptMode falls back to stored AvatarSettings.custom.promptMode
+    {
+      resetLlmRequestPacer();
+      const bodies = [];
+      const bg = await loadBackgroundHarness({
+        storedSettings: {
+          version: 1,
+          enabled: true,
+          shader: "custom",
+          custom: {
+            prompt: "Neon fox",
+            title: "Neon fox",
+            updatedAt: 1,
+            audioReactive: true,
+            cameraEnabled: true,
+            promptMode: "detailed",
+          },
+        },
+        fetchImpl: async (_url, init) => {
+          const body = JSON.parse(String(init?.body ?? "{}"));
+          bodies.push(body);
+          const text = bodies.length === 1 ? brief : validGlsl;
+          return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        },
+      });
+      try {
+        const res = await bg.send({
+          type: "GENERATE_CUSTOM_SHADER",
+          requestId: "req-mode-fallback",
+          prompt: "Neon fox",
+        });
+        assert.equal(res.resp.ok, true);
+        assert.equal(bodies.length, 2);
+        assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(bodies[1].messages[0].content, SHADER_SYSTEM_PROMPT);
+      } finally {
+        bg.restore();
+      }
+    }
+
+    // 3. Auto INVALID_GLSL repair retry and REPAIR_CUSTOM_SHADER respect promptMode (and fall back to stored setting)
+    for (
+      const [promptMode, expectedSystem] of [
+        ["basic", BASIC_SHADER_SYSTEM_PROMPT],
+        ["detailed", SHADER_SYSTEM_PROMPT],
+      ]
+    ) {
+      resetLlmRequestPacer();
+      const bodies = [];
+      let callCount = 0;
+      const bg = await loadBackgroundHarness({
+        fetchImpl: async (_url, init) => {
+          const body = JSON.parse(String(init?.body ?? "{}"));
+          bodies.push(body);
+          callCount += 1;
+          const text = callCount === 1 ? brief : callCount === 2 ? "void main(){}" : validGlsl;
+          return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        },
+      });
+      try {
+        const res = await bg.send({
+          type: "GENERATE_CUSTOM_SHADER",
+          requestId: `req-mode-repair-${promptMode}`,
+          prompt: "Neon fox",
+          promptMode,
+        });
+        assert.equal(res.resp.ok, true);
+        assert.equal(bodies.length, 3);
+        assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(bodies[1].messages[0].content, expectedSystem);
+        assert.equal(bodies[2].messages[0].content, expectedSystem);
+
+        bodies.length = 0;
+        const rep = await bg.send({
+          type: "REPAIR_CUSTOM_SHADER",
+          requestId: `req-mode-manual-repair-${promptMode}`,
+          prompt: "Neon fox",
+          promptMode,
+          brokenGlsl: "void main(){}",
+          compilerError: "syntax error",
+          attempt: 1,
+        });
+        assert.equal(rep.resp.ok, true);
+        assert.equal(bodies.length, 1);
+        assert.equal(bodies[0].messages[0].content, expectedSystem);
+      } finally {
+        bg.restore();
+      }
+    }
+
+    // 4. Omitted promptMode on REPAIR_CUSTOM_SHADER falls back to stored AvatarSettings.custom.promptMode
+    {
+      resetLlmRequestPacer();
+      const bodies = [];
+      const bg = await loadBackgroundHarness({
+        storedSettings: {
+          version: 1,
+          enabled: true,
+          shader: "custom",
+          custom: {
+            prompt: "Neon fox",
+            title: "Neon fox",
+            updatedAt: 1,
+            audioReactive: true,
+            cameraEnabled: true,
+            promptMode: "detailed",
+          },
+        },
+        fetchImpl: async (_url, init) => {
+          bodies.push(JSON.parse(String(init?.body ?? "{}")));
+          return new Response(JSON.stringify({ choices: [{ message: { content: validGlsl } }] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        },
+      });
+      try {
+        const rep = await bg.send({
+          type: "REPAIR_CUSTOM_SHADER",
+          requestId: "req-mode-repair-fallback",
+          prompt: "Neon fox",
+          brokenGlsl: "void main(){}",
+          compilerError: "syntax error",
+          attempt: 1,
+        });
+        assert.equal(rep.resp.ok, true);
+        assert.equal(bodies.length, 1);
+        assert.equal(bodies[0].messages[0].content, SHADER_SYSTEM_PROMPT);
+      } finally {
+        bg.restore();
+      }
+    }
+  } finally {
+    resetLlmRequestPacer();
+    Date.now = origDateNow;
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
   }
 });

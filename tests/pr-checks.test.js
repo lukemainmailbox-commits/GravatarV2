@@ -88,7 +88,7 @@ Deno.test("pr-checks.yml build-and-test job runs full macOS build before type-ch
 
   assert.match(
     jobBlock,
-    /run:\s*deno check src\/\*\.js src\/shaders\/\*\.js src\/llm\/\*\.js src\/extension\/\*\.js scripts\/\*\.js/,
+    /run:\s*deno check src\/\*\.js src\/pwa\/\*\.js src\/shaders\/\*\.js src\/llm\/\*\.js src\/extension\/\*\.js scripts\/\*\.js/,
     "Must type-check src/ and scripts/ modules",
   );
   assert.match(

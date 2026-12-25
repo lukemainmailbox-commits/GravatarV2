@@ -304,7 +304,7 @@ Deno.test("auditModuleJsDoc rejects file header comments and missing @type/@para
 
 const MODULE_SPECS = [
   {
-    path: "src/site-config.js",
+    path: "src/pwa/site-config.js",
     typedefs: [
       "BrowserTarget",
       "StoreListingStatus",
@@ -325,7 +325,7 @@ const MODULE_SPECS = [
     },
   },
   {
-    path: "src/pwa-register.js",
+    path: "src/pwa/pwa-register.js",
     typedefs: [
       "PwaState",
       "PwaControllerOptions",
@@ -339,7 +339,7 @@ const MODULE_SPECS = [
     },
   },
   {
-    path: "src/site-ui.js",
+    path: "src/pwa/site-ui.js",
     typedefs: [
       "NavPageId",
       "MarkActiveNavLinkOptions",
@@ -363,7 +363,7 @@ const MODULE_SPECS = [
     },
   },
   {
-    path: "src/docs-search.js",
+    path: "src/pwa/docs-search.js",
     typedefs: [
       "DocSectionElement",
       "DocsSearchControllerOptions",
@@ -392,16 +392,23 @@ const MODULE_SPECS = [
   {
     path: "src/llm/shader-prompt.js",
     typedefs: [
+      "GenerationPromptMode",
+      "GenerationMessageOptions",
       "StarterAvatarPrompt",
       "ShaderPromptMessages",
       "RepairMessageParams",
     ],
     privateHelpers: [],
     exports: {
+      GENERATION_PROMPT_MODES: "object",
+      DEFAULT_GENERATION_PROMPT_MODE: "string",
       STARTER_AVATAR_PROMPTS: "object",
       MAX_REFINED_PROMPT_LENGTH: "number",
       PROMPT_REFINEMENT_SYSTEM_PROMPT: "string",
+      BASIC_SHADER_SYSTEM_PROMPT: "string",
+      DETAILED_SHADER_GUIDANCE: "string",
       SHADER_SYSTEM_PROMPT: "string",
+      sanitizeGenerationPromptMode: "function",
       sanitizePromptDescription: "function",
       sanitizeRefinedPrompt: "function",
       buildRefinementMessages: "function",

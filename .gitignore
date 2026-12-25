@@ -16,3 +16,7 @@ node_modules/
 dist/
 safari/
 store/assets/
+extension/lib/
+extension/page-bridge.js
+extension/icons/
+src/pwa/icons/

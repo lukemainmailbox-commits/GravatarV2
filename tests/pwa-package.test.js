@@ -5,7 +5,10 @@ import {
   collectHtmlModuleGraph,
   parseSwPrecacheAssets,
   PWA_ICON_SPECS,
+  PWA_SRC_DIR,
   readPngDimensions,
+  resolvePwaSourceUrl,
+  stampSwCacheVersion,
 } from "../scripts/build-pwa.js";
 
 const ROOT_URL = new URL("../", import.meta.url);
@@ -50,29 +53,29 @@ Deno.test("auditPwa passes on the workspace and verifies multi-page HTML, CSS, a
   assert.ok(shortcutUrls.some((u) => u.endsWith("#custom")));
   assert.ok(shortcutUrls.includes("./docs.html"));
 
-  const swSource = await Deno.readTextFile(new URL("sw.js", ROOT_URL));
+  const swSource = await Deno.readTextFile(resolvePwaSourceUrl("sw.js"));
   const precached = new Set(parseSwPrecacheAssets(swSource));
   for (const page of ["./index.html", "./docs.html", "./privacy.html", "./styles/site.css"]) {
     assert.equal(precached.has(page), true, `${page} must be precached in sw.js`);
   }
 
   for (const htmlFile of ["index.html", "docs.html", "privacy.html"]) {
-    const html = await Deno.readTextFile(new URL(htmlFile, ROOT_URL));
+    const html = await Deno.readTextFile(resolvePwaSourceUrl(htmlFile));
     const moduleGraph = await collectHtmlModuleGraph(
       html,
-      (rel) => Deno.readTextFile(new URL(rel, ROOT_URL)),
+      (rel) => Deno.readTextFile(resolvePwaSourceUrl(rel)),
     );
     assert.ok(
-      moduleGraph.includes("./src/pwa-register.js"),
-      `${htmlFile} must transitively import ./src/pwa-register.js`,
+      moduleGraph.includes("./pwa-register.js"),
+      `${htmlFile} must transitively import ./pwa-register.js`,
     );
     for (const modPath of moduleGraph) {
       assert.equal(precached.has(modPath), true, `Module ${modPath} must be precached in sw.js`);
     }
   }
-  assert.ok(result.moduleGraph.includes("./src/site-config.js"));
-  assert.ok(result.moduleGraph.includes("./src/site-ui.js"));
-  assert.ok(result.moduleGraph.includes("./src/docs-search.js"));
+  assert.ok(result.moduleGraph.includes("./site-config.js"));
+  assert.ok(result.moduleGraph.includes("./site-ui.js"));
+  assert.ok(result.moduleGraph.includes("./docs-search.js"));
   assert.ok(result.moduleGraph.includes("./src/avatar-engine.js"));
   assert.ok(result.moduleGraph.includes("./src/avatar-settings.js"));
   assert.ok(result.moduleGraph.includes("./src/custom-shader-panel.js"));
@@ -83,7 +86,7 @@ Deno.test("auditPwa passes on the workspace and verifies multi-page HTML, CSS, a
 
 Deno.test("generated PWA icons exist with valid PNG dimensions and opaque maskable/apple formats", async () => {
   for (const spec of PWA_ICON_SPECS) {
-    const bytes = await Deno.readFile(new URL(spec.relPath, ROOT_URL));
+    const bytes = await Deno.readFile(resolvePwaSourceUrl(spec.relPath));
     const png = readPngDimensions(bytes);
     assert.equal(png.width, spec.size, `${spec.relPath} width mismatch`);
     assert.equal(png.height, spec.size, `${spec.relPath} height mismatch`);
@@ -121,16 +124,16 @@ Deno.test("auditPwa rejects missing manifest fields, absolute paths, missing ico
       ...PWA_ICON_SPECS.map((s) => s.relPath),
     ]
   ) {
-    baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
+    baseFiles[rel] = await Deno.readFile(resolvePwaSourceUrl(rel));
   }
-  const swText = await Deno.readTextFile(new URL("sw.js", ROOT_URL));
+  const swText = await Deno.readTextFile(resolvePwaSourceUrl("sw.js"));
   for (const asset of parseSwPrecacheAssets(swText)) {
     const rel = asset === "./" ? "index.html" : asset.replace(/^\.\//, "");
-    baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
+    baseFiles[rel] = await Deno.readFile(resolvePwaSourceUrl(rel));
   }
 
   const goodManifest = JSON.parse(
-    await Deno.readTextFile(new URL("manifest.webmanifest", ROOT_URL)),
+    await Deno.readTextFile(resolvePwaSourceUrl("manifest.webmanifest")),
   );
 
   // Missing required field
@@ -168,7 +171,7 @@ Deno.test("auditPwa rejects missing manifest fields, absolute paths, missing ico
 
 Deno.test("auditPwa rejects root-relative URLs and imports while allowing relative, anchor, and https links", async () => {
   const baseFiles = {};
-  const swText = await Deno.readTextFile(new URL("sw.js", ROOT_URL));
+  const swText = await Deno.readTextFile(resolvePwaSourceUrl("sw.js"));
   for (
     const rel of [
       "manifest.webmanifest",
@@ -177,11 +180,11 @@ Deno.test("auditPwa rejects root-relative URLs and imports while allowing relati
       ...PWA_ICON_SPECS.map((s) => s.relPath),
     ]
   ) {
-    baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
+    baseFiles[rel] = await Deno.readFile(resolvePwaSourceUrl(rel));
   }
   for (const asset of parseSwPrecacheAssets(swText)) {
     const rel = asset === "./" ? "index.html" : asset.replace(/^\.\//, "");
-    baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
+    baseFiles[rel] = await Deno.readFile(resolvePwaSourceUrl(rel));
   }
 
   const indexText = new TextDecoder().decode(baseFiles["index.html"]);
@@ -243,22 +246,22 @@ Deno.test("auditPwa rejects root-relative URLs and imports while allowing relati
   );
 
   const mutatedDocsImport = docsText.replace(
-    'from "./src/docs-search.js"',
-    'from "/src/docs-search.js"',
+    'from "./docs-search.js"',
+    'from "/docs-search.js"',
   );
   assert.notEqual(mutatedDocsImport, docsText);
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "docs.html": mutatedDocsImport })),
-    /root-relative path "\/src\/docs-search\.js"/,
+    /root-relative path "\/docs-search\.js"/,
   );
 
-  const pwaRegText = new TextDecoder().decode(baseFiles["src/pwa-register.js"]);
+  const pwaRegText = new TextDecoder().decode(baseFiles["pwa-register.js"]);
   await assert.rejects(
     () =>
       auditPwa(
         createVirtualFs({
           ...baseFiles,
-          "src/pwa-register.js": `import "/src/audio-analysis.js";\n${pwaRegText}`,
+          "pwa-register.js": `import "/src/audio-analysis.js";\n${pwaRegText}`,
         }),
       ),
     /root-relative path "\/src\/audio-analysis\.js"/,
@@ -267,7 +270,7 @@ Deno.test("auditPwa rejects root-relative URLs and imports while allowing relati
 
 Deno.test("auditPwa rejects missing docs shortcut, missing secondary metadata, and uncached docs-only assets", async () => {
   const baseFiles = {};
-  const swText = await Deno.readTextFile(new URL("sw.js", ROOT_URL));
+  const swText = await Deno.readTextFile(resolvePwaSourceUrl("sw.js"));
   for (
     const rel of [
       "manifest.webmanifest",
@@ -279,15 +282,15 @@ Deno.test("auditPwa rejects missing docs shortcut, missing secondary metadata, a
       ...PWA_ICON_SPECS.map((s) => s.relPath),
     ]
   ) {
-    baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
+    baseFiles[rel] = await Deno.readFile(resolvePwaSourceUrl(rel));
   }
   for (const asset of parseSwPrecacheAssets(swText)) {
     const rel = asset === "./" ? "index.html" : asset.replace(/^\.\//, "");
-    baseFiles[rel] = await Deno.readFile(new URL(rel, ROOT_URL));
+    baseFiles[rel] = await Deno.readFile(resolvePwaSourceUrl(rel));
   }
 
   const goodManifest = JSON.parse(
-    await Deno.readTextFile(new URL("manifest.webmanifest", ROOT_URL)),
+    await Deno.readTextFile(resolvePwaSourceUrl("manifest.webmanifest")),
   );
   const noDocsShortcut = {
     ...goodManifest,
@@ -325,7 +328,7 @@ Deno.test("auditPwa rejects missing docs shortcut, missing secondary metadata, a
     /avatar-engine\.js.*missing from sw\.js PRECACHE_ASSETS/,
   );
 
-  const swNoDocsSearch = swText.replace(/\s*"\.\/src\/docs-search\.js",/, "");
+  const swNoDocsSearch = swText.replace(/\s*"\.\/docs-search\.js",/, "");
   await assert.rejects(
     () => auditPwa(createVirtualFs({ ...baseFiles, "sw.js": swNoDocsSearch })),
     /docs-search\.js.*missing from sw\.js PRECACHE_ASSETS/,
@@ -437,4 +440,150 @@ Deno.test("auditPagesBundle rejects missing .nojekyll, missing manifest, stray f
       ),
     /size|sha-256|checksum/i,
   );
+});
+
+Deno.test("stampSwCacheVersion replaces only the CACHE_VERSION value", () => {
+  const source = 'const CACHE_VERSION = "000000000000";\nconst OTHER = "keep";\n';
+  assert.equal(
+    stampSwCacheVersion(source, "abcdef123456"),
+    'const CACHE_VERSION = "abcdef123456";\nconst OTHER = "keep";\n',
+  );
+});
+
+Deno.test("stampSwCacheVersion rejects non-hex versions and sources without CACHE_VERSION", () => {
+  assert.throws(
+    () => stampSwCacheVersion('const CACHE_VERSION = "000000000000";', "not-hex!"),
+    /Invalid PWA cache version/,
+  );
+  assert.throws(() => stampSwCacheVersion("const OTHER = 1;", "abcdef123456"), /CACHE_VERSION/);
+});
+
+Deno.test("buildPwa stamps the staged dist/pwa/sw.js and never rewrites the tracked src/pwa/sw.js", async () => {
+  const script = await Deno.readTextFile(new URL("scripts/build-pwa.js", ROOT_URL));
+  assert.equal(
+    /write(?:Text)?File\(\s*(?:wsUrl\("(?:src\/pwa\/)?sw\.js"\)|resolvePwaSourceUrl\("sw\.js"\))/
+      .test(
+        script,
+      ),
+    false,
+    "build-pwa.js must not write the workspace sw.js template",
+  );
+  assert.match(script, /stampedSw/, "build-pwa.js must stage the stamped service worker");
+
+  const swTemplate = await Deno.readTextFile(resolvePwaSourceUrl("sw.js"));
+  assert.match(
+    swTemplate,
+    /const\s+CACHE_VERSION\s*=\s*"000000000000"\s*;/,
+    "tracked src/pwa/sw.js must keep placeholder CACHE_VERSION",
+  );
+});
+
+Deno.test("PWA_SRC_DIR and resolvePwaSourceUrl route PWA assets to src/pwa/ and shared core modules to src/", () => {
+  assert.equal(PWA_SRC_DIR, "src/pwa/");
+  assert.equal(
+    resolvePwaSourceUrl("index.html").href,
+    new URL("src/pwa/index.html", ROOT_URL).href,
+  );
+  assert.equal(
+    resolvePwaSourceUrl("site-ui.js").href,
+    new URL("src/pwa/site-ui.js", ROOT_URL).href,
+  );
+  assert.equal(
+    resolvePwaSourceUrl("styles/site.css").href,
+    new URL("src/pwa/styles/site.css", ROOT_URL).href,
+  );
+  assert.equal(
+    resolvePwaSourceUrl("icons/icon-192.png").href,
+    new URL("src/pwa/icons/icon-192.png", ROOT_URL).href,
+  );
+  assert.equal(
+    resolvePwaSourceUrl("src/audio-analysis.js").href,
+    new URL("src/audio-analysis.js", ROOT_URL).href,
+  );
+});
+
+Deno.test("resolvePwaSourceUrl rejects invalid, escaping, and double-prefixed paths", () => {
+  for (
+    const badPath of [
+      null,
+      123,
+      "",
+      "   ",
+      "/index.html",
+      "icons\\icon-32.png",
+      "../extension/manifest.json",
+      "src/../index.html",
+      "src/pwa",
+      "src/pwa/index.html",
+    ]
+  ) {
+    assert.throws(
+      () => resolvePwaSourceUrl(badPath),
+      /Invalid PWA source path/,
+      `Expected resolvePwaSourceUrl(${JSON.stringify(badPath)}) to throw`,
+    );
+  }
+});
+
+Deno.test("auditPwa rejects parent-directory import escapes from PWA pages", async () => {
+  const baseFiles = {};
+  const swText = await Deno.readTextFile(resolvePwaSourceUrl("sw.js"));
+  for (
+    const rel of [
+      "manifest.webmanifest",
+      "index.html",
+      "sw.js",
+      ...PWA_ICON_SPECS.map((s) => s.relPath),
+    ]
+  ) {
+    baseFiles[rel] = await Deno.readFile(resolvePwaSourceUrl(rel));
+  }
+  for (const asset of parseSwPrecacheAssets(swText)) {
+    const rel = asset === "./" ? "index.html" : asset.replace(/^\.\//, "");
+    baseFiles[rel] = await Deno.readFile(resolvePwaSourceUrl(rel));
+  }
+
+  const indexText = new TextDecoder().decode(baseFiles["index.html"]);
+  const escapedSideEffectIndex = indexText.replace(
+    '<script type="module">',
+    '<script type="module">\n    import "../audio-analysis.js";',
+  );
+  await assert.rejects(
+    () => auditPwa(createVirtualFs({ ...baseFiles, "index.html": escapedSideEffectIndex })),
+    /PWA Audit.*escapes the PWA root/,
+  );
+
+  const escapedFromIndex = indexText.replace(
+    'from "./src/audio-analysis.js"',
+    'from "../audio-analysis.js"',
+  );
+  assert.notEqual(escapedFromIndex, indexText);
+  await assert.rejects(
+    () => auditPwa(createVirtualFs({ ...baseFiles, "index.html": escapedFromIndex })),
+    /PWA Audit.*escapes the PWA root/,
+  );
+});
+
+Deno.test("no stale PWA source files or directories remain at repo root or old src/ paths", async () => {
+  for (
+    const stale of [
+      "index.html",
+      "docs.html",
+      "privacy.html",
+      "manifest.webmanifest",
+      "sw.js",
+      "styles",
+      "icons",
+      "src/pwa-register.js",
+      "src/site-config.js",
+      "src/site-ui.js",
+      "src/docs-search.js",
+    ]
+  ) {
+    await assert.rejects(
+      () => Deno.stat(new URL(stale, ROOT_URL)),
+      Deno.errors.NotFound,
+      `Expected stale path "${stale}" to be removed`,
+    );
+  }
 });

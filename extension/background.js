@@ -4,9 +4,11 @@ import {
   getSessionLlmUsage,
   testLlmConnection,
 } from "./lib/llm/shader-llm-client.js";
+import { sanitizeGenerationPromptMode } from "./lib/llm/shader-prompt.js";
 import {
   getWebExtApi,
   loadLlmConfig,
+  loadStoredAvatarSettings,
   loadStoredAvatarSettingsWithMeta,
   saveCustomGenState,
   saveStoredAvatarSettings,
@@ -88,6 +90,9 @@ async function handleGenerateOrRepair(message, isRepair) {
 
   try {
     const config = await loadLlmConfig();
+    const promptMode = message.promptMode !== undefined
+      ? sanitizeGenerationPromptMode(message.promptMode)
+      : sanitizeGenerationPromptMode((await loadStoredAvatarSettings()).custom.promptMode);
     await saveCustomGenState({
       status: isRepair ? "repairing" : "refining",
       requestId,
@@ -101,7 +106,8 @@ async function handleGenerateOrRepair(message, isRepair) {
       config,
       prompt,
       refinedPrompt: isRepair ? incomingRefinedPrompt : "",
-      onStageChange: isRepair ? null : persistStage,
+      promptMode,
+      onStageChange: persistStage,
       repairContext: isRepair
         ? {
           brokenGlsl: String(message.brokenGlsl ?? ""),
@@ -137,6 +143,8 @@ async function handleGenerateOrRepair(message, isRepair) {
         config,
         prompt,
         refinedPrompt: effectiveRefinedPrompt,
+        promptMode,
+        onStageChange: persistStage,
         repairContext: {
           brokenGlsl: result.rawGlsl,
           compilerError: result.error,
@@ -144,6 +152,7 @@ async function handleGenerateOrRepair(message, isRepair) {
         },
         signal: controller.signal,
       });
+      await stageSaveChain;
       if (typeof result.refinedPrompt === "string" && result.refinedPrompt) {
         effectiveRefinedPrompt = result.refinedPrompt;
       }

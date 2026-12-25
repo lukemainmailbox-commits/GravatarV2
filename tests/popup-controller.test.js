@@ -138,6 +138,7 @@ function createPopupEnv(options = {}) {
     "custom-prompt",
     "custom-prompt-count",
     "custom-presets",
+    "custom-prompt-mode",
     "custom-generate-btn",
     "custom-cancel-btn",
     "custom-revert-btn",
@@ -1974,4 +1975,157 @@ Deno.test("popup #site-access-bar enables unlisted HTTPS sites synchronously, sw
     );
     env.win.dispatchEvent("pagehide");
   }
+});
+
+Deno.test("Popup displays sleeping status on init and transitions refining -> sleeping -> generating via storage.onChanged", async () => {
+  const env = createPopupEnv({
+    initialLocal: {
+      [LLM_CONFIG_STORAGE_KEY]: { provider: "openai", apiKey: "sk-test" },
+      [CUSTOM_GEN_STATE_KEY]: {
+        status: "sleeping",
+        requestId: "req-sleep-1",
+        attempt: 1,
+        error: "",
+        candidateGlsl: "",
+        prompt: "Fox",
+        updatedAt: 10,
+      },
+    },
+  });
+
+  await env.ctrl.init();
+  assert.equal(env.elements.get("custom-gen-status").textContent, "Sleeping...");
+  assert.equal(env.elements.get("custom-generate-btn").textContent, "Sleeping...");
+  assert.equal(env.elements.get("custom-generate-btn").disabled, true);
+  assert.equal(env.elements.get("custom-cancel-btn").hidden, false);
+
+  const emitGenState = (status) => {
+    env.triggerStorageChange({
+      [CUSTOM_GEN_STATE_KEY]: {
+        newValue: {
+          status,
+          requestId: "req-sleep-2",
+          attempt: 1,
+          error: "",
+          candidateGlsl: "",
+          prompt: "Fox",
+          updatedAt: 20,
+        },
+      },
+    });
+  };
+
+  emitGenState("refining");
+  assert.equal(
+    env.elements.get("custom-gen-status").textContent,
+    "Refining avatar prompt for GLSL...",
+  );
+  assert.equal(env.elements.get("custom-generate-btn").textContent, "Refining...");
+
+  emitGenState("sleeping");
+  assert.equal(env.elements.get("custom-gen-status").textContent, "Sleeping...");
+  assert.equal(env.elements.get("custom-generate-btn").textContent, "Sleeping...");
+
+  emitGenState("generating");
+  assert.equal(
+    env.elements.get("custom-gen-status").textContent,
+    "Generating GLSL shader via LLM...",
+  );
+  assert.equal(env.elements.get("custom-generate-btn").textContent, "Generating...");
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("popup hydrates, persists, forwards, and syncs #custom-prompt-mode across storage changes and reset", async () => {
+  const sentMessages = [];
+  let failFirstCompile = true;
+  const env = createPopupEnv({
+    initialStored: {
+      ...DEFAULT_AVATAR_SETTINGS,
+      shader: "custom",
+      custom: {
+        ...DEFAULT_AVATAR_SETTINGS.custom,
+        prompt: "Neon crystal",
+        promptMode: "detailed",
+      },
+    },
+    initialLocal: {
+      [LLM_CONFIG_STORAGE_KEY]: {
+        provider: "openai",
+        endpointUrl: "https://api.openai.com/v1",
+        model: "gpt-6-luna",
+        apiKey: "sk-test",
+      },
+    },
+    customCompileHandler: () => {
+      if (failFirstCompile) {
+        failFirstCompile = false;
+        return { ok: false, error: "syntax error" };
+      }
+      return { ok: true, error: null };
+    },
+    sendRuntimeMessage: async (msg) => {
+      sentMessages.push(msg);
+      if (msg.type === "GENERATE_CUSTOM_SHADER" || msg.type === "REPAIR_CUSTOM_SHADER") {
+        return {
+          ok: true,
+          glsl:
+            "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}",
+        };
+      }
+      return { ok: true };
+    },
+  });
+
+  await env.ctrl.init();
+  const modeEl = env.elements.get("custom-prompt-mode");
+  assert.equal(modeEl.value, "detailed");
+  assert.equal(env.ctrl.getSettings().custom.promptMode, "detailed");
+
+  // Changing dropdown persists custom.promptMode
+  modeEl.value = "basic";
+  modeEl.dispatchEvent("change");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(env.ctrl.getSettings().custom.promptMode, "basic");
+  assert.equal(env.syncMem.get(AVATAR_STORAGE_KEY)?.custom?.promptMode, "basic");
+
+  // Generating and compile-triggered repair both forward the currently selected promptMode
+  modeEl.value = "detailed";
+  modeEl.dispatchEvent("change");
+  await new Promise((r) => setTimeout(r, 0));
+  await env.elements.get("custom-generate-btn").dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  const genMsg = sentMessages.find((m) => m.type === "GENERATE_CUSTOM_SHADER");
+  assert.ok(genMsg, "Expected GENERATE_CUSTOM_SHADER message");
+  assert.equal(genMsg.promptMode, "detailed");
+  const repairMsg = sentMessages.find((m) => m.type === "REPAIR_CUSTOM_SHADER");
+  assert.ok(repairMsg, "Expected REPAIR_CUSTOM_SHADER message");
+  assert.equal(repairMsg.promptMode, "detailed");
+
+  // External storage.onChanged updates dropdown in sync
+  env.triggerStorageChange({
+    [AVATAR_STORAGE_KEY]: {
+      newValue: {
+        ...DEFAULT_AVATAR_SETTINGS,
+        custom: { ...DEFAULT_AVATAR_SETTINGS.custom, promptMode: "basic" },
+        _updatedAt: 99,
+      },
+    },
+  });
+  assert.equal(modeEl.value, "basic");
+
+  // Set back to detailed, then Reset Defaults returns dropdown to basic
+  modeEl.value = "detailed";
+  modeEl.dispatchEvent("change");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(modeEl.value, "detailed");
+
+  const resetBtn = env.elements.get("reset-defaults-btn");
+  await resetBtn.dispatchEvent("click");
+  await resetBtn.dispatchEvent("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(modeEl.value, "basic");
+  assert.equal(env.ctrl.getSettings().custom.promptMode, "basic");
+
+  env.win.dispatchEvent("pagehide");
 });

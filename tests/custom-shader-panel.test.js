@@ -80,6 +80,7 @@ function createPanelEnv(overrides = {}) {
     promptEl: makeElement("custom-prompt", "textarea"),
     promptCountEl: makeElement("custom-prompt-count", "span"),
     presetsEl: makeElement("custom-presets", "div"),
+    promptModeEl: overrides.omitPromptModeEl ? null : makeElement("custom-prompt-mode", "select"),
     generateBtn: makeElement("custom-generate-btn", "button"),
     cancelBtn: makeElement("custom-cancel-btn", "button"),
     revertBtn: makeElement("custom-revert-btn", "button"),
@@ -129,6 +130,8 @@ function createPanelEnv(overrides = {}) {
     initialRecord: storedRecord,
     initialGenState: storedGen,
     initialLlmConfig: llmConfig,
+    initialPromptMode: overrides.initialPromptMode,
+    onPromptModeChange: overrides.onPromptModeChange,
     compileShader(src) {
       if (overrides.compileShader) {
         const res = overrides.compileShader(src);
@@ -1384,4 +1387,434 @@ Deno.test("createCustomShaderPanel resetGlslBtn clears metadata and invokes onSh
   assert.equal(env.elements.glslEditorEl.value, DEFAULT_CUSTOM_FRAGMENT_SHADER);
 
   env.panel.destroy();
+});
+
+Deno.test("createDirectLlmRunner forwards onStageChange across generate, INVALID_GLSL retry, and repair", async () => {
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}";
+  const brief = "Geometric cyan fox emblem with smooth breathing rim glow.";
+  const callStages = [];
+  const ctorStages = [];
+  let genCalls = 0;
+
+  const runner = createDirectLlmRunner({
+    getConfig: () => ({ provider: "openai", apiKey: "sk-test" }),
+    onStageChange: (stage) => ctorStages.push(stage),
+    async generateShaderFn(params) {
+      genCalls++;
+      if (genCalls === 1) {
+        params.onStageChange?.("refining");
+        params.onStageChange?.("sleeping");
+        params.onStageChange?.("generating");
+        return {
+          ok: false,
+          code: "INVALID_GLSL",
+          error: "Missing fragColor",
+          rawGlsl: "#version 300 es\nvoid main(){}",
+          refinedPrompt: brief,
+        };
+      }
+      params.onStageChange?.("sleeping");
+      params.onStageChange?.("repairing");
+      return { ok: true, glsl: validGlsl, rawText: validGlsl, refinedPrompt: params.refinedPrompt };
+    },
+  });
+
+  const genRes = await runner.generate({
+    prompt: "Neon fox",
+    onStageChange: (stage) => callStages.push(stage),
+  });
+  assert.equal(genRes.ok, true);
+  assert.deepEqual(callStages, ["refining", "sleeping", "generating", "sleeping", "repairing"]);
+  assert.deepEqual(ctorStages, []);
+
+  // Call-level onStageChange on repair()
+  const repairStages = [];
+  await runner.repair({
+    prompt: "Neon fox",
+    brokenGlsl: "#version 300 es\nvoid main(){}",
+    compilerError: "syntax error",
+    attempt: 1,
+    refinedPrompt: brief,
+    onStageChange: (stage) => repairStages.push(stage),
+  });
+  assert.deepEqual(repairStages, ["sleeping", "repairing"]);
+  assert.deepEqual(ctorStages, []);
+
+  // Constructor-level fallback for both generate retry and repair
+  let fallbackCalls = 0;
+  const fallbackRunner = createDirectLlmRunner({
+    getConfig: () => ({ provider: "openai", apiKey: "sk-test" }),
+    onStageChange: (stage) => ctorStages.push(stage),
+    async generateShaderFn(params) {
+      fallbackCalls++;
+      if (fallbackCalls === 1) {
+        params.onStageChange?.("refining");
+        return {
+          ok: false,
+          code: "INVALID_GLSL",
+          error: "bad",
+          rawGlsl: "void main(){}",
+          refinedPrompt: brief,
+        };
+      }
+      params.onStageChange?.("sleeping");
+      params.onStageChange?.("repairing");
+      return { ok: true, glsl: validGlsl, rawText: validGlsl, refinedPrompt: params.refinedPrompt };
+    },
+  });
+  await fallbackRunner.generate({ prompt: "Neon fox" });
+  await fallbackRunner.repair({
+    prompt: "Neon fox",
+    brokenGlsl: "void main(){}",
+    compilerError: "bad",
+    attempt: 1,
+    refinedPrompt: brief,
+  });
+  assert.deepEqual(ctorStages, ["refining", "sleeping", "repairing", "sleeping", "repairing"]);
+});
+
+Deno.test("createCustomShaderPanel treats sleeping as busy, guards double-click, cancels, protects repair child IDs, and handles reopen mid-sleep", async () => {
+  const brokenGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=badVar;}";
+  const fixedGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.4,0.8,0.9,1.0);}";
+
+  // 1. UI state, double-click guard, and cancel while sleeping
+  {
+    let generateCalls = 0;
+    let cancelCalls = 0;
+    const env = createPanelEnv({
+      initialRecord: {
+        glsl: fixedGlsl,
+        previousGlsl: fixedGlsl,
+        prompt: "Fox",
+        title: "Fox",
+        updatedAt: 1,
+        status: "ready",
+      },
+      initialGenState: {
+        status: "sleeping",
+        requestId: "req-sleep-1",
+        attempt: 1,
+        error: "",
+        candidateGlsl: "",
+        prompt: "Fox",
+      },
+      async requestGenerate() {
+        generateCalls++;
+        return { ok: true, glsl: fixedGlsl };
+      },
+      async requestCancel() {
+        cancelCalls++;
+        return { ok: true };
+      },
+    });
+
+    assert.equal(env.elements.generateBtn.disabled, true);
+    assert.equal(env.elements.generateBtn.textContent, "Sleeping...");
+    assert.equal(env.elements.genStatusEl.textContent, "Sleeping...");
+    assert.equal(env.elements.cancelBtn.hidden, false);
+    assert.equal(env.elements.revertBtn.hidden, true);
+
+    env.elements.promptEl.value = "Neon fox";
+    await env.elements.promptEl.dispatchEvent("input");
+    await env.elements.generateBtn.dispatchEvent("click");
+    assert.equal(generateCalls, 0);
+
+    await env.elements.cancelBtn.dispatchEvent("click");
+    assert.equal(cancelCalls, 1);
+    assert.equal(env.getStoredGen().status, "idle");
+    assert.equal(env.elements.generateBtn.disabled, false);
+    assert.equal(env.elements.cancelBtn.hidden, true);
+    env.panel.destroy();
+  }
+
+  // 2. Repair child requestId (<req>-r1) updates UI without superseding parent compileAndPromoteCandidate
+  {
+    let resolveRepair = null;
+    const env = createPanelEnv({
+      compileShader(src) {
+        if (src.includes("badVar")) return { ok: false, error: "undeclared badVar" };
+        return { ok: true, error: null };
+      },
+      requestRepair({ requestId }) {
+        assert.equal(requestId, "req-1-r1");
+        return new Promise((resolve) => {
+          resolveRepair = resolve;
+        });
+      },
+    });
+
+    const promotePromise = env.panel.compileAndPromoteCandidate(brokenGlsl, "Fox", "req-1", 0);
+    await Promise.resolve();
+
+    env.panel.setGenState({
+      status: "sleeping",
+      requestId: "req-1-r1",
+      attempt: 1,
+      error: "",
+      candidateGlsl: "",
+      prompt: "Fox",
+    });
+    env.panel.syncUI();
+    assert.equal(env.elements.genStatusEl.textContent, "Sleeping...");
+    assert.equal(env.elements.generateBtn.textContent, "Sleeping...");
+
+    env.panel.setGenState({
+      status: "repairing",
+      requestId: "req-1-r1",
+      attempt: 1,
+      error: "",
+      candidateGlsl: "",
+      prompt: "Fox",
+    });
+    env.panel.syncUI();
+    assert.equal(env.elements.genStatusEl.textContent, "Repairing GLSL compile errors...");
+
+    resolveRepair({ ok: true, glsl: fixedGlsl });
+    const res = await promotePromise;
+    assert.equal(res.ok, true);
+    assert.equal(env.getStoredRecord().glsl, fixedGlsl);
+    env.panel.destroy();
+  }
+
+  // 3. Popup reopen mid-sleep tracks activeRequestId from both initialGenState and setGenState
+  {
+    const reopenInit = createPanelEnv({
+      initialGenState: {
+        status: "sleeping",
+        requestId: "req-bg-1",
+        attempt: 1,
+        error: "",
+        candidateGlsl: "",
+        prompt: "Fox",
+      },
+    });
+    const staleRes = await reopenInit.panel.compileAndPromoteCandidate(
+      fixedGlsl,
+      "Old",
+      "req-other",
+      0,
+    );
+    assert.equal(staleRes.ok, false);
+    const okRes = await reopenInit.panel.compileAndPromoteCandidate(
+      fixedGlsl,
+      "Fox",
+      "req-bg-1",
+      0,
+    );
+    assert.equal(okRes.ok, true);
+    assert.equal(reopenInit.getStoredRecord().glsl, fixedGlsl);
+    reopenInit.panel.destroy();
+
+    const reopenUpdate = createPanelEnv();
+    reopenUpdate.panel.setGenState({
+      status: "sleeping",
+      requestId: "req-bg-2",
+      attempt: 1,
+      error: "",
+      candidateGlsl: "",
+      prompt: "Fox",
+    });
+    const staleRes2 = await reopenUpdate.panel.compileAndPromoteCandidate(
+      fixedGlsl,
+      "Old",
+      "req-other",
+      0,
+    );
+    assert.equal(staleRes2.ok, false);
+    const okRes2 = await reopenUpdate.panel.compileAndPromoteCandidate(
+      fixedGlsl,
+      "Fox",
+      "req-bg-2",
+      0,
+    );
+    assert.equal(okRes2.ok, true);
+    assert.equal(reopenUpdate.getStoredRecord().glsl, fixedGlsl);
+    reopenUpdate.panel.destroy();
+  }
+});
+
+Deno.test("createDirectLlmRunner forwards promptMode on generate, auto-repair retries, and explicit repair", async () => {
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}";
+  const calls = [];
+  const runner = createDirectLlmRunner({
+    getConfig: () => ({ provider: "openai", apiKey: "sk-test" }),
+    async generateShaderFn(params) {
+      calls.push(params);
+      if (params.repairContext) {
+        return { ok: true, glsl: validGlsl, rawText: validGlsl };
+      }
+      if (calls.length === 1) {
+        return {
+          ok: false,
+          code: "INVALID_GLSL",
+          error: "Missing fragColor",
+          rawGlsl: "#version 300 es\nvoid main(){}",
+        };
+      }
+      return { ok: true, glsl: validGlsl, rawText: validGlsl };
+    },
+  });
+
+  // Explicit "basic" with INVALID_GLSL retry forwards "basic" to both calls
+  const resBasic = await runner.generate({ prompt: "Fox", promptMode: "basic" });
+  assert.equal(resBasic.ok, true);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].promptMode, "basic");
+  assert.equal(calls[1].promptMode, "basic");
+  assert.equal(calls[1].repairContext.attempt, 1);
+
+  // Explicit "detailed" with INVALID_GLSL retry forwards "detailed" to both calls
+  calls.length = 0;
+  const resDetailed = await runner.generate({ prompt: "Fox", promptMode: "detailed" });
+  assert.equal(resDetailed.ok, true);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].promptMode, "detailed");
+  assert.equal(calls[1].promptMode, "detailed");
+  assert.equal(calls[1].repairContext.attempt, 1);
+
+  // Omitted promptMode defaults to "basic"
+  calls.length = 0;
+  await runner.generate({ prompt: "Fox" });
+  assert.equal(calls[0].promptMode, "basic");
+  assert.equal(calls[1].promptMode, "basic");
+
+  // Explicit repair() forwards requested promptMode and defaults omitted/invalid to "basic"
+  for (
+    const [mode, expected] of [
+      ["detailed", "detailed"],
+      ["basic", "basic"],
+      [undefined, "basic"],
+      ["bogus", "basic"],
+    ]
+  ) {
+    calls.length = 0;
+    await runner.repair({
+      prompt: "Fox",
+      brokenGlsl: "void main(){}",
+      compilerError: "syntax error",
+      attempt: 1,
+      ...(mode === undefined ? {} : { promptMode: /** @type {any} */ (mode) }),
+    });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].promptMode, expected);
+  }
+});
+
+Deno.test("createCustomShaderPanel manages promptModeEl binding, busy locking, forwarding, and sanitization", async () => {
+  const generateCalls = [];
+  const repairCalls = [];
+  const modeChanges = [];
+  let failNextCompile = false;
+  const env = createPanelEnv({
+    initialPromptMode: "detailed",
+    onPromptModeChange: (mode) => modeChanges.push(mode),
+    compileShader: () => {
+      if (failNextCompile) {
+        failNextCompile = false;
+        return { ok: false, error: "syntax error" };
+      }
+      return { ok: true, error: null };
+    },
+    requestGenerate: async (params) => {
+      generateCalls.push(params);
+      return { ok: true, glsl: DEFAULT_CUSTOM_FRAGMENT_SHADER };
+    },
+    requestRepair: async (params) => {
+      repairCalls.push(params);
+      return { ok: true, glsl: DEFAULT_CUSTOM_FRAGMENT_SHADER };
+    },
+  });
+
+  assert.equal(env.elements.promptModeEl.value, "detailed");
+  assert.equal(env.panel.getPromptMode(), "detailed");
+
+  // Change event updates getPromptMode() and notifies onPromptModeChange
+  env.elements.promptModeEl.value = "basic";
+  await env.elements.promptModeEl.dispatchEvent("change");
+  assert.equal(env.panel.getPromptMode(), "basic");
+  assert.deepEqual(modeChanges, ["basic"]);
+
+  // Invalid DOM value sanitizes to "basic"
+  env.elements.promptModeEl.value = "verbose";
+  await env.elements.promptModeEl.dispatchEvent("change");
+  assert.equal(env.panel.getPromptMode(), "basic");
+  assert.equal(env.elements.promptModeEl.value, "basic");
+
+  // setPromptMode updates DOM and sanitizes bogus values
+  env.panel.setPromptMode("detailed");
+  assert.equal(env.panel.getPromptMode(), "detailed");
+  assert.equal(env.elements.promptModeEl.value, "detailed");
+  env.panel.setPromptMode(/** @type {any} */ ("bogus"));
+  assert.equal(env.panel.getPromptMode(), "basic");
+  assert.equal(env.elements.promptModeEl.value, "basic");
+
+  // Generate click forwards currently selected promptMode to both generate and compile-repair
+  failNextCompile = true;
+  env.panel.setPromptMode("detailed");
+  env.elements.promptEl.value = "Cyber owl";
+  await env.elements.promptEl.dispatchEvent("input");
+  await env.elements.generateBtn.dispatchEvent("click");
+  assert.equal(generateCalls.length, 1);
+  assert.equal(generateCalls[0].promptMode, "detailed");
+  assert.equal(repairCalls.length, 1);
+  assert.equal(repairCalls[0].promptMode, "detailed");
+
+  // Busy states disable promptModeEl; idle/error/cancel re-enable it
+  for (const busyStatus of ["refining", "sleeping", "generating", "repairing"]) {
+    env.panel.setGenState({
+      status: busyStatus,
+      requestId: "req-busy",
+      attempt: 1,
+      error: "",
+      candidateGlsl: "",
+      prompt: "Cyber owl",
+    });
+    env.panel.syncUI();
+    assert.equal(
+      env.elements.promptModeEl.disabled,
+      true,
+      `Expected promptModeEl disabled during ${busyStatus}`,
+    );
+  }
+  for (const freeStatus of ["idle", "error"]) {
+    env.panel.setGenState({
+      status: freeStatus,
+      requestId: "",
+      attempt: 0,
+      error: freeStatus === "error" ? "boom" : "",
+      candidateGlsl: "",
+      prompt: "Cyber owl",
+    });
+    env.panel.syncUI();
+    assert.equal(
+      env.elements.promptModeEl.disabled,
+      false,
+      `Expected promptModeEl enabled during ${freeStatus}`,
+    );
+  }
+  env.panel.setGenState({
+    status: "generating",
+    requestId: "req-cancel",
+    attempt: 1,
+    error: "",
+    candidateGlsl: "",
+    prompt: "Cyber owl",
+  });
+  env.panel.syncUI();
+  assert.equal(env.elements.promptModeEl.disabled, true);
+  await env.elements.cancelBtn.dispatchEvent("click");
+  assert.equal(env.elements.promptModeEl.disabled, false);
+  env.panel.destroy();
+
+  // Default initialPromptMode and missing promptModeEl work without throwing
+  const defaultEnv = createPanelEnv({ omitPromptModeEl: true });
+  assert.equal(defaultEnv.panel.getPromptMode(), "basic");
+  defaultEnv.panel.setPromptMode("detailed");
+  assert.equal(defaultEnv.panel.getPromptMode(), "detailed");
+  defaultEnv.panel.syncUI();
+  defaultEnv.panel.destroy();
 });

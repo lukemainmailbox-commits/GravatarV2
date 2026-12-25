@@ -338,6 +338,14 @@
           </button>
         </div>
 
+        <div class="control-group">
+          <label for="custom-prompt-mode">Generation Prompt</label>
+          <select id="custom-prompt-mode">
+            <option value="basic" selected>Basic (Creative)</option>
+            <option value="detailed">Detailed (Guided)</option>
+          </select>
+        </div>
+
         <div class="profile-actions">
           <button id="custom-generate-btn" type="button" class="primary-btn">Generate Avatar</button>
           <button id="custom-cancel-btn" type="button" hidden>Cancel</button>
@@ -566,7 +574,7 @@
       markActiveNavLink,
       renderInstallCards,
       wireSitePwaHeader,
-    } from "./src/site-ui.js";
+    } from "./site-ui.js";
 
     const canvasFrame = document.getElementById("canvas-frame");
     const canvas = document.getElementById("glcanvas");
@@ -734,7 +742,7 @@
     }
 
     let activeShader = shaderFromHash(location.hash) ?? (reducedMotion ? "voice" : "horizon");
-    let customMeta = { prompt: "", title: "", updatedAt: 0 };
+    let customMeta = { prompt: "", title: "", updatedAt: 0, promptMode: "basic" };
 
     function buildEngineSettings(forExport = false) {
       return {
@@ -771,6 +779,7 @@
           updatedAt: customMeta.updatedAt,
           audioReactive: isShaderAudioEnabled("custom"),
           cameraEnabled: isShaderCameraEnabled("custom"),
+          promptMode: customMeta.promptMode,
         },
         camera: {
           enabled: forExport ? false : cameraCapture.getState().active,
@@ -816,7 +825,10 @@
         prompt: next.custom.prompt,
         title: next.custom.title,
         updatedAt: next.custom.updatedAt,
+        promptMode: next.custom.promptMode,
       };
+      customPanel?.setPromptMode(next.custom.promptMode);
+      customPanel?.syncUI();
       if (audioToggles.custom) audioToggles.custom.checked = next.custom.audioReactive;
       if (cameraToggles.custom) cameraToggles.custom.checked = next.custom.cameraEnabled;
 
@@ -1202,12 +1214,27 @@
       prompt: "",
     };
 
+    function applyPwaStage(stage) {
+      const current = customPanel.getGenState();
+      if (
+        current.status === "refining" ||
+        current.status === "sleeping" ||
+        current.status === "generating" ||
+        current.status === "repairing"
+      ) {
+        customGenState = { ...current, status: stage };
+        customPanel.setGenState(customGenState);
+        customPanel.syncUI();
+      }
+    }
+
     customPanel = createCustomShaderPanel({
       doc: document,
       elements: {
         promptEl: document.getElementById("custom-prompt"),
         promptCountEl: document.getElementById("custom-prompt-count"),
         presetsEl: document.getElementById("custom-presets"),
+        promptModeEl: document.getElementById("custom-prompt-mode"),
         generateBtn: document.getElementById("custom-generate-btn"),
         cancelBtn: document.getElementById("custom-cancel-btn"),
         revertBtn: document.getElementById("custom-revert-btn"),
@@ -1220,6 +1247,10 @@
       initialRecord: customRecord,
       initialGenState: customGenState,
       initialLlmConfig: llmForm.readConfig(),
+      initialPromptMode: customMeta.promptMode,
+      onPromptModeChange: (mode) => {
+        customMeta.promptMode = mode;
+      },
       configuredIdleText: "Using starter crystal shader. Describe an avatar above and click Generate Avatar.",
       unconfiguredIdleText: "Expand LLM Setup below to start with a free Google Gemini API key (BYOK) or local Ollama, or use View / Edit GLSL.",
       unconfiguredErrorText: "Configure a free Google Gemini API key (BYOK) or local Ollama in LLM Setup below first.",
@@ -1228,28 +1259,24 @@
       getCompiledShader: () => engine.getCustomShader(),
       getTitleFallback: () => customMeta.title,
       loadLlmConfig: async () => llmForm.readConfig(),
-      requestGenerate: async ({ prompt }) => {
+      requestGenerate: async ({ prompt, promptMode }) => {
         const res = await llmRunner.generate({
           prompt,
-          onStageChange: (stage) => {
-            const current = customPanel.getGenState();
-            if (current.status === "refining" || current.status === "generating") {
-              customGenState = { ...current, status: stage };
-              customPanel.setGenState(customGenState);
-              customPanel.syncUI();
-            }
-          },
+          promptMode,
+          onStageChange: applyPwaStage,
         });
         llmForm.syncUsage(getSessionLlmUsage());
         return res;
       },
-      requestRepair: async ({ prompt, brokenGlsl, compilerError, attempt, refinedPrompt }) => {
+      requestRepair: async ({ prompt, brokenGlsl, compilerError, attempt, refinedPrompt, promptMode }) => {
         const res = await llmRunner.repair({
           prompt,
           brokenGlsl,
           compilerError,
           attempt,
           refinedPrompt,
+          promptMode,
+          onStageChange: applyPwaStage,
         });
         llmForm.syncUsage(getSessionLlmUsage());
         return res;
@@ -1267,7 +1294,7 @@
       },
       onShaderActivated: async ({ prompt, title, updatedAt, revertOnly }) => {
         if (!revertOnly) {
-          customMeta = { prompt, title, updatedAt };
+          customMeta = { ...customMeta, prompt, title, updatedAt };
         }
         setShader("custom");
       },

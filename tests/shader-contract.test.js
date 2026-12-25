@@ -12,9 +12,9 @@ import {
   VOICE_ORB_FRAGMENT_SHADER,
 } from "../src/shaders/avatar-shaders.js";
 
-const htmlPath = new URL("../index.html", import.meta.url);
+const htmlPath = new URL("../src/pwa/index.html", import.meta.url);
 const html = await Deno.readTextFile(htmlPath);
-const css = await Deno.readTextFile(new URL("../styles/site.css", import.meta.url));
+const css = await Deno.readTextFile(new URL("../src/pwa/styles/site.css", import.meta.url));
 const engineSrc = await Deno.readTextFile(new URL("../src/avatar-engine.js", import.meta.url));
 
 const EXTRACTED_SHADERS = {
@@ -438,5 +438,61 @@ Deno.test("index.html removes inline fs-horizon script and delegates shader comp
     extractModuleScript(html),
     /hash\s*===\s*["']#custom["']/,
     "index.html must support #custom hash",
+  );
+});
+
+Deno.test("index.html wires applyPwaStage with sleeping and repairing guards on generate and repair", () => {
+  const js = extractModuleScript(html);
+  assert.match(js, /function\s+applyPwaStage\s*\(\s*stage\s*\)/);
+  assert.match(js, /current\.status\s*===\s*["']sleeping["']/);
+  assert.match(js, /current\.status\s*===\s*["']repairing["']/);
+  assert.match(
+    js,
+    /llmRunner\.generate\(\{[\s\S]*?onStageChange:\s*applyPwaStage/,
+    "llmRunner.generate must forward onStageChange: applyPwaStage",
+  );
+  assert.match(
+    js,
+    /llmRunner\.repair\(\{[\s\S]*?onStageChange:\s*applyPwaStage/,
+    "llmRunner.repair must forward onStageChange: applyPwaStage",
+  );
+});
+
+Deno.test("index.html binds custom promptModeEl, forwards promptMode, preserves it on activation, and syncs profile export/import", () => {
+  const js = extractModuleScript(html);
+  assert.match(
+    js,
+    /promptModeEl:\s*document\.getElementById\("custom-prompt-mode"\)/,
+    "index.html must bind #custom-prompt-mode to createCustomShaderPanel",
+  );
+  assert.match(
+    js,
+    /llmRunner\.generate\(\{[\s\S]*?promptMode/,
+    "index.html must forward promptMode to llmRunner.generate",
+  );
+  assert.match(
+    js,
+    /llmRunner\.repair\(\{[\s\S]*?promptMode/,
+    "index.html must forward promptMode to llmRunner.repair",
+  );
+  assert.match(
+    js,
+    /customMeta\s*=\s*\{\s*\.\.\.customMeta,\s*prompt,\s*title,\s*updatedAt\s*\}/,
+    "onShaderActivated must preserve customMeta.promptMode",
+  );
+  assert.match(
+    js,
+    /buildEngineSettings[\s\S]*?promptMode:\s*customMeta\.promptMode/,
+    "buildEngineSettings must include custom.promptMode",
+  );
+  assert.match(
+    js,
+    /applyImportedSettings[\s\S]*?customMeta\s*=\s*\{[\s\S]*?promptMode:\s*next\.custom\.promptMode/,
+    "applyImportedSettings must restore customMeta.promptMode",
+  );
+  assert.match(
+    js,
+    /customPanel\?\.setPromptMode\(next\.custom\.promptMode\)/,
+    "applyImportedSettings must sync customPanel promptMode",
   );
 });

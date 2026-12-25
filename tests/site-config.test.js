@@ -7,7 +7,7 @@ import {
   STORE_LISTINGS,
   SUPPORT_URL,
   SUPPORTED_PLATFORMS,
-} from "../src/site-config.js";
+} from "../src/pwa/site-config.js";
 
 Deno.test("site config exposes version, support URL, all 4 marketplaces, platforms, and avatar modes", () => {
   assert.equal(SITE_VERSION, "1.0.0");

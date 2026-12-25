@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 
 const ROOT_URL = new URL("../", import.meta.url);
-const html = await Deno.readTextFile(new URL("index.html", ROOT_URL));
-const docsHtml = await Deno.readTextFile(new URL("docs.html", ROOT_URL));
-const privacyHtml = await Deno.readTextFile(new URL("privacy.html", ROOT_URL));
-const css = await Deno.readTextFile(new URL("styles/site.css", ROOT_URL));
+const html = await Deno.readTextFile(new URL("src/pwa/index.html", ROOT_URL));
+const docsHtml = await Deno.readTextFile(new URL("src/pwa/docs.html", ROOT_URL));
+const privacyHtml = await Deno.readTextFile(new URL("src/pwa/privacy.html", ROOT_URL));
+const css = await Deno.readTextFile(new URL("src/pwa/styles/site.css", ROOT_URL));
 
 const PAGES = [
   { name: "index.html", source: html },
@@ -333,6 +333,10 @@ Deno.test("index.html and site.css expose updated Gemini BYOK setup UI, directio
   assert.match(js, /syncUsage\(getSessionLlmUsage\(\)\)/);
   assert.match(js, /llm-model-select"\)\?\.focus\(\)/);
   assert.match(js, /onChange:\s*\(cfg\)\s*=>\s*\{[\s\S]*?customPanel\?\.setLlmConfig\(cfg\)/);
+  assert.match(
+    html,
+    /<label[^>]*for="custom-prompt-mode"[^>]*>Generation Prompt<\/label>[\s\S]*?<select[^>]*id="custom-prompt-mode"[^>]*>[\s\S]*?<option[^>]*value="basic"[^>]*>Basic \(Creative\)<\/option>[\s\S]*?<option[^>]*value="detailed"[^>]*>Detailed \(Guided\)<\/option>[\s\S]*?<\/select>/,
+  );
 
   assert.match(css, /\.llm-guide\s*\{/);
   assert.match(css, /\.llm-limit-banner\s*\{/);

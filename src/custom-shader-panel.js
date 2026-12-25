@@ -10,6 +10,10 @@ import {
   suggestFallbackModels,
   testLlmConnection,
 } from "./llm/shader-llm-client.js";
+import {
+  DEFAULT_GENERATION_PROMPT_MODE,
+  sanitizeGenerationPromptMode,
+} from "./llm/shader-prompt.js";
 
 /**
  * Stored custom shader record managed by {@link createCustomShaderPanel}.
@@ -40,6 +44,7 @@ import {
  * @property {HTMLTextAreaElement | null} [promptEl]
  * @property {HTMLElement | null} [promptCountEl]
  * @property {HTMLElement | null} [presetsEl]
+ * @property {HTMLSelectElement | null} [promptModeEl]
  * @property {HTMLButtonElement | null} [generateBtn]
  * @property {HTMLButtonElement | null} [cancelBtn]
  * @property {HTMLButtonElement | null} [revertBtn]
@@ -59,8 +64,8 @@ import {
  * @property {() => string} getCompiledShader
  * @property {() => string} [getTitleFallback]
  * @property {() => Promise<any>} loadLlmConfig
- * @property {(params: { requestId: string, prompt: string }) => Promise<any>} requestGenerate
- * @property {(params: { requestId: string, prompt: string, brokenGlsl: string, compilerError: string, attempt: number, refinedPrompt?: string }) => Promise<any>} requestRepair
+ * @property {(params: { requestId: string, prompt: string, promptMode: import("./llm/shader-prompt.js").GenerationPromptMode }) => Promise<any>} requestGenerate
+ * @property {(params: { requestId: string, prompt: string, brokenGlsl: string, compilerError: string, attempt: number, refinedPrompt?: string, promptMode: import("./llm/shader-prompt.js").GenerationPromptMode }) => Promise<any>} requestRepair
  * @property {() => Promise<any>} requestCancel
  * @property {(record: CustomShaderRecordState) => Promise<CustomShaderRecordState>} saveRecord
  * @property {(state: CustomGenStateSnapshot) => Promise<CustomGenStateSnapshot>} saveGenState
@@ -75,6 +80,8 @@ import {
  * @property {Partial<CustomShaderRecordState>} [initialRecord]
  * @property {Partial<CustomGenStateSnapshot>} [initialGenState]
  * @property {any} [initialLlmConfig]
+ * @property {import("./llm/shader-prompt.js").GenerationPromptMode} [initialPromptMode]
+ * @property {((mode: import("./llm/shader-prompt.js").GenerationPromptMode) => void) | null} [onPromptModeChange]
  */
 
 /**
@@ -88,9 +95,11 @@ import {
  * @property {(next: any) => void} setLlmConfig
  * @property {() => string} getPromptDraft
  * @property {(next: string) => void} setPromptDraft
+ * @property {() => import("./llm/shader-prompt.js").GenerationPromptMode} getPromptMode
+ * @property {(next: import("./llm/shader-prompt.js").GenerationPromptMode) => void} setPromptMode
  * @property {() => string} getPromotedRequestId
  * @property {() => void} syncUI
- * @property {(candidateGlsl: string, promptText: string, requestId: string, attempt?: number, refinedPrompt?: string) => Promise<{ ok: boolean, error?: string }>} compileAndPromoteCandidate
+ * @property {(candidateGlsl: string, promptText: string, requestId: string, attempt?: number, refinedPrompt?: string, promptMode?: import("./llm/shader-prompt.js").GenerationPromptMode) => Promise<{ ok: boolean, error?: string }>} compileAndPromoteCandidate
  * @property {() => void} destroy
  */
 
@@ -135,14 +144,14 @@ import {
  * @property {() => any} getConfig
  * @property {typeof generateShader} [generateShaderFn]
  * @property {typeof testLlmConnection} [testConnectionFn]
- * @property {((stage: "refining" | "generating") => void) | null} [onStageChange]
+ * @property {((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null} [onStageChange]
  */
 
 /**
  * In-page LLM execution handle returned by {@link createDirectLlmRunner}.
  * @typedef {Object} DirectLlmRunner
- * @property {(params: { prompt: string, onStageChange?: ((stage: "refining" | "generating") => void) | null }) => Promise<any>} generate
- * @property {(params: { prompt: string, brokenGlsl: string, compilerError: string, attempt: number, refinedPrompt?: string }) => Promise<any>} repair
+ * @property {(params: { prompt: string, promptMode?: import("./llm/shader-prompt.js").GenerationPromptMode, onStageChange?: ((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null }) => Promise<any>} generate
+ * @property {(params: { prompt: string, brokenGlsl: string, compilerError: string, attempt: number, refinedPrompt?: string, promptMode?: import("./llm/shader-prompt.js").GenerationPromptMode, onStageChange?: ((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null }) => Promise<any>} repair
  * @property {(configOverride?: any) => Promise<any>} testConnection
  * @property {() => void} cancel
  * @property {() => void} destroy
@@ -774,14 +783,21 @@ export function createDirectLlmRunner(options) {
     }
   }
 
-  async function generate({ prompt, onStageChange: callOnStageChange = null }) {
+  async function generate({
+    prompt,
+    promptMode = DEFAULT_GENERATION_PROMPT_MODE,
+    onStageChange: callOnStageChange = null,
+  }) {
     const controller = beginRequest();
     const config = sanitizeLlmConfig(getConfig());
+    const stageCallback = callOnStageChange ?? onStageChange;
+    const safePromptMode = sanitizeGenerationPromptMode(promptMode);
     try {
       let result = await generateShaderFn({
         config,
         prompt,
-        onStageChange: callOnStageChange ?? onStageChange,
+        promptMode: safePromptMode,
+        onStageChange: stageCallback,
         signal: controller.signal,
       });
 
@@ -795,6 +811,8 @@ export function createDirectLlmRunner(options) {
           config,
           prompt,
           refinedPrompt: typeof result.refinedPrompt === "string" ? result.refinedPrompt : "",
+          promptMode: safePromptMode,
+          onStageChange: stageCallback,
           repairContext: {
             brokenGlsl: result.rawGlsl,
             compilerError: result.error,
@@ -810,7 +828,15 @@ export function createDirectLlmRunner(options) {
     }
   }
 
-  async function repair({ prompt, brokenGlsl, compilerError, attempt, refinedPrompt = "" }) {
+  async function repair({
+    prompt,
+    brokenGlsl,
+    compilerError,
+    attempt,
+    refinedPrompt = "",
+    promptMode = DEFAULT_GENERATION_PROMPT_MODE,
+    onStageChange: callOnStageChange = null,
+  }) {
     const controller = beginRequest();
     const config = sanitizeLlmConfig(getConfig());
     try {
@@ -818,6 +844,8 @@ export function createDirectLlmRunner(options) {
         config,
         prompt,
         refinedPrompt,
+        promptMode: sanitizeGenerationPromptMode(promptMode),
+        onStageChange: callOnStageChange ?? onStageChange,
         repairContext: {
           brokenGlsl: String(brokenGlsl ?? ""),
           compilerError: String(compilerError ?? ""),
@@ -880,6 +908,7 @@ export function createCustomShaderPanel(options) {
     saveGenState,
     onShaderActivated,
     onSetupLlm = null,
+    onPromptModeChange = null,
     showError,
     onAfterSync = null,
     configuredIdleText =
@@ -901,6 +930,10 @@ export function createCustomShaderPanel(options) {
   /** @type {{ provider: string, model: string, suggestedModel: string | null } | null} */
   let rateLimitContext = null;
   let promptDraft = record.prompt || "";
+  let promptMode = sanitizeGenerationPromptMode(options.initialPromptMode);
+  if (el.promptModeEl) {
+    el.promptModeEl.value = promptMode;
+  }
   let promotedRequestId = "";
   let activeRequestId = genState.requestId || "";
   let inFlightPromotionRequestId = "";
@@ -918,6 +951,7 @@ export function createCustomShaderPanel(options) {
   function isBusy() {
     return (
       genState.status === "refining" ||
+      genState.status === "sleeping" ||
       genState.status === "generating" ||
       genState.status === "repairing"
     );
@@ -934,12 +968,20 @@ export function createCustomShaderPanel(options) {
     }
 
     const busy = isBusy();
+    if (el.promptModeEl) {
+      if (el.promptModeEl.value !== promptMode) {
+        el.promptModeEl.value = promptMode;
+      }
+      el.promptModeEl.disabled = busy;
+    }
     if (el.generateBtn) {
       el.generateBtn.disabled = busy;
       el.generateBtn.textContent = genState.status === "repairing"
         ? "Repairing..."
         : genState.status === "refining"
         ? "Refining..."
+        : genState.status === "sleeping"
+        ? "Sleeping..."
         : genState.status === "generating"
         ? "Generating..."
         : "Generate Avatar";
@@ -964,6 +1006,8 @@ export function createCustomShaderPanel(options) {
     if (el.genStatusEl) {
       if (genState.status === "refining") {
         el.genStatusEl.textContent = "Refining avatar prompt for GLSL...";
+      } else if (genState.status === "sleeping") {
+        el.genStatusEl.textContent = "Sleeping...";
       } else if (genState.status === "generating") {
         el.genStatusEl.textContent = "Generating GLSL shader via LLM...";
       } else if (genState.status === "repairing") {
@@ -997,7 +1041,9 @@ export function createCustomShaderPanel(options) {
     requestId,
     attempt = 0,
     refinedPrompt = "",
+    repairPromptMode = promptMode,
   ) {
+    const effectivePromptMode = sanitizeGenerationPromptMode(repairPromptMode);
     if (!candidateGlsl) {
       return { ok: false, error: "WebGL2 preview engine is unavailable." };
     }
@@ -1107,6 +1153,7 @@ export function createCustomShaderPanel(options) {
           compilerError,
           attempt: currentAttempt + 1,
           refinedPrompt: currentRefinedPrompt,
+          promptMode: effectivePromptMode,
         });
         if (isStale()) {
           return { ok: false, error: "Superseded by a newer generation request." };
@@ -1213,6 +1260,14 @@ export function createCustomShaderPanel(options) {
     }
   });
 
+  listen(el.promptModeEl, "change", () => {
+    promptMode = sanitizeGenerationPromptMode(el.promptModeEl?.value);
+    if (el.promptModeEl && el.promptModeEl.value !== promptMode) {
+      el.promptModeEl.value = promptMode;
+    }
+    onPromptModeChange?.(promptMode);
+  });
+
   listen(el.setupLlmBtn, "click", () => {
     if (rateLimitContext) {
       onSetupLlm?.({
@@ -1247,6 +1302,8 @@ export function createCustomShaderPanel(options) {
     }
 
     const requestId = `gen-${Date.now()}-${++requestSeq}`;
+    const selectedPromptMode = sanitizeGenerationPromptMode(el.promptModeEl?.value ?? promptMode);
+    promptMode = selectedPromptMode;
     activeRequestId = requestId;
     genState = {
       status: "refining",
@@ -1261,7 +1318,11 @@ export function createCustomShaderPanel(options) {
 
     let resp = null;
     try {
-      resp = await requestGenerate({ requestId, prompt: promptText });
+      resp = await requestGenerate({
+        requestId,
+        prompt: promptText,
+        promptMode: selectedPromptMode,
+      });
     } catch (err) {
       if (destroyed || activeRequestId !== requestId) return;
       const msg = err && typeof err === "object" && "message" in err
@@ -1288,7 +1349,14 @@ export function createCustomShaderPanel(options) {
 
     if (resp.ok && resp.glsl) {
       const refinedPrompt = typeof resp.refinedPrompt === "string" ? resp.refinedPrompt : "";
-      await compileAndPromoteCandidate(resp.glsl, promptText, requestId, 0, refinedPrompt);
+      await compileAndPromoteCandidate(
+        resp.glsl,
+        promptText,
+        requestId,
+        0,
+        refinedPrompt,
+        selectedPromptMode,
+      );
       return;
     }
 
@@ -1434,6 +1502,13 @@ export function createCustomShaderPanel(options) {
       genState = { ...EMPTY_GEN_STATE, ...(next ?? {}) };
       if (genState.status === "refining" || genState.status === "generating") {
         if (genState.requestId) activeRequestId = genState.requestId;
+      } else if (genState.status === "sleeping") {
+        if (
+          genState.requestId &&
+          (!activeRequestId || !genState.requestId.startsWith(`${activeRequestId}-r`))
+        ) {
+          activeRequestId = genState.requestId;
+        }
       } else if (genState.status === "ready") {
         if (!activeRequestId && genState.requestId) activeRequestId = genState.requestId;
       } else if (genState.status === "idle" && !genState.requestId) {
@@ -1455,6 +1530,13 @@ export function createCustomShaderPanel(options) {
     getPromptDraft: () => promptDraft,
     setPromptDraft: (next) => {
       promptDraft = String(next ?? "").slice(0, MAX_CUSTOM_PROMPT_LENGTH);
+    },
+    getPromptMode: () => promptMode,
+    setPromptMode: (next) => {
+      promptMode = sanitizeGenerationPromptMode(next);
+      if (el.promptModeEl && el.promptModeEl.value !== promptMode) {
+        el.promptModeEl.value = promptMode;
+      }
     },
     getPromotedRequestId: () => promotedRequestId,
     syncUI,

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "shaders-pwa-";
-const CACHE_VERSION = "3a13deb5aa07";
+const CACHE_VERSION = "000000000000";
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
 const PRECACHE_ASSETS = [
@@ -21,10 +21,10 @@ const PRECACHE_ASSETS = [
   "./src/shaders/custom-shader-validator.js",
   "./src/llm/shader-prompt.js",
   "./src/llm/shader-llm-client.js",
-  "./src/pwa-register.js",
-  "./src/site-config.js",
-  "./src/site-ui.js",
-  "./src/docs-search.js",
+  "./pwa-register.js",
+  "./site-config.js",
+  "./site-ui.js",
+  "./docs-search.js",
   "./icons/icon-32.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

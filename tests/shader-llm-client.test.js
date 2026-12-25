@@ -17,7 +17,11 @@ import {
   suggestFallbackModels,
   testLlmConnection,
 } from "../src/llm/shader-llm-client.js";
-import { PROMPT_REFINEMENT_SYSTEM_PROMPT, SHADER_SYSTEM_PROMPT } from "../src/llm/shader-prompt.js";
+import {
+  BASIC_SHADER_SYSTEM_PROMPT,
+  PROMPT_REFINEMENT_SYSTEM_PROMPT,
+  SHADER_SYSTEM_PROMPT,
+} from "../src/llm/shader-prompt.js";
 
 const NO_PAUSE_PACER = createLlmRequestPacer({ minPauseMs: 0 });
 
@@ -753,7 +757,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
     assert.equal(bodies[0].max_completion_tokens, 1024);
     assert.equal("temperature" in bodies[0], false);
-    assert.equal(bodies[1].messages[0].content, SHADER_SYSTEM_PROMPT);
+    assert.equal(bodies[1].messages[0].content, BASIC_SHADER_SYSTEM_PROMPT);
     assert.equal(bodies[1].max_completion_tokens, 8192);
     assert.equal("temperature" in bodies[1], false);
     assert.match(
@@ -923,7 +927,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     assert.equal(bodies.length, 1);
     assert.equal(bodies[0].max_completion_tokens, 8192);
     assert.equal("temperature" in bodies[0], false);
-    assert.deepEqual(stages, []);
+    assert.deepEqual(stages, ["repairing"]);
     assert.match(bodies[0].messages[1].content, /<refined_prompt>\nBold cybernetic fox mask/);
   }
 
@@ -949,7 +953,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     assert.equal(bodies[0].max_completion_tokens, 8192);
     assert.equal("temperature" in bodies[0], false);
     assert.deepEqual(stages, ["generating"]);
-    assert.equal(bodies[0].messages[0].content, SHADER_SYSTEM_PROMPT);
+    assert.equal(bodies[0].messages[0].content, BASIC_SHADER_SYSTEM_PROMPT);
   }
 
   // 8. Non-reasoning OpenAI model preserves temperature for both stages
@@ -1609,4 +1613,463 @@ Deno.test("generateShader enforces 1.5s pauses across refine, generate, repairs,
   });
   assert.equal(quickRes.ok, true);
   resetLlmRequestPacer();
+});
+
+Deno.test("createLlmRequestPacer invokes onWaitStart once per active wait and skips non-waiting paths", async () => {
+  let now = 1000;
+  /** @type {number[]} */
+  const waits = [];
+  /** @type {string[]} */
+  const events = [];
+  const pacer = createLlmRequestPacer({
+    nowFn: () => now,
+    sleepFn: async (ms) => {
+      events.push(`sleep:${ms}`);
+      now += ms;
+    },
+  });
+
+  // First request (lastResponseAt === null) never notifies
+  assert.equal(await pacer.waitBeforeRequest(null, (ms) => waits.push(ms)), true);
+  assert.deepEqual(waits, []);
+
+  // Full 1500ms cooldown invokes onWaitStart(1500) before sleepFn runs
+  pacer.markResponseReceived();
+  assert.equal(
+    await pacer.waitBeforeRequest(null, (ms) => {
+      events.push(`wait:${ms}`);
+      waits.push(ms);
+    }),
+    true,
+  );
+  assert.deepEqual(waits, [1500]);
+  assert.deepEqual(events, ["wait:1500", "sleep:1500"]);
+
+  // Partial elapsed time (600ms) invokes onWaitStart(900)
+  pacer.markResponseReceived();
+  now += 600;
+  assert.equal(await pacer.waitBeforeRequest(null, (ms) => waits.push(ms)), true);
+  assert.deepEqual(waits, [1500, 900]);
+
+  // Elapsed >= minPauseMs never notifies
+  pacer.markResponseReceived();
+  now += 1500;
+  assert.equal(await pacer.waitBeforeRequest(null, (ms) => waits.push(ms)), true);
+  pacer.markResponseReceived();
+  now += 2500;
+  assert.equal(await pacer.waitBeforeRequest(null, (ms) => waits.push(ms)), true);
+  assert.deepEqual(waits, [1500, 900]);
+
+  // Already-aborted signal never notifies
+  pacer.markResponseReceived();
+  const ac = new AbortController();
+  ac.abort();
+  assert.equal(await pacer.waitBeforeRequest(ac.signal, (ms) => waits.push(ms)), false);
+  assert.deepEqual(waits, [1500, 900]);
+
+  // minPauseMs <= 0 never notifies
+  const noPause = createLlmRequestPacer({ minPauseMs: 0, nowFn: () => now });
+  noPause.markResponseReceived();
+  assert.equal(await noPause.waitBeforeRequest(null, (ms) => waits.push(ms)), true);
+  assert.deepEqual(waits, [1500, 900]);
+
+  // Early wake causing a second sleep loop still notifies onWaitStart only once
+  {
+    let clock = 0;
+    let sleepCalls = 0;
+    /** @type {number[]} */
+    const earlyWaits = [];
+    const earlyPacer = createLlmRequestPacer({
+      minPauseMs: 1500,
+      nowFn: () => clock,
+      sleepFn: async () => {
+        sleepCalls++;
+        clock += sleepCalls === 1 ? 500 : 1000;
+      },
+    });
+    earlyPacer.markResponseReceived();
+    assert.equal(await earlyPacer.waitBeforeRequest(null, (ms) => earlyWaits.push(ms)), true);
+    assert.equal(sleepCalls, 2);
+    assert.deepEqual(earlyWaits, [1500]);
+  }
+});
+
+Deno.test("generateShader and refineShaderPrompt emit accurate sleeping and active stage transitions", async () => {
+  const baseCfg = { provider: "openai", apiKey: "test-key" };
+  const brief = "Geometric cyan fox emblem with smooth breathing rim glow.";
+
+  const makeClockPacer = (onSleep = null) => {
+    let now = 0;
+    const pacer = createLlmRequestPacer({
+      minPauseMs: 1500,
+      nowFn: () => now,
+      sleepFn: async (ms) => {
+        now += ms;
+        onSleep?.(ms);
+      },
+    });
+    return pacer;
+  };
+
+  // Happy: refine -> sleep -> generate -> sleep -> repair
+  {
+    const pacer = makeClockPacer();
+    const stages = [];
+    let call = 0;
+    const fetchFn = async () => {
+      call++;
+      const text = call === 1 ? brief : VALID_SHADER;
+      return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+        status: 200,
+      });
+    };
+
+    const genRes = await generateShader({
+      config: baseCfg,
+      prompt: "Neon fox",
+      onStageChange: (stage) => stages.push(stage),
+      requestPacer: pacer,
+      fetchFn,
+    });
+    assert.equal(genRes.ok, true);
+    assert.deepEqual(stages, ["refining", "sleeping", "generating"]);
+
+    const repairStages = [];
+    const repairRes = await generateShader({
+      config: baseCfg,
+      prompt: "Neon fox",
+      refinedPrompt: brief,
+      repairContext: {
+        brokenGlsl: "#version 300 es\nvoid main(){}",
+        compilerError: "syntax error",
+        attempt: 1,
+      },
+      onStageChange: (stage) => repairStages.push(stage),
+      requestPacer: pacer,
+      fetchFn,
+    });
+    assert.equal(repairRes.ok, true);
+    assert.deepEqual(repairStages, ["sleeping", "repairing"]);
+  }
+
+  // Happy: soft Stage 1 fallbacks (EMPTY_RESPONSE and INVALID_REFINED_PROMPT)
+  for (const badStage1 of ["", VALID_SHADER]) {
+    const pacer = makeClockPacer();
+    const stages = [];
+    let call = 0;
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Neon fox",
+      onStageChange: (stage) => stages.push(stage),
+      requestPacer: pacer,
+      fetchFn: async () => {
+        call++;
+        const text = call === 1 ? badStage1 : VALID_SHADER;
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.deepEqual(stages, ["refining", "sleeping", "generating"]);
+  }
+
+  // Happy: back-to-back generation within 1.5s emits leading sleeping
+  {
+    const pacer = makeClockPacer();
+    pacer.markResponseReceived();
+    const stages = [];
+    let call = 0;
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Neon fox",
+      onStageChange: (stage) => stages.push(stage),
+      requestPacer: pacer,
+      fetchFn: async () => {
+        call++;
+        const text = call === 1 ? brief : VALID_SHADER;
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.deepEqual(stages, ["sleeping", "refining", "sleeping", "generating"]);
+  }
+
+  // Happy: skipRefinement with hot pacer emits ["sleeping", "generating"]
+  {
+    const pacer = makeClockPacer();
+    pacer.markResponseReceived();
+    const stages = [];
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Neon fox",
+      skipRefinement: true,
+      onStageChange: (stage) => stages.push(stage),
+      requestPacer: pacer,
+      fetchFn: async () =>
+        new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
+          status: 200,
+        }),
+    });
+    assert.equal(res.ok, true);
+    assert.deepEqual(stages, ["sleeping", "generating"]);
+  }
+
+  // Happy: direct refineShaderPrompt cold vs hot pacer
+  {
+    const coldPacer = makeClockPacer();
+    const coldStages = [];
+    const coldRes = await refineShaderPrompt({
+      config: baseCfg,
+      prompt: "Neon fox",
+      onStageChange: (stage) => coldStages.push(stage),
+      requestPacer: coldPacer,
+      fetchFn: async () =>
+        new Response(JSON.stringify({ choices: [{ message: { content: brief } }] }), {
+          status: 200,
+        }),
+    });
+    assert.equal(coldRes.ok, true);
+    assert.deepEqual(coldStages, ["refining"]);
+
+    const hotStages = [];
+    const hotRes = await refineShaderPrompt({
+      config: baseCfg,
+      prompt: "Neon fox",
+      onStageChange: (stage) => hotStages.push(stage),
+      requestPacer: coldPacer,
+      fetchFn: async () =>
+        new Response(JSON.stringify({ choices: [{ message: { content: brief } }] }), {
+          status: 200,
+        }),
+    });
+    assert.equal(hotRes.ok, true);
+    assert.deepEqual(hotStages, ["sleeping", "refining"]);
+  }
+
+  // Sad: abort during sleep between Stage 1 and Stage 2
+  {
+    const ac = new AbortController();
+    const pacer = makeClockPacer(() => ac.abort());
+    const stages = [];
+    let calls = 0;
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Neon fox",
+      signal: ac.signal,
+      onStageChange: (stage) => stages.push(stage),
+      requestPacer: pacer,
+      fetchFn: async () => {
+        calls++;
+        return new Response(JSON.stringify({ choices: [{ message: { content: brief } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) assert.equal(res.code, "ABORTED");
+    assert.equal(calls, 1);
+    assert.deepEqual(stages, ["refining", "sleeping"]);
+  }
+
+  // Sad: abort during pre-repair sleep emits ["sleeping"] only
+  {
+    const ac = new AbortController();
+    const pacer = makeClockPacer(() => ac.abort());
+    pacer.markResponseReceived();
+    const stages = [];
+    let calls = 0;
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Neon fox",
+      refinedPrompt: brief,
+      repairContext: {
+        brokenGlsl: "#version 300 es\nvoid main(){}",
+        compilerError: "syntax error",
+        attempt: 1,
+      },
+      signal: ac.signal,
+      onStageChange: (stage) => stages.push(stage),
+      requestPacer: pacer,
+      fetchFn: async () => {
+        calls++;
+        return new Response("{}", { status: 200 });
+      },
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) assert.equal(res.code, "ABORTED");
+    assert.equal(calls, 0);
+    assert.deepEqual(stages, ["sleeping"]);
+  }
+
+  // Sad: CONFIG_ERROR emits no stages even when pacer is hot
+  for (
+    const badCfg of [
+      { provider: "openai", apiKey: "" },
+      { provider: "custom", endpointUrl: "http://example.com/v1" },
+    ]
+  ) {
+    const pacer = makeClockPacer();
+    pacer.markResponseReceived();
+    const stages = [];
+    const res = await generateShader({
+      config: badCfg,
+      prompt: "Neon fox",
+      onStageChange: (stage) => stages.push(stage),
+      requestPacer: pacer,
+      fetchFn: async () => new Response("{}", { status: 200 }),
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) assert.equal(res.code, "CONFIG_ERROR");
+    assert.deepEqual(stages, []);
+  }
+});
+
+Deno.test("generateShader routes promptMode to Stage 2 only across providers and keeps repairs detailed", async () => {
+  const brief = "Crisp floating lantern with warm amber rim glow.";
+  const providerSpecs = [
+    {
+      config: { provider: "gemini", apiKey: "k1" },
+      bodyFor: (text) => ({ candidates: [{ content: { parts: [{ text }] } }] }),
+      getSystem: (body) => body.systemInstruction.parts[0].text,
+    },
+    {
+      config: { provider: "openai", apiKey: "k2" },
+      bodyFor: (text) => ({ choices: [{ message: { content: text } }] }),
+      getSystem: (body) => body.messages[0].content,
+    },
+    {
+      config: { provider: "anthropic", apiKey: "k3" },
+      bodyFor: (text) => ({ content: [{ type: "text", text }] }),
+      getSystem: (body) => body.system,
+    },
+    {
+      config: { provider: "custom", endpointUrl: "http://127.0.0.1:11434/v1", apiKey: "" },
+      bodyFor: (text) => ({ message: { content: text } }),
+      getSystem: (body) => body.messages[0].content,
+    },
+  ];
+
+  for (const spec of providerSpecs) {
+    // Default / "basic" across all providers
+    const basicBodies = [];
+    const basicRes = await generateShader({
+      config: spec.config,
+      prompt: "Amber lantern",
+      promptMode: "basic",
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        basicBodies.push(body);
+        const text = basicBodies.length === 1 ? brief : VALID_SHADER;
+        return new Response(JSON.stringify(spec.bodyFor(text)), { status: 200 });
+      },
+    });
+    assert.equal(basicRes.ok, true);
+    assert.equal(basicBodies.length, 2);
+    assert.equal(spec.getSystem(basicBodies[0]), PROMPT_REFINEMENT_SYSTEM_PROMPT);
+    assert.equal(spec.getSystem(basicBodies[1]), BASIC_SHADER_SYSTEM_PROMPT);
+
+    // Explicit "detailed" across all providers
+    const detailedBodies = [];
+    const detailedRes = await generateShader({
+      config: spec.config,
+      prompt: "Amber lantern",
+      promptMode: "detailed",
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        detailedBodies.push(body);
+        const text = detailedBodies.length === 1 ? brief : VALID_SHADER;
+        return new Response(JSON.stringify(spec.bodyFor(text)), { status: 200 });
+      },
+    });
+    assert.equal(detailedRes.ok, true);
+    assert.equal(detailedBodies.length, 2);
+    assert.equal(spec.getSystem(detailedBodies[0]), PROMPT_REFINEMENT_SYSTEM_PROMPT);
+    assert.equal(spec.getSystem(detailedBodies[1]), SHADER_SYSTEM_PROMPT);
+  }
+
+  const openaiCfg = { provider: "openai", apiKey: "test-key" };
+
+  // skipRefinement respects both promptMode values
+  for (
+    const [promptMode, expectedSystem] of [
+      ["basic", BASIC_SHADER_SYSTEM_PROMPT],
+      ["detailed", SHADER_SYSTEM_PROMPT],
+    ]
+  ) {
+    const bodies = [];
+    const res = await generateShader({
+      config: openaiCfg,
+      prompt: "Amber lantern",
+      skipRefinement: true,
+      promptMode: /** @type {any} */ (promptMode),
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(bodies.length, 1);
+    assert.equal(bodies[0].messages[0].content, expectedSystem);
+  }
+
+  // Repair respects promptMode and falls back to BASIC_SHADER_SYSTEM_PROMPT when omitted or invalid
+  for (
+    const [promptMode, expectedSystem] of [
+      ["basic", BASIC_SHADER_SYSTEM_PROMPT],
+      ["detailed", SHADER_SYSTEM_PROMPT],
+      [undefined, BASIC_SHADER_SYSTEM_PROMPT],
+      ["invalid", BASIC_SHADER_SYSTEM_PROMPT],
+      [null, BASIC_SHADER_SYSTEM_PROMPT],
+    ]
+  ) {
+    const bodies = [];
+    const res = await generateShader({
+      config: openaiCfg,
+      prompt: "Amber lantern",
+      ...(promptMode === undefined ? {} : { promptMode: /** @type {any} */ (promptMode) }),
+      repairContext: {
+        brokenGlsl: "#version 300 es\nvoid main(){}",
+        compilerError: "syntax error",
+        attempt: 1,
+      },
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(bodies.length, 1);
+    assert.equal(bodies[0].messages[0].content, expectedSystem);
+  }
+
+  // Invalid promptMode values safely fall back to BASIC_SHADER_SYSTEM_PROMPT
+  for (const invalidMode of ["invalid", null]) {
+    const bodies = [];
+    const res = await generateShader({
+      config: openaiCfg,
+      prompt: "Amber lantern",
+      skipRefinement: true,
+      promptMode: /** @type {any} */ (invalidMode),
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(bodies[0].messages[0].content, BASIC_SHADER_SYSTEM_PROMPT);
+  }
 });

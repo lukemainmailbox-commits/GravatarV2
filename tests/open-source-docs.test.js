@@ -146,7 +146,7 @@ Deno.test("README, PUBLISHING, and site pages link to the MIT License and commun
   const publishing = await readText("PUBLISHING.md");
   assert.ok(publishing.includes("MIT License"), "PUBLISHING.md must specify MIT License");
 
-  for (const page of ["index.html", "docs.html", "privacy.html"]) {
+  for (const page of ["src/pwa/index.html", "src/pwa/docs.html", "src/pwa/privacy.html"]) {
     const html = await readText(page);
     const footerMatch = html.match(/<footer\b[\s\S]*?<\/footer>/);
     assert.ok(footerMatch, `${page} missing footer`);
@@ -169,5 +169,17 @@ Deno.test("new open-source docs and GitHub templates exclude personal emails and
         `${relPath} must not contain forbidden pattern ${pattern}`,
       );
     }
+  }
+});
+
+Deno.test("CONTRIBUTING.md and INSTALL.md tell contributors that generated files are not committed", async () => {
+  for (const file of ["CONTRIBUTING.md", "INSTALL.md"]) {
+    const text = await readText(file);
+    assert.match(
+      text,
+      /not (?:committed|version[- ]controlled)/i,
+      `${file} must say build outputs are not committed`,
+    );
+    assert.match(text, /build-extension\.sh|build\.sh/, `${file} must tell users how to build`);
   }
 });
