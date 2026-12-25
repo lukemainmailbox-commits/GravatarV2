@@ -94,7 +94,7 @@ export const CALL_SITE_ORIGINS = Object.freeze([
 
 /**
  * Lifecycle status of an in-flight or completed custom shader generation job.
- * @typedef {"idle" | "refining" | "generating" | "repairing" | "ready" | "error"} CustomGenStatus
+ * @typedef {"idle" | "refining" | "sleeping" | "generating" | "repairing" | "ready" | "error"} CustomGenStatus
  */
 
 /**
@@ -228,7 +228,15 @@ export const DEFAULT_CUSTOM_GEN_STATE = Object.freeze({
 
 const LLM_PROVIDER_IDS = ["gemini", "openai", "anthropic", "custom"];
 const CUSTOM_SHADER_STATUSES = ["empty", "ready", "error"];
-const CUSTOM_GEN_STATUSES = ["idle", "refining", "generating", "repairing", "ready", "error"];
+const CUSTOM_GEN_STATUSES = [
+  "idle",
+  "refining",
+  "sleeping",
+  "generating",
+  "repairing",
+  "ready",
+  "error",
+];
 
 /**
  * @typedef {import("../avatar-settings.js").AvatarSettings} AvatarSettings

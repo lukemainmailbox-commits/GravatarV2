@@ -440,3 +440,20 @@ Deno.test("index.html removes inline fs-horizon script and delegates shader comp
     "index.html must support #custom hash",
   );
 });
+
+Deno.test("index.html wires applyPwaStage with sleeping and repairing guards on generate and repair", () => {
+  const js = extractModuleScript(html);
+  assert.match(js, /function\s+applyPwaStage\s*\(\s*stage\s*\)/);
+  assert.match(js, /current\.status\s*===\s*["']sleeping["']/);
+  assert.match(js, /current\.status\s*===\s*["']repairing["']/);
+  assert.match(
+    js,
+    /llmRunner\.generate\(\{[\s\S]*?onStageChange:\s*applyPwaStage/,
+    "llmRunner.generate must forward onStageChange: applyPwaStage",
+  );
+  assert.match(
+    js,
+    /llmRunner\.repair\(\{[\s\S]*?onStageChange:\s*applyPwaStage/,
+    "llmRunner.repair must forward onStageChange: applyPwaStage",
+  );
+});

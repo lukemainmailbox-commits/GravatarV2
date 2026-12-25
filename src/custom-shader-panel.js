@@ -135,14 +135,14 @@ import {
  * @property {() => any} getConfig
  * @property {typeof generateShader} [generateShaderFn]
  * @property {typeof testLlmConnection} [testConnectionFn]
- * @property {((stage: "refining" | "generating") => void) | null} [onStageChange]
+ * @property {((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null} [onStageChange]
  */
 
 /**
  * In-page LLM execution handle returned by {@link createDirectLlmRunner}.
  * @typedef {Object} DirectLlmRunner
- * @property {(params: { prompt: string, onStageChange?: ((stage: "refining" | "generating") => void) | null }) => Promise<any>} generate
- * @property {(params: { prompt: string, brokenGlsl: string, compilerError: string, attempt: number, refinedPrompt?: string }) => Promise<any>} repair
+ * @property {(params: { prompt: string, onStageChange?: ((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null }) => Promise<any>} generate
+ * @property {(params: { prompt: string, brokenGlsl: string, compilerError: string, attempt: number, refinedPrompt?: string, onStageChange?: ((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null }) => Promise<any>} repair
  * @property {(configOverride?: any) => Promise<any>} testConnection
  * @property {() => void} cancel
  * @property {() => void} destroy
@@ -777,11 +777,12 @@ export function createDirectLlmRunner(options) {
   async function generate({ prompt, onStageChange: callOnStageChange = null }) {
     const controller = beginRequest();
     const config = sanitizeLlmConfig(getConfig());
+    const stageCallback = callOnStageChange ?? onStageChange;
     try {
       let result = await generateShaderFn({
         config,
         prompt,
-        onStageChange: callOnStageChange ?? onStageChange,
+        onStageChange: stageCallback,
         signal: controller.signal,
       });
 
@@ -795,6 +796,7 @@ export function createDirectLlmRunner(options) {
           config,
           prompt,
           refinedPrompt: typeof result.refinedPrompt === "string" ? result.refinedPrompt : "",
+          onStageChange: stageCallback,
           repairContext: {
             brokenGlsl: result.rawGlsl,
             compilerError: result.error,
@@ -810,7 +812,14 @@ export function createDirectLlmRunner(options) {
     }
   }
 
-  async function repair({ prompt, brokenGlsl, compilerError, attempt, refinedPrompt = "" }) {
+  async function repair({
+    prompt,
+    brokenGlsl,
+    compilerError,
+    attempt,
+    refinedPrompt = "",
+    onStageChange: callOnStageChange = null,
+  }) {
     const controller = beginRequest();
     const config = sanitizeLlmConfig(getConfig());
     try {
@@ -818,6 +827,7 @@ export function createDirectLlmRunner(options) {
         config,
         prompt,
         refinedPrompt,
+        onStageChange: callOnStageChange ?? onStageChange,
         repairContext: {
           brokenGlsl: String(brokenGlsl ?? ""),
           compilerError: String(compilerError ?? ""),
@@ -918,6 +928,7 @@ export function createCustomShaderPanel(options) {
   function isBusy() {
     return (
       genState.status === "refining" ||
+      genState.status === "sleeping" ||
       genState.status === "generating" ||
       genState.status === "repairing"
     );
@@ -940,6 +951,8 @@ export function createCustomShaderPanel(options) {
         ? "Repairing..."
         : genState.status === "refining"
         ? "Refining..."
+        : genState.status === "sleeping"
+        ? "Sleeping..."
         : genState.status === "generating"
         ? "Generating..."
         : "Generate Avatar";
@@ -964,6 +977,8 @@ export function createCustomShaderPanel(options) {
     if (el.genStatusEl) {
       if (genState.status === "refining") {
         el.genStatusEl.textContent = "Refining avatar prompt for GLSL...";
+      } else if (genState.status === "sleeping") {
+        el.genStatusEl.textContent = "Sleeping...";
       } else if (genState.status === "generating") {
         el.genStatusEl.textContent = "Generating GLSL shader via LLM...";
       } else if (genState.status === "repairing") {
@@ -1434,6 +1449,13 @@ export function createCustomShaderPanel(options) {
       genState = { ...EMPTY_GEN_STATE, ...(next ?? {}) };
       if (genState.status === "refining" || genState.status === "generating") {
         if (genState.requestId) activeRequestId = genState.requestId;
+      } else if (genState.status === "sleeping") {
+        if (
+          genState.requestId &&
+          (!activeRequestId || !genState.requestId.startsWith(`${activeRequestId}-r`))
+        ) {
+          activeRequestId = genState.requestId;
+        }
       } else if (genState.status === "ready") {
         if (!activeRequestId && genState.requestId) activeRequestId = genState.requestId;
       } else if (genState.status === "idle" && !genState.requestId) {

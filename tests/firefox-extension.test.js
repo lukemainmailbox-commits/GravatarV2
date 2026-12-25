@@ -5,6 +5,7 @@ import {
   DEFAULT_GECKO_ID,
   MIN_FIREFOX_VERSION,
 } from "../scripts/build-firefox.js";
+import { resetLlmRequestPacer } from "../extension/lib/llm/shader-llm-client.js";
 
 const ROOT = new URL("../", import.meta.url);
 
@@ -466,6 +467,7 @@ async function loadBackgroundHarness({
   const startupListeners = [];
   const permissionRemovedListeners = [];
   const scriptingCalls = [];
+  const genStateHistory = [];
   const sessionMem = new Map();
   const localMem = new Map([
     [
@@ -487,6 +489,9 @@ async function loadBackgroundHarness({
         return localMem.has(key) ? { [key]: localMem.get(key) } : {};
       },
       async set(obj) {
+        if (obj && Object.hasOwn(obj, "shaderAvatarCustomGenState")) {
+          genStateHistory.push(structuredClone(obj.shaderAvatarCustomGenState));
+        }
         for (const [k, v] of Object.entries(obj)) localMem.set(k, v);
       },
     },
@@ -520,6 +525,9 @@ async function loadBackgroundHarness({
           return sessionMem.has(key) ? { [key]: sessionMem.get(key) } : {};
         },
         async set(obj) {
+          if (obj && Object.hasOwn(obj, "shaderAvatarCustomGenState")) {
+            genStateHistory.push(structuredClone(obj.shaderAvatarCustomGenState));
+          }
           for (const [k, v] of Object.entries(obj)) sessionMem.set(k, v);
         },
       };
@@ -626,6 +634,8 @@ async function loadBackgroundHarness({
       startupListeners,
       permissionRemovedListeners,
       scriptingCalls,
+      genStateHistory,
+      sessionMem,
       send(message) {
         return new Promise((resolve) => {
           const handled = messageListener(message, {}, (resp) => resolve({ handled, resp }));
@@ -1274,6 +1284,155 @@ Deno.test("options.js manages Custom Call Sites safely (add, normalize, built-in
       assert.equal(list.children.length, 0);
     } finally {
       h.restore();
+    }
+  }
+});
+
+Deno.test("background.js persists sleeping between paced requests and settles cleanly on ready or cancel", async () => {
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.7,0.9,1.0);}";
+  const brief = "Geometric cyan fox emblem with smooth breathing rim glow.";
+  const origDateNow = Date.now;
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const collapseAdjacent = (statuses) =>
+    statuses.filter((status, idx) => idx === 0 || status !== statuses[idx - 1]);
+
+  // Happy path: refine -> sleep -> generate (INVALID_GLSL) -> sleep -> repair -> ready, then REPAIR_CUSTOM_SHADER
+  {
+    let fakeNow = 10000;
+    let calls = 0;
+    resetLlmRequestPacer();
+    Date.now = () => fakeNow;
+    globalThis.setTimeout = /** @type {any} */ ((fn, ms) => {
+      if (ms === 1500) {
+        fakeNow += ms;
+        queueMicrotask(fn);
+        return 1;
+      }
+      return origSetTimeout(fn, ms);
+    });
+    globalThis.clearTimeout = /** @type {any} */ ((id) => {
+      if (id === 1) return;
+      return origClearTimeout(id);
+    });
+
+    const bg = await loadBackgroundHarness({
+      fetchImpl: async () => {
+        calls++;
+        const text = calls === 1 ? brief : calls === 2 ? "void main() {}" : validGlsl;
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+    try {
+      const gen = await bg.send({
+        type: "GENERATE_CUSTOM_SHADER",
+        requestId: "req-sleep-bg",
+        prompt: "Neon fox",
+      });
+      assert.equal(gen.handled, true);
+      assert.equal(gen.resp.ok, true);
+      assert.equal(calls, 3);
+      assert.deepEqual(
+        collapseAdjacent(bg.genStateHistory.map((s) => s.status)),
+        ["refining", "sleeping", "generating", "repairing", "sleeping", "repairing", "ready"],
+      );
+      assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.status, "ready");
+
+      bg.genStateHistory.length = 0;
+      const rep = await bg.send({
+        type: "REPAIR_CUSTOM_SHADER",
+        requestId: "req-sleep-bg-r1",
+        prompt: "Neon fox",
+        brokenGlsl: "void main() {}",
+        compilerError: "syntax error",
+        attempt: 1,
+        refinedPrompt: brief,
+      });
+      assert.equal(rep.handled, true);
+      assert.equal(rep.resp.ok, true);
+      assert.equal(calls, 4);
+      assert.deepEqual(
+        collapseAdjacent(bg.genStateHistory.map((s) => s.status)),
+        ["repairing", "sleeping", "repairing", "ready"],
+      );
+      assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.status, "ready");
+    } finally {
+      bg.restore();
+      resetLlmRequestPacer();
+      Date.now = origDateNow;
+      globalThis.setTimeout = origSetTimeout;
+      globalThis.clearTimeout = origClearTimeout;
+    }
+  }
+
+  // Sad path: cancel during sleeping settles to idle without sending Stage 2
+  {
+    const fakeNow = 20000;
+    let calls = 0;
+    let timerSeq = 1000;
+    /** @type {Map<number, () => void>} */
+    const heldTimers = new Map();
+    resetLlmRequestPacer();
+    Date.now = () => fakeNow;
+    globalThis.setTimeout = /** @type {any} */ ((fn, ms) => {
+      if (ms === 1500) {
+        const id = ++timerSeq;
+        heldTimers.set(id, fn);
+        return id;
+      }
+      return origSetTimeout(fn, ms);
+    });
+    globalThis.clearTimeout = /** @type {any} */ ((id) => {
+      if (heldTimers.has(id)) {
+        heldTimers.delete(id);
+        return;
+      }
+      return origClearTimeout(id);
+    });
+
+    const bg = await loadBackgroundHarness({
+      fetchImpl: async () => {
+        calls++;
+        return new Response(JSON.stringify({ choices: [{ message: { content: brief } }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+    try {
+      const genPromise = bg.send({
+        type: "GENERATE_CUSTOM_SHADER",
+        requestId: "req-sleep-cancel",
+        prompt: "Neon fox",
+      });
+      for (let i = 0; i < 20; i++) {
+        if (bg.genStateHistory.some((s) => s.status === "sleeping")) break;
+        await new Promise((r) => origSetTimeout(r, 0));
+      }
+      assert.ok(bg.genStateHistory.some((s) => s.status === "sleeping"));
+
+      const cancelRes = await bg.send({ type: "CANCEL_CUSTOM_SHADER" });
+      assert.equal(cancelRes.handled, true);
+      assert.equal(cancelRes.resp.ok, true);
+
+      const genRes = await genPromise;
+      assert.equal(genRes.handled, true);
+      assert.equal(genRes.resp.ok, false);
+      assert.equal(genRes.resp.code, "ABORTED");
+      assert.equal(calls, 1);
+      assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.status, "idle");
+      assert.equal(bg.genStateHistory.some((s) => s.status === "generating"), false);
+      assert.equal(bg.genStateHistory.some((s) => s.status === "repairing"), false);
+    } finally {
+      bg.restore();
+      resetLlmRequestPacer();
+      Date.now = origDateNow;
+      globalThis.setTimeout = origSetTimeout;
+      globalThis.clearTimeout = origClearTimeout;
     }
   }
 });
