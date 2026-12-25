@@ -40,10 +40,17 @@ export const AVATAR_INTERCEPT_MODES = Object.freeze(["replace", "virtual-device"
 export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
 
 /**
+ * Supported custom shader generation system prompt modes.
+ * @type {readonly ["basic", "detailed"]}
+ */
+export const CUSTOM_PROMPT_MODES = Object.freeze(["basic", "detailed"]);
+
+/**
  * @typedef {"voice" | "singularity" | "horizon" | "custom"} AvatarShaderId
  * @typedef {"720p" | "480p" | "360p"} AvatarResolutionId
  * @typedef {"passthrough" | "studio" | "mute"} AvatarAudioMode
  * @typedef {"replace" | "virtual-device"} AvatarInterceptMode
+ * @typedef {"basic" | "detailed"} CustomPromptMode
  */
 
 /**
@@ -53,6 +60,7 @@ export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
  * @property {number} updatedAt
  * @property {boolean} audioReactive
  * @property {boolean} cameraEnabled
+ * @property {CustomPromptMode} promptMode
  */
 
 /**
@@ -161,6 +169,7 @@ export const DEFAULT_AVATAR_SETTINGS = Object.freeze({
     updatedAt: 0,
     audioReactive: true,
     cameraEnabled: true,
+    promptMode: "basic",
   }),
   camera: Object.freeze({
     enabled: false,
@@ -247,6 +256,11 @@ export function sanitizeAvatarSettings(raw) {
   /** @type {AvatarAudioMode} */
   const audioMode = AVATAR_AUDIO_MODES.includes(rawAud.mode) ? rawAud.mode : d.audio.mode;
 
+  /** @type {CustomPromptMode} */
+  const customPromptMode = CUSTOM_PROMPT_MODES.includes(rawCustom.promptMode)
+    ? rawCustom.promptMode
+    : d.custom.promptMode;
+
   const requestedFps = clampInt(src.fps, 15, 60, d.fps);
   const fps = AVATAR_FPS_OPTIONS.includes(/** @type {24 | 30 | 60} */ (requestedFps))
     ? requestedFps
@@ -329,6 +343,7 @@ export function sanitizeAvatarSettings(raw) {
       cameraEnabled: typeof rawCustom.cameraEnabled === "boolean"
         ? rawCustom.cameraEnabled
         : d.custom.cameraEnabled,
+      promptMode: customPromptMode,
     },
     camera: {
       enabled: typeof rawCam.enabled === "boolean" ? rawCam.enabled : d.camera.enabled,

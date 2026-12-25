@@ -231,10 +231,26 @@ Deno.test("docs.html #custom-ai keywords cover Gemini BYOK/Ollama/providers and 
       "usage",
       "glsl",
       "repair",
+      "prompt mode",
+      "basic",
+      "detailed",
+      "creative",
+      "guided",
     ]
   ) {
     assert.ok(keywords.includes(kw), `Expected #custom-ai data-keywords to include "${kw}"`);
   }
+
+  const sectionBodyMatch = docsHtml.match(/<section\s+id="custom-ai"[\s\S]*?<\/section>/);
+  assert.ok(sectionBodyMatch, "docs.html missing #custom-ai section body");
+  assert.ok(
+    sectionBodyMatch[0].includes("Basic (Creative)"),
+    "Expected #custom-ai section to document Basic (Creative)",
+  );
+  assert.ok(
+    sectionBodyMatch[0].includes("Detailed (Guided)"),
+    "Expected #custom-ai section to document Detailed (Guided)",
+  );
 
   for (const match of docsHtml.matchAll(/<a\b([^>]*href="https:\/\/[^"]+"[^>]*)>/g)) {
     const attrs = match[1];

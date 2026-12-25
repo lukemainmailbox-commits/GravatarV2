@@ -457,3 +457,42 @@ Deno.test("index.html wires applyPwaStage with sleeping and repairing guards on 
     "llmRunner.repair must forward onStageChange: applyPwaStage",
   );
 });
+
+Deno.test("index.html binds custom promptModeEl, forwards promptMode, preserves it on activation, and syncs profile export/import", () => {
+  const js = extractModuleScript(html);
+  assert.match(
+    js,
+    /promptModeEl:\s*document\.getElementById\("custom-prompt-mode"\)/,
+    "index.html must bind #custom-prompt-mode to createCustomShaderPanel",
+  );
+  assert.match(
+    js,
+    /llmRunner\.generate\(\{[\s\S]*?promptMode/,
+    "index.html must forward promptMode to llmRunner.generate",
+  );
+  assert.match(
+    js,
+    /llmRunner\.repair\(\{[\s\S]*?promptMode/,
+    "index.html must forward promptMode to llmRunner.repair",
+  );
+  assert.match(
+    js,
+    /customMeta\s*=\s*\{\s*\.\.\.customMeta,\s*prompt,\s*title,\s*updatedAt\s*\}/,
+    "onShaderActivated must preserve customMeta.promptMode",
+  );
+  assert.match(
+    js,
+    /buildEngineSettings[\s\S]*?promptMode:\s*customMeta\.promptMode/,
+    "buildEngineSettings must include custom.promptMode",
+  );
+  assert.match(
+    js,
+    /applyImportedSettings[\s\S]*?customMeta\s*=\s*\{[\s\S]*?promptMode:\s*next\.custom\.promptMode/,
+    "applyImportedSettings must restore customMeta.promptMode",
+  );
+  assert.match(
+    js,
+    /customPanel\?\.setPromptMode\(next\.custom\.promptMode\)/,
+    "applyImportedSettings must sync customPanel promptMode",
+  );
+});

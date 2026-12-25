@@ -17,7 +17,11 @@ import {
   suggestFallbackModels,
   testLlmConnection,
 } from "../src/llm/shader-llm-client.js";
-import { PROMPT_REFINEMENT_SYSTEM_PROMPT, SHADER_SYSTEM_PROMPT } from "../src/llm/shader-prompt.js";
+import {
+  BASIC_SHADER_SYSTEM_PROMPT,
+  PROMPT_REFINEMENT_SYSTEM_PROMPT,
+  SHADER_SYSTEM_PROMPT,
+} from "../src/llm/shader-prompt.js";
 
 const NO_PAUSE_PACER = createLlmRequestPacer({ minPauseMs: 0 });
 
@@ -753,7 +757,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
     assert.equal(bodies[0].max_completion_tokens, 1024);
     assert.equal("temperature" in bodies[0], false);
-    assert.equal(bodies[1].messages[0].content, SHADER_SYSTEM_PROMPT);
+    assert.equal(bodies[1].messages[0].content, BASIC_SHADER_SYSTEM_PROMPT);
     assert.equal(bodies[1].max_completion_tokens, 8192);
     assert.equal("temperature" in bodies[1], false);
     assert.match(
@@ -949,7 +953,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     assert.equal(bodies[0].max_completion_tokens, 8192);
     assert.equal("temperature" in bodies[0], false);
     assert.deepEqual(stages, ["generating"]);
-    assert.equal(bodies[0].messages[0].content, SHADER_SYSTEM_PROMPT);
+    assert.equal(bodies[0].messages[0].content, BASIC_SHADER_SYSTEM_PROMPT);
   }
 
   // 8. Non-reasoning OpenAI model preserves temperature for both stages
@@ -1920,5 +1924,152 @@ Deno.test("generateShader and refineShaderPrompt emit accurate sleeping and acti
     assert.equal(res.ok, false);
     if (!res.ok) assert.equal(res.code, "CONFIG_ERROR");
     assert.deepEqual(stages, []);
+  }
+});
+
+Deno.test("generateShader routes promptMode to Stage 2 only across providers and keeps repairs detailed", async () => {
+  const brief = "Crisp floating lantern with warm amber rim glow.";
+  const providerSpecs = [
+    {
+      config: { provider: "gemini", apiKey: "k1" },
+      bodyFor: (text) => ({ candidates: [{ content: { parts: [{ text }] } }] }),
+      getSystem: (body) => body.systemInstruction.parts[0].text,
+    },
+    {
+      config: { provider: "openai", apiKey: "k2" },
+      bodyFor: (text) => ({ choices: [{ message: { content: text } }] }),
+      getSystem: (body) => body.messages[0].content,
+    },
+    {
+      config: { provider: "anthropic", apiKey: "k3" },
+      bodyFor: (text) => ({ content: [{ type: "text", text }] }),
+      getSystem: (body) => body.system,
+    },
+    {
+      config: { provider: "custom", endpointUrl: "http://127.0.0.1:11434/v1", apiKey: "" },
+      bodyFor: (text) => ({ message: { content: text } }),
+      getSystem: (body) => body.messages[0].content,
+    },
+  ];
+
+  for (const spec of providerSpecs) {
+    // Default / "basic" across all providers
+    const basicBodies = [];
+    const basicRes = await generateShader({
+      config: spec.config,
+      prompt: "Amber lantern",
+      promptMode: "basic",
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        basicBodies.push(body);
+        const text = basicBodies.length === 1 ? brief : VALID_SHADER;
+        return new Response(JSON.stringify(spec.bodyFor(text)), { status: 200 });
+      },
+    });
+    assert.equal(basicRes.ok, true);
+    assert.equal(basicBodies.length, 2);
+    assert.equal(spec.getSystem(basicBodies[0]), PROMPT_REFINEMENT_SYSTEM_PROMPT);
+    assert.equal(spec.getSystem(basicBodies[1]), BASIC_SHADER_SYSTEM_PROMPT);
+
+    // Explicit "detailed" across all providers
+    const detailedBodies = [];
+    const detailedRes = await generateShader({
+      config: spec.config,
+      prompt: "Amber lantern",
+      promptMode: "detailed",
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        detailedBodies.push(body);
+        const text = detailedBodies.length === 1 ? brief : VALID_SHADER;
+        return new Response(JSON.stringify(spec.bodyFor(text)), { status: 200 });
+      },
+    });
+    assert.equal(detailedRes.ok, true);
+    assert.equal(detailedBodies.length, 2);
+    assert.equal(spec.getSystem(detailedBodies[0]), PROMPT_REFINEMENT_SYSTEM_PROMPT);
+    assert.equal(spec.getSystem(detailedBodies[1]), SHADER_SYSTEM_PROMPT);
+  }
+
+  const openaiCfg = { provider: "openai", apiKey: "test-key" };
+
+  // skipRefinement respects both promptMode values
+  for (
+    const [promptMode, expectedSystem] of [
+      ["basic", BASIC_SHADER_SYSTEM_PROMPT],
+      ["detailed", SHADER_SYSTEM_PROMPT],
+    ]
+  ) {
+    const bodies = [];
+    const res = await generateShader({
+      config: openaiCfg,
+      prompt: "Amber lantern",
+      skipRefinement: true,
+      promptMode: /** @type {any} */ (promptMode),
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(bodies.length, 1);
+    assert.equal(bodies[0].messages[0].content, expectedSystem);
+  }
+
+  // Repair respects promptMode and falls back to BASIC_SHADER_SYSTEM_PROMPT when omitted or invalid
+  for (
+    const [promptMode, expectedSystem] of [
+      ["basic", BASIC_SHADER_SYSTEM_PROMPT],
+      ["detailed", SHADER_SYSTEM_PROMPT],
+      [undefined, BASIC_SHADER_SYSTEM_PROMPT],
+      ["invalid", BASIC_SHADER_SYSTEM_PROMPT],
+      [null, BASIC_SHADER_SYSTEM_PROMPT],
+    ]
+  ) {
+    const bodies = [];
+    const res = await generateShader({
+      config: openaiCfg,
+      prompt: "Amber lantern",
+      ...(promptMode === undefined ? {} : { promptMode: /** @type {any} */ (promptMode) }),
+      repairContext: {
+        brokenGlsl: "#version 300 es\nvoid main(){}",
+        compilerError: "syntax error",
+        attempt: 1,
+      },
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(bodies.length, 1);
+    assert.equal(bodies[0].messages[0].content, expectedSystem);
+  }
+
+  // Invalid promptMode values safely fall back to BASIC_SHADER_SYSTEM_PROMPT
+  for (const invalidMode of ["invalid", null]) {
+    const bodies = [];
+    const res = await generateShader({
+      config: openaiCfg,
+      prompt: "Amber lantern",
+      skipRefinement: true,
+      promptMode: /** @type {any} */ (invalidMode),
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(bodies[0].messages[0].content, BASIC_SHADER_SYSTEM_PROMPT);
   }
 });

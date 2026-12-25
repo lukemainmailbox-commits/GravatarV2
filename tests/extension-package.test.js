@@ -176,6 +176,11 @@ Deno.test("extension/page-bridge.js does not bundle unused createAudioCaptureCon
     "extension/page-bridge.js must never bundle LLM prompt builders",
   );
   assert.equal(
+    bundle.includes("BASIC_SHADER_SYSTEM_PROMPT"),
+    false,
+    "extension/page-bridge.js must never bundle BASIC_SHADER_SYSTEM_PROMPT",
+  );
+  assert.equal(
     bundle.includes("PROMPT_REFINEMENT_SYSTEM_PROMPT"),
     false,
     "extension/page-bridge.js must never bundle PROMPT_REFINEMENT_SYSTEM_PROMPT",
@@ -312,6 +317,10 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
   assert.match(popupHtml, /id="audio-level-meter"/);
   assert.match(popupHtml, /id="permission-setup-btn"/);
   assert.match(popupHtml, /id="custom-prompt"/);
+  assert.match(
+    popupHtml,
+    /<label[^>]*for="custom-prompt-mode"[^>]*>Generation Prompt<\/label>[\s\S]*?<select[^>]*id="custom-prompt-mode"[^>]*>[\s\S]*?<option[^>]*value="basic"[^>]*>Basic \(Creative\)<\/option>[\s\S]*?<option[^>]*value="detailed"[^>]*>Detailed \(Guided\)<\/option>[\s\S]*?<\/select>/,
+  );
   assert.match(popupHtml, /id="custom-glsl-editor"/);
   assert.match(optionsHtml, /id="grant-mic-btn"/);
   assert.match(optionsHtml, /id="grant-cam-btn"/);

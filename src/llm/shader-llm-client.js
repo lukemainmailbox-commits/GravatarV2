@@ -2,6 +2,8 @@ import {
   buildGenerationMessages,
   buildRefinementMessages,
   buildRepairMessages,
+  DEFAULT_GENERATION_PROMPT_MODE,
+  sanitizeGenerationPromptMode,
   sanitizePromptDescription,
   sanitizeRefinedPrompt,
 } from "./shader-prompt.js";
@@ -142,6 +144,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {ShaderRepairContext | null} [repairContext=null] - Optional error context for repair mode.
  * @property {string} [refinedPrompt=""] - Optional pre-refined brief forwarded into repair mode.
  * @property {boolean} [skipRefinement=false] - Skip Stage 1 prompt refinement when true.
+ * @property {import("./shader-prompt.js").GenerationPromptMode} [promptMode] - System prompt mode (`"basic"` or `"detailed"`) applied to Stage 2 generation and Stage 3 repair.
  * @property {((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null} [onStageChange=null] - Optional stage transition callback.
  * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
@@ -1185,6 +1188,7 @@ export async function generateShader({
   repairContext = null,
   refinedPrompt = "",
   skipRefinement = false,
+  promptMode = DEFAULT_GENERATION_PROMPT_MODE,
   onStageChange = null,
   signal = null,
   fetchFn = globalThis.fetch,
@@ -1230,6 +1234,7 @@ export async function generateShader({
   }
 
   const requestStage = repairContext ? "repairing" : "generating";
+  const safePromptMode = sanitizeGenerationPromptMode(promptMode);
 
   const messages = repairContext
     ? buildRepairMessages({
@@ -1238,8 +1243,11 @@ export async function generateShader({
       compilerError: repairContext.compilerError,
       attempt: repairContext.attempt ?? 1,
       refinedDescription: effectiveRefinedPrompt,
+      promptMode: safePromptMode,
     })
-    : buildGenerationMessages(safePrompt, effectiveRefinedPrompt);
+    : buildGenerationMessages(safePrompt, effectiveRefinedPrompt, {
+      promptMode: safePromptMode,
+    });
 
   const isGemini = sanitizeLlmConfig(config).provider === "gemini";
   const response = await executeLlmRequest({
