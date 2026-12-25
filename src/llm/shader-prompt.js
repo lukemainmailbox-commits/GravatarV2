@@ -285,7 +285,7 @@ export function buildRefinementMessages(description) {
  */
 export function sanitizeGenerationPromptMode(mode) {
   return typeof mode === "string" &&
-    GENERATION_PROMPT_MODES.includes(/** @type {GenerationPromptMode} */(mode))
+      GENERATION_PROMPT_MODES.includes(/** @type {GenerationPromptMode} */ (mode))
     ? /** @type {GenerationPromptMode} */ (mode)
     : DEFAULT_GENERATION_PROMPT_MODE;
 }
