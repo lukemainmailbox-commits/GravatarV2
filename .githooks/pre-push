@@ -74,7 +74,7 @@ fi
 
 echo "==> [pre-push] Running deno check..."
 status=0
-deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js || status=$?
+deno check src/*.js src/pwa/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js || status=$?
 if [[ "$status" -ne 0 ]]; then
   echo "Error: pre-push type-check failed (exit $status). Push aborted." >&2
   exit "$status"

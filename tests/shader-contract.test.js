@@ -12,9 +12,9 @@ import {
   VOICE_ORB_FRAGMENT_SHADER,
 } from "../src/shaders/avatar-shaders.js";
 
-const htmlPath = new URL("../index.html", import.meta.url);
+const htmlPath = new URL("../src/pwa/index.html", import.meta.url);
 const html = await Deno.readTextFile(htmlPath);
-const css = await Deno.readTextFile(new URL("../styles/site.css", import.meta.url));
+const css = await Deno.readTextFile(new URL("../src/pwa/styles/site.css", import.meta.url));
 const engineSrc = await Deno.readTextFile(new URL("../src/avatar-engine.js", import.meta.url));
 
 const EXTRACTED_SHADERS = {

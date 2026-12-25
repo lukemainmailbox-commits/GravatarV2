@@ -121,7 +121,7 @@ Refine into a plain-text GLSL visual brief (~250-450 chars, max 800; no GLSL or 
 
 ## 4. Prompt Modes: Basic vs Detailed (How They Work)
 
-The custom avatar studio exposes a **Prompt Mode** selector (`<select id="custom-prompt-mode">`) in both the PWA ([`index.html`](./index.html)) and the extension popup ([`extension/popup.html`](./extension/popup.html)). Selecting a mode controls which system prompt is sent for **both Step 2 (Generate) and Step 3 (Fix / Repair)**.
+The custom avatar studio exposes a **Prompt Mode** selector (`<select id="custom-prompt-mode">`) in both the PWA ([`src/pwa/index.html`](./src/pwa/index.html)) and the extension popup ([`extension/popup.html`](./extension/popup.html)). Selecting a mode controls which system prompt is sent for **both Step 2 (Generate) and Step 3 (Fix / Repair)**.
 
 | Mode | UI Label | System Prompt Sent | Best For |
 | --- | --- | --- | --- |
@@ -133,7 +133,7 @@ The custom avatar studio exposes a **Prompt Mode** selector (`<select id="custom
 - **Persistence & UI Sync**: Stored in `AvatarSettings.custom.promptMode` (round-tripped in JSON profile export/import, synced across extension views via `storage.onChanged`, and reset to `"basic"` on Reset Defaults). The dropdown is disabled while a generation or repair request is in flight so a mid-run change cannot desync an active attempt.
 - **Stage 1 (Refine) is Mode-Agnostic**: `buildRefinementMessages()` always uses `PROMPT_REFINEMENT_SYSTEM_PROMPT` regardless of the selected mode.
 - **Stage 2 (Generate) Uses the Selected Mode**: `buildGenerationMessages(description, refinedDescription, { promptMode })` sends `BASIC_SHADER_SYSTEM_PROMPT` alone for `"basic"` and `SHADER_SYSTEM_PROMPT` (`BASIC_SHADER_SYSTEM_PROMPT` + `DETAILED_SHADER_GUIDANCE`) for `"detailed"`.
-- **Stage 3 (Repair) Respects the Same Mode**: Both static validation auto-repair (`INVALID_GLSL`) and WebGL2 preview compile repair (`engine.setCustomShader()` failure) forward `promptMode` through `createDirectLlmRunner`, `createCustomShaderPanel`, `popup-controller.js`, `index.html`, `extension/background.js`, `generateShader()`, and `buildRepairMessages()`. That keeps repairs consistent with the shader being fixed:
+- **Stage 3 (Repair) Respects the Same Mode**: Both static validation auto-repair (`INVALID_GLSL`) and WebGL2 preview compile repair (`engine.setCustomShader()` failure) forward `promptMode` through `createDirectLlmRunner`, `createCustomShaderPanel`, `popup-controller.js`, `src/pwa/index.html`, `extension/background.js`, `generateShader()`, and `buildRepairMessages()`. That keeps repairs consistent with the shader being fixed:
   - A **`"basic"`** repair does **not** suddenly inject Detailed framing/camera/layer constraints.
   - A **`"detailed"`** repair **preserves** the full Detailed contract (audio reactivity, privacy-first camera compositing, GPU bounds, and framing).
 - **Safe Fallbacks**: Invalid or omitted `promptMode` values sanitize to `DEFAULT_GENERATION_PROMPT_MODE` (`"basic"`). In `extension/background.js`, when a `GENERATE_CUSTOM_SHADER` or `REPAIR_CUSTOM_SHADER` message omits `promptMode`, the worker falls back to the stored `AvatarSettings.custom.promptMode`.

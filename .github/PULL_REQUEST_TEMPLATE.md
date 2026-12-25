@@ -20,9 +20,9 @@
       covers all automated PR checks below_
 - [ ] `deno fmt --check` passes
 - [ ] `deno lint` passes
-- [ ] `./build.sh` runs cleanly (when changing `src/`, `extension/`, `index.html`, `docs.html`, or
-      `privacy.html`)
-- [ ] `deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js` passes
+- [ ] `./build.sh` runs cleanly (when changing `src/` including `src/pwa/`, or `extension/`)
+- [ ] `deno check src/*.js src/pwa/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js`
+      passes
 - [ ] `deno test --allow-read` passes (or new deterministic unit tests added in `tests/`)
 - [ ] Privacy, MV3 isolation, and WCAG 2.2 AA accessibility boundaries are preserved
 - [ ] Documentation updated if behavior, controls, or build steps changed

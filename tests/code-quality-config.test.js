@@ -29,7 +29,7 @@ const SOURCE_PATHS = [
   "src/",
   "scripts/",
   "tests/",
-  "sw.js",
+  "src/pwa/sw.js",
 ];
 
 Deno.test("deno.json exists and configures recommended lint rules and JS/JSON/YAML formatting", async () => {
@@ -110,13 +110,13 @@ const GITIGNORED_GENERATED_PATHS = [
   "extension/lib/",
   "extension/page-bridge.js",
   "extension/icons/",
-  "icons/",
+  "src/pwa/icons/",
 ];
 
 const HAND_AUTHORED_PATHS = [
-  "sw.js",
-  "privacy.html",
-  "manifest.webmanifest",
+  "src/pwa/sw.js",
+  "src/pwa/privacy.html",
+  "src/pwa/manifest.webmanifest",
   "extension/manifest.json",
   "extension/popup.js",
 ];
@@ -130,6 +130,8 @@ Deno.test(".gitignore ignores generated build outputs but keeps hand-authored fi
   for (const path of GITIGNORED_GENERATED_PATHS) {
     assert.ok(lines.includes(path), `.gitignore must list generated path "${path}"`);
   }
+
+  assert.equal(lines.includes("icons/"), false, '.gitignore must not retain stale root "icons/"');
 
   for (const path of HAND_AUTHORED_PATHS) {
     const covered = lines.some((line) =>

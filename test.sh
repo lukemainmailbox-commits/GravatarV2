@@ -51,13 +51,13 @@ fi
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
-if [[ ! -f "$ROOT_DIR/extension/page-bridge.js" || ! -f "$ROOT_DIR/icons/icon-192.png" ]]; then
+if [[ ! -f "$ROOT_DIR/extension/page-bridge.js" || ! -f "$ROOT_DIR/src/pwa/icons/icon-192.png" ]]; then
   echo "Error: generated build files are missing. Run './build.sh' first." >&2
   exit 1
 fi
 
 if [[ "$RUN_CHECK" -eq 1 ]]; then
-  deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js
+  deno check src/*.js src/pwa/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js
 fi
 
 if [[ ${#DENO_ARGS[@]} -gt 0 ]]; then

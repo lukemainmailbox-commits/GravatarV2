@@ -62,10 +62,10 @@ jobs:
             src/avatar-engine.js \
             src/avatar-settings.js \
             src/custom-shader-panel.js \
-            src/pwa-register.js \
-            src/site-config.js \
-            src/site-ui.js \
-            src/docs-search.js \
+            src/pwa/pwa-register.js \
+            src/pwa/site-config.js \
+            src/pwa/site-ui.js \
+            src/pwa/docs-search.js \
             src/shaders/avatar-shaders.js \
             src/shaders/custom-shader-validator.js \
             src/llm/shader-prompt.js \
