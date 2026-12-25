@@ -171,3 +171,15 @@ Deno.test("new open-source docs and GitHub templates exclude personal emails and
     }
   }
 });
+
+Deno.test("CONTRIBUTING.md and INSTALL.md tell contributors that generated files are not committed", async () => {
+  for (const file of ["CONTRIBUTING.md", "INSTALL.md"]) {
+    const text = await readText(file);
+    assert.match(
+      text,
+      /not (?:committed|version[- ]controlled)/i,
+      `${file} must say build outputs are not committed`,
+    );
+    assert.match(text, /build-extension\.sh|build\.sh/, `${file} must tell users how to build`);
+  }
+});

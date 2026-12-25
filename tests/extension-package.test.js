@@ -197,36 +197,6 @@ Deno.test("extension/page-bridge.js does not bundle unused createAudioCaptureCon
   );
 });
 
-Deno.test("extension/lib/ modules stay synced with src/", async () => {
-  const pairs = [
-    ["src/audio-analysis.js", "extension/lib/audio-analysis.js"],
-    ["src/audio-capture.js", "extension/lib/audio-capture.js"],
-    ["src/audio-gpu.js", "extension/lib/audio-gpu.js"],
-    ["src/camera-capture.js", "extension/lib/camera-capture.js"],
-    ["src/camera-gpu.js", "extension/lib/camera-gpu.js"],
-    ["src/shaders/avatar-shaders.js", "extension/lib/shaders/avatar-shaders.js"],
-    ["src/shaders/custom-shader-validator.js", "extension/lib/shaders/custom-shader-validator.js"],
-    ["src/llm/shader-prompt.js", "extension/lib/llm/shader-prompt.js"],
-    ["src/llm/shader-llm-client.js", "extension/lib/llm/shader-llm-client.js"],
-    ["src/avatar-settings.js", "extension/lib/avatar-settings.js"],
-    ["src/avatar-audio-pipeline.js", "extension/lib/avatar-audio-pipeline.js"],
-    ["src/avatar-engine.js", "extension/lib/avatar-engine.js"],
-    ["src/extension/webext-api.js", "extension/lib/extension/webext-api.js"],
-    ["src/custom-shader-panel.js", "extension/lib/custom-shader-panel.js"],
-    ["src/extension/popup-controller.js", "extension/lib/extension/popup-controller.js"],
-  ];
-
-  for (const [srcPath, libPath] of pairs) {
-    const srcText = await readText(srcPath);
-    const libText = await readText(libPath);
-    assert.equal(
-      libText,
-      srcText,
-      `${libPath} is out of sync with ${srcPath}; re-run scripts/build-extension.js`,
-    );
-  }
-});
-
 Deno.test("extension/popup.html and popup.css satisfy WCAG 2.2 AA accessibility structure", async () => {
   const popupHtml = await readText("extension/popup.html");
   const popupCss = await readText("extension/popup.css");

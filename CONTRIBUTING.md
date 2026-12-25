@@ -73,7 +73,7 @@ deno test --allow-read
   - Keep custom GLSL and optional LLM API keys strictly in `storage.local` (or in-memory on the web demo)—never in `storage.sync` or exported JSON profiles.
   - Preserve hardware-enforced camera blur (`CAMERA_PREP_FRAGMENT_SHADER`) whenever the camera layer blur toggle is enabled.
 - **Accessibility (WCAG 2.2 AA):** Maintain semantic landmarks, matching visible labels and accessible names, `:focus-visible` outlines, forced-colors support, reduced-motion handling, and toggleable single-key shortcuts.
-- **Keep generated outputs in sync:** Whenever you change `src/`, `extension/`, `index.html`, `docs.html`, or `privacy.html`, re-run `./build.sh` (or `./build-pwa.sh` / `./build-extension.sh`) so `sw.js`, `extension/lib/`, and `extension/page-bridge.js` stay current.
+- **Generated files are not committed:** `extension/lib/`, `extension/page-bridge.js`, `extension/icons/`, and `icons/` are gitignored build outputs, and `dist/pwa/sw.js` is stamped at build time. Edit only `src/` (and the other hand-authored files), then run `./build.sh` (or `./build-pwa.sh` / `./build-extension.sh`) to regenerate them. `./test.sh` requires a prior build.
 - **Write deterministic unit tests:** Add or update tests in `tests/` for both happy and sad paths whenever you add or change behavior. Tests must not rely on real time, randomness, network access, or execution order.
 - **Subpath-safe web URLs:** Keep local links and asset references in `index.html`, `docs.html`, `privacy.html`, and `manifest.webmanifest` strictly `./`-relative so GitHub Pages subpath hosting continues to work.
 

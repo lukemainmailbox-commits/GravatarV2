@@ -1,6 +1,20 @@
-# Local Build & Installation Guide
+# Installation & Local Build Guide
 
-This guide covers building and installing **WebGL2 GLSL Shaders / Shader Avatar** locally as both an **offline Progressive Web App (PWA)** and a **Manifest V3 browser extension**.
+This guide covers installing **Gravatar V2 / Shader Avatar** directly from the **Chrome Web Store** (recommended for Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi), as well as building and installing locally as an **offline Progressive Web App (PWA)** or sideloaded **Manifest V3 browser extension**.
+
+## Chrome Web Store (Recommended — Live Install)
+
+**Gravatar V2 — Audio-reactive real-time shader avatars for browser calls** (`v1.0.0`) is live on the Chrome Web Store as of **December 25, 2026**. It supports **Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi (`111+`)** with no local build tools or Developer Mode required.
+
+- **Store listing:** [https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak)
+
+1. Open the [Gravatar V2 Chrome Web Store listing](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) and click **Add to Chrome** (or your Chromium browser's install button).
+2. Confirm installation and pin **Gravatar V2** to your browser toolbar.
+3. Open or reload a built-in call tab (Google Meet, Zoom Web, Slack, Microsoft Teams, Discord Web, Jitsi Meet, Gather, Webex, Whereby, `webrtc.github.io`, or `localhost`). On any other HTTPS call portal, open the toolbar popup and click **Enable on `<host>`** → **Reload Tab** (or manage sites under **Setup & Privacy → Custom Call Sites**).
+4. Click the **Gravatar V2** toolbar icon to pick **Voice Orb**, **Singularity**, **Sonic Horizon**, or **Custom AI**, toggle **Pause / Resume** (live-feed freeze), or open **Setup & Privacy** (`options.html`) for first-time mic/camera permissions and optional BYOK/Ollama setup.
+5. Updates are delivered automatically by the Chrome Web Store.
+
+*Continue below if you want to install the offline PWA locally, develop from source, or sideload the Firefox or Safari builds.*
 
 ## Prerequisites
 
@@ -85,7 +99,9 @@ To test subpath-hosted behavior locally before pushing:
 
 ### Chrome / Edge / Brave / Arc
 
-1. Build the Chrome target:
+> **Tip:** Most users should install the published build directly from the [Chrome Web Store](#chrome-web-store-recommended--live-install). Use the steps below only when developing from source or testing local changes.
+
+1. Build the Chrome target (the generated `extension/lib/`, `extension/page-bridge.js`, and `extension/icons/` are not committed or version-controlled, so this step is required after every clone and `src/` change):
    ```bash
    ./build-extension.sh chrome
    ```
@@ -126,4 +142,4 @@ Rebuild with `./build-extension.sh <target>`, then:
 
 Refresh any open video call tab after reloading so `page-bridge.js` re-injects at `document_start`.
 
-For store packaging and Chrome Web Store, Firefox Add-ons (AMO), and Safari App Store submission checklists, see [PRODUCT_VISION.md](./PRODUCT_VISION.md), [store/STORE_LISTING.md](./store/STORE_LISTING.md), and [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md).
+For store packaging and Chrome Web Store, Firefox Add-ons (AMO), and Safari App Store submission checklists, see [PUBLISHING.md](./PUBLISHING.md), [PRODUCT_VISION.md](./PRODUCT_VISION.md), [store/STORE_LISTING.md](./store/STORE_LISTING.md), and [store/PRIVACY_POLICY.md](./store/PRIVACY_POLICY.md).

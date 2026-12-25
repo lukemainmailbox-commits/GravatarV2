@@ -622,9 +622,6 @@ export async function buildPwa() {
   }
   const cacheVersion = await computePwaContentHash(entries);
   const stampedSw = stampSwCacheVersion(swTemplate, cacheVersion);
-  if (stampedSw !== swTemplate) {
-    await Deno.writeTextFile(wsUrl("sw.js"), stampedSw);
-  }
 
   const audit = await auditPwa();
 
@@ -640,7 +637,9 @@ export async function buildPwa() {
   const manifestEntries = [];
 
   for (const relPath of stageFiles) {
-    const bytes = await Deno.readFile(wsUrl(relPath));
+    const bytes = relPath === "sw.js"
+      ? new TextEncoder().encode(stampedSw)
+      : await Deno.readFile(wsUrl(relPath));
     const dstUrl = new URL(relPath, outDirUrl);
     const parentPath = relPath.split("/").slice(0, -1).join("/");
     if (parentPath) {
