@@ -3,7 +3,7 @@ import {
   createDocsSearchController,
   filterDocSections,
   matchesDocQuery,
-} from "../src/docs-search.js";
+} from "../src/pwa/docs-search.js";
 
 function createMockElement(initial = {}) {
   const listeners = new Map();
@@ -202,7 +202,7 @@ Deno.test("createDocsSearchController handles regex characters, whitespace queri
 });
 
 Deno.test("docs.html #custom-ai keywords cover Gemini BYOK/Ollama/providers and external links use noopener noreferrer", async () => {
-  const docsHtml = await Deno.readTextFile(new URL("../docs.html", import.meta.url));
+  const docsHtml = await Deno.readTextFile(new URL("../src/pwa/docs.html", import.meta.url));
   const sectionMatch = docsHtml.match(/<section\s+id="custom-ai"[^>]*data-keywords="([^"]+)"/);
   assert.ok(sectionMatch, "docs.html missing #custom-ai section with data-keywords");
   const keywords = sectionMatch[1].toLowerCase();

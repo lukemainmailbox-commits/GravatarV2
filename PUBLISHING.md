@@ -22,7 +22,7 @@ Complete these checks once before submitting to any store:
 1. **Verify quality gates**
    ```bash
    deno test --allow-read
-   deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js
+   deno check src/*.js src/pwa/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js
    ```
    Confirm all test suites pass and type checking reports zero errors.
 
@@ -33,8 +33,8 @@ Complete these checks once before submitting to any store:
    - `description`: currently 126 / 132 characters (CWS limit)
 
 3. **Host the Privacy Policy over HTTPS**
-   - The standalone public privacy policy page is now built directly into the offline PWA bundle at [`privacy.html`](./privacy.html) (`dist/pwa/privacy.html`), synced with [`store/privacy-policy.html`](./store/privacy-policy.html) and [`store/PRIVACY_POLICY.md`](./store/PRIVACY_POLICY.md). All three files consistently name all four avatar modes (**Voice Orb, Singularity, Sonic Horizon & Custom**) and cover Chrome Web Store Limited Use, Firefox `data_collection_permissions`, Apple App Privacy (`Data Not Collected`), and the public Support URL.
-   - **Where to host:** Note that `.github/workflows/deploy-pages.yml.disabled` is currently disabled until explicitly enabled. Once deployed to GitHub Pages (or another static HTTPS host), use `.../privacy.html` as the Privacy Policy URL for Chrome Web Store, Firefox AMO, Apple App Store, and Microsoft Edge Add-ons, and flip each live store URL in [`src/site-config.js`](./src/site-config.js).
+   - The standalone public privacy policy page is now built directly into the offline PWA bundle at [`src/pwa/privacy.html`](./src/pwa/privacy.html) (`dist/pwa/privacy.html`), synced with [`store/privacy-policy.html`](./store/privacy-policy.html) and [`store/PRIVACY_POLICY.md`](./store/PRIVACY_POLICY.md). All three files consistently name all four avatar modes (**Voice Orb, Singularity, Sonic Horizon & Custom**) and cover Chrome Web Store Limited Use, Firefox `data_collection_permissions`, Apple App Privacy (`Data Not Collected`), and the public Support URL.
+   - **Where to host:** Note that `.github/workflows/deploy-pages.yml.disabled` is currently disabled until explicitly enabled. Once deployed to GitHub Pages (or another static HTTPS host), use `.../privacy.html` as the Privacy Policy URL for Chrome Web Store, Firefox AMO, Apple App Store, and Microsoft Edge Add-ons, and flip each live store URL in [`src/pwa/site-config.js`](./src/pwa/site-config.js).
 
 4. **Build all extension artifacts**
    ```bash
@@ -202,7 +202,7 @@ Edge users can already install directly from the Chrome Web Store, or you can pu
 2. Run the test suite, type check, and build:
    ```bash
    deno test --allow-read
-   deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js
+   deno check src/*.js src/pwa/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js
    ./build-extension.sh
    ```
 3. Verify the updated checksums in `dist/cws/release-manifest.json`, `dist/firefox/release-manifest.json`, and `dist/safari/release-manifest.json`.

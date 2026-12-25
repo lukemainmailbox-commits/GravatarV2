@@ -32,25 +32,25 @@ This guide covers installing **Gravatar V2 / Shader Avatar** directly from the *
 ./build-pwa.sh        # or: deno run --allow-read --allow-write scripts/build-pwa.js
 ```
 
-This generates PNG icons in `icons/`, stamps a deterministic SHA-256 `CACHE_VERSION` into `sw.js`, audits `manifest.webmanifest`, `index.html`, `docs.html`, `privacy.html`, `styles/site.css`, and precached module coverage, and emits the self-contained static offline bundle into `dist/pwa/`.
+This generates PNG icons in `src/pwa/icons/`, stamps a deterministic SHA-256 `CACHE_VERSION` into `dist/pwa/sw.js` (leaving the tracked `src/pwa/sw.js` template clean), audits `src/pwa/manifest.webmanifest`, `src/pwa/index.html`, `src/pwa/docs.html`, `src/pwa/privacy.html`, `src/pwa/styles/site.css`, and precached module coverage, and emits the self-contained static offline bundle into `dist/pwa/`.
 
 ### Build & Install Locally (Works After Stopping the Server)
 
-> **Why opening `index.html` via `file://` will not work:** Native ES modules are blocked over `file://` by browser CORS rules, and browsers disable Service Workers, microphone, and camera permissions outside `http://localhost`, `http://127.0.0.1`, or `https://`. Using `./build-pwa.sh --serve` (or `./run.sh --pwa`) serves the freshly audited `dist/pwa/` bundle on `http://localhost:8123`. If you previously installed the app from a different port, uninstall it from your browser's apps manager first.
+> **Why opening `src/pwa/index.html` via `file://` will not work:** Native ES modules are blocked over `file://` by browser CORS rules, and browsers disable Service Workers, microphone, and camera permissions outside `http://localhost`, `http://127.0.0.1`, or `https://`. Using `./run.sh` (or `./build-pwa.sh --serve`) builds and serves the freshly audited `dist/pwa/` bundle on `http://localhost:8123`. If you previously installed the app from a different port, uninstall it from your browser's apps manager first.
 
 1. Build fresh offline assets and serve `dist/pwa/` strictly on `http://localhost:8123`:
    ```bash
-   ./build-pwa.sh --serve    # or: ./run.sh --pwa
+   ./run.sh                  # or: ./build-pwa.sh --serve (--pwa flag still accepted)
    ```
 2. Open `http://localhost:8123` in a Chromium browser (Chrome, Edge, Brave, or Arc).
 3. Wait until the status pill in the header displays **Offline ready** (meaning `sw.js` has finished precaching the app shell).
 4. Click **Install App** in the header (or the install icon in the address bar / browser menu → *Install Shader Avatar*).
 5. Stop the local server with `Ctrl+C`.
-6. Launch the installed app—the landing page, live 3-shader WebGL2 sandbox (plus local **Mic / Input** and **Camera**), [`docs.html`](./docs.html), and [`privacy.html`](./privacy.html) open and work fully offline from the cache-first Service Worker.
+6. Launch the installed app—the landing page, live 4-shader WebGL2 sandbox (plus local **Mic / Input** and **Camera**), [`src/pwa/docs.html`](./src/pwa/docs.html), and [`src/pwa/privacy.html`](./src/pwa/privacy.html) open and work fully offline from the cache-first Service Worker.
 
 ### Updating a Locally Installed PWA
 
-1. Run `./build-pwa.sh --serve` (or `./run.sh --pwa`).
+1. Run `./run.sh` (or `./build-pwa.sh --serve`).
 2. Reopen the installed app.
 3. When the **Reload to update** button appears, click **Reload to update**.
 4. Wait until **Offline ready** reappears, then stop the server with `Ctrl+C`.

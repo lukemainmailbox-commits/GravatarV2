@@ -107,10 +107,10 @@ Deno.test("deploy-pages.yml build job audits, tests PWA suites only, type-checks
   assert.match(buildBlock, /deno check/);
   for (
     const mod of [
-      "src/pwa-register.js",
-      "src/site-config.js",
-      "src/site-ui.js",
-      "src/docs-search.js",
+      "src/pwa/pwa-register.js",
+      "src/pwa/site-config.js",
+      "src/pwa/site-ui.js",
+      "src/pwa/docs-search.js",
       "src/avatar-engine.js",
       "src/avatar-settings.js",
       "src/custom-shader-panel.js",
@@ -149,6 +149,14 @@ Deno.test("deploy-pages.yml deploy job is gated off PRs with scoped Pages write 
 Deno.test("build-pwa.sh documents and validates --subpath preview with safe symlink cleanup", async () => {
   const script = await Deno.readTextFile(BUILD_PWA_SH_URL);
 
+  assert.match(script, /src\/pwa\/icons\//, "Must document src/pwa/icons/ output");
+  assert.match(script, /dist\/pwa\/sw\.js/, "Must document dist/pwa/sw.js stamping");
+  assert.match(
+    script,
+    /src\/pwa\/manifest\.webmanifest/,
+    "Must reference src/pwa/manifest.webmanifest",
+  );
+  assert.match(script, /src\/pwa\/index\.html/, "Must reference src/pwa/index.html");
   assert.match(script, /--subpath <path>/, "usage() must document --subpath <path>");
   assert.match(script, /--subpath\)/, "Must parse --subpath <path>");
   assert.match(script, /--subpath=\*\)/, "Must parse --subpath=<path>");

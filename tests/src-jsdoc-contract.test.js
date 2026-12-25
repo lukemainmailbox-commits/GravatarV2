@@ -304,7 +304,7 @@ Deno.test("auditModuleJsDoc rejects file header comments and missing @type/@para
 
 const MODULE_SPECS = [
   {
-    path: "src/site-config.js",
+    path: "src/pwa/site-config.js",
     typedefs: [
       "BrowserTarget",
       "StoreListingStatus",
@@ -325,7 +325,7 @@ const MODULE_SPECS = [
     },
   },
   {
-    path: "src/pwa-register.js",
+    path: "src/pwa/pwa-register.js",
     typedefs: [
       "PwaState",
       "PwaControllerOptions",
@@ -339,7 +339,7 @@ const MODULE_SPECS = [
     },
   },
   {
-    path: "src/site-ui.js",
+    path: "src/pwa/site-ui.js",
     typedefs: [
       "NavPageId",
       "MarkActiveNavLinkOptions",
@@ -363,7 +363,7 @@ const MODULE_SPECS = [
     },
   },
   {
-    path: "src/docs-search.js",
+    path: "src/pwa/docs-search.js",
     typedefs: [
       "DocSectionElement",
       "DocsSearchControllerOptions",

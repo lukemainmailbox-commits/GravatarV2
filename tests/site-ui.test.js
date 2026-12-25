@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { markActiveNavLink, renderInstallCards, wireSitePwaHeader } from "../src/site-ui.js";
+import { markActiveNavLink, renderInstallCards, wireSitePwaHeader } from "../src/pwa/site-ui.js";
 
 function createClassList() {
   const set = new Set();

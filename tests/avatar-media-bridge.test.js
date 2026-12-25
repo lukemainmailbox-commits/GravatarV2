@@ -2207,7 +2207,7 @@ Deno.test("createAvatarMediaBridge lazily bypasses interception on sandbox docum
 });
 
 Deno.test("index.html declares sandbox markers and filters virtual avatar devices from pickers", async () => {
-  const html = await Deno.readTextFile(new URL("../index.html", import.meta.url));
+  const html = await Deno.readTextFile(new URL("../src/pwa/index.html", import.meta.url));
   assert.match(html, /<html\s+lang="en"\s+data-shader-avatar-app="true">/);
   assert.match(html, /<meta\s+name="shader-avatar-sandbox"\s+content="true"\s*\/?>/);
   assert.match(

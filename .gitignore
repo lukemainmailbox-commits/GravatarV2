@@ -19,4 +19,4 @@ store/assets/
 extension/lib/
 extension/page-bridge.js
 extension/icons/
-icons/
+src/pwa/icons/

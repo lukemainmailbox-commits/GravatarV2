@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 
 const ROOT_URL = new URL("../", import.meta.url);
-const html = await Deno.readTextFile(new URL("index.html", ROOT_URL));
-const docsHtml = await Deno.readTextFile(new URL("docs.html", ROOT_URL));
-const privacyHtml = await Deno.readTextFile(new URL("privacy.html", ROOT_URL));
-const css = await Deno.readTextFile(new URL("styles/site.css", ROOT_URL));
+const html = await Deno.readTextFile(new URL("src/pwa/index.html", ROOT_URL));
+const docsHtml = await Deno.readTextFile(new URL("src/pwa/docs.html", ROOT_URL));
+const privacyHtml = await Deno.readTextFile(new URL("src/pwa/privacy.html", ROOT_URL));
+const css = await Deno.readTextFile(new URL("src/pwa/styles/site.css", ROOT_URL));
 
 const PAGES = [
   { name: "index.html", source: html },

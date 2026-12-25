@@ -55,7 +55,7 @@ deno lint
 ./build.sh
 
 # Type-check JSDoc annotations across src/ and scripts/
-deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js
+deno check src/*.js src/pwa/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js
 
 # Run the full unit and contract test suite
 deno test --allow-read
@@ -73,9 +73,9 @@ deno test --allow-read
   - Keep custom GLSL and optional LLM API keys strictly in `storage.local` (or in-memory on the web demo)—never in `storage.sync` or exported JSON profiles.
   - Preserve hardware-enforced camera blur (`CAMERA_PREP_FRAGMENT_SHADER`) whenever the camera layer blur toggle is enabled.
 - **Accessibility (WCAG 2.2 AA):** Maintain semantic landmarks, matching visible labels and accessible names, `:focus-visible` outlines, forced-colors support, reduced-motion handling, and toggleable single-key shortcuts.
-- **Generated files are not committed:** `extension/lib/`, `extension/page-bridge.js`, `extension/icons/`, and `icons/` are gitignored build outputs, and `dist/pwa/sw.js` is stamped at build time. Edit only `src/` (and the other hand-authored files), then run `./build.sh` (or `./build-pwa.sh` / `./build-extension.sh`) to regenerate them. `./test.sh` requires a prior build.
+- **Generated files are not committed:** `extension/lib/`, `extension/page-bridge.js`, `extension/icons/`, and `src/pwa/icons/` are gitignored build outputs, and `dist/pwa/sw.js` is stamped at build time (leaving `src/pwa/sw.js` clean). Edit only `src/` (and the other hand-authored files), then run `./build.sh` (or `./build-pwa.sh` / `./build-extension.sh`) to regenerate them. `./test.sh` requires a prior build.
 - **Write deterministic unit tests:** Add or update tests in `tests/` for both happy and sad paths whenever you add or change behavior. Tests must not rely on real time, randomness, network access, or execution order.
-- **Subpath-safe web URLs:** Keep local links and asset references in `index.html`, `docs.html`, `privacy.html`, and `manifest.webmanifest` strictly `./`-relative so GitHub Pages subpath hosting continues to work.
+- **Subpath-safe web URLs:** Keep local links and asset references in `src/pwa/index.html`, `src/pwa/docs.html`, `src/pwa/privacy.html`, and `src/pwa/manifest.webmanifest` strictly `./`-relative so GitHub Pages subpath hosting continues to work.
 
 ---
 

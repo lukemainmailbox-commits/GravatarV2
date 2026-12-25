@@ -146,7 +146,7 @@ Deno.test("README, PUBLISHING, and site pages link to the MIT License and commun
   const publishing = await readText("PUBLISHING.md");
   assert.ok(publishing.includes("MIT License"), "PUBLISHING.md must specify MIT License");
 
-  for (const page of ["index.html", "docs.html", "privacy.html"]) {
+  for (const page of ["src/pwa/index.html", "src/pwa/docs.html", "src/pwa/privacy.html"]) {
     const html = await readText(page);
     const footerMatch = html.match(/<footer\b[\s\S]*?<\/footer>/);
     assert.ok(footerMatch, `${page} missing footer`);

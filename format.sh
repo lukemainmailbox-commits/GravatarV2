@@ -13,7 +13,7 @@ Options:
 Examples:
   ./format.sh
   ./format.sh --check
-  ./format.sh src/site-config.js
+  ./format.sh src/pwa/site-config.js
   ./format.sh --check -- scripts/
 EOF
 }

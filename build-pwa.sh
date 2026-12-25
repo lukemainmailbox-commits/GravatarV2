@@ -6,9 +6,9 @@ usage() {
 Usage: ./build-pwa.sh [options]
 
 Builds and audits the offline Progressive Web App bundle:
-  - Generates PNG icons in icons/ (32, 180, 192, 512, maskable)
-  - Stamps a deterministic SHA-256 CACHE_VERSION into sw.js
-  - Audits manifest.webmanifest, index.html, and precached module coverage
+  - Generates PNG icons in src/pwa/icons/ (32, 180, 192, 512, maskable)
+  - Stamps a deterministic SHA-256 CACHE_VERSION into dist/pwa/sw.js (leaving src/pwa/sw.js clean)
+  - Audits src/pwa/manifest.webmanifest, src/pwa/index.html, and precached module coverage
   - Stages the static deploy bundle in dist/pwa/
 
 Options:
@@ -131,7 +131,7 @@ cd "$ROOT_DIR"
 
 require_cmd deno "install from https://deno.com/"
 
-echo "==> Building and auditing offline PWA bundle (icons/, sw.js, dist/pwa/)..."
+echo "==> Building and auditing offline PWA bundle (src/pwa/icons/, dist/pwa/sw.js, dist/pwa/)..."
 deno run --allow-read --allow-write scripts/build-pwa.js
 
 if [[ "$SERVE" -eq 1 ]]; then

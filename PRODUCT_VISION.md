@@ -22,7 +22,7 @@ Turn the project's real-time **WebGL2 (GLSL ES 3.00)** fragment shaders into a *
 
 ## 2. Product Surface (Current State)
 
-### Standalone Web App (`index.html`)
+### Standalone Web App (`src/pwa/index.html`)
 A zero-build, browser-native suite of **4 interactive WebGL2 (GLSL ES 3.00) shader modes** powered by the shared `createAvatarEngine()` and `src/custom-shader-panel.js` modules over `http://localhost` (or HTTPS), with shared live audio, optional camera layers, and portable **Export / Import JSON** (`shader-avatar-profile.json`):
 
 | Key | Hash | Shader | Description & Audio Reactivity |
@@ -34,7 +34,7 @@ A zero-build, browser-native suite of **4 interactive WebGL2 (GLSL ES 3.00) shad
 
 - **Audio Input Bar**: Captures **Mic / Input** (raw music-friendly constraints with AEC/NS/AGC disabled) or **Device / Tab** (`getDisplayMedia`), with Gain (`0.2x–3.0x`), Reactivity (`0.0–2.0`), device picker, 24-bar spectrum meter, and per-shader **Sound** toggles.
 - **Camera Layer Bar**: Optional video-only webcam capture (`audio: false`), **Mirror**, **Blur Camera** (mipmap + wide-radius 2-ring Gaussian wash), 5 blend modes (**Screen**, **Additive**, **Luma Key**, **Normal**, **Overlay**), `0%–100%` shader opacity, and per-shader **Camera** toggles.
-- **Sandbox Self-Interception Bypass**: `index.html` declares `data-shader-avatar-app="true"` and `<meta name="shader-avatar-sandbox" content="true" />`, allowing `avatar-media-bridge.js` to bypass extension interception on Shader Avatar's own pages while `camera-capture.js` and `audio-capture.js` filter out virtual avatar devices so shaders never double-layer.
+- **Sandbox Self-Interception Bypass**: `src/pwa/index.html` declares `data-shader-avatar-app="true"` and `<meta name="shader-avatar-sandbox" content="true" />`, allowing `avatar-media-bridge.js` to bypass extension interception on Shader Avatar's own pages while `camera-capture.js` and `audio-capture.js` filter out virtual avatar devices so shaders never double-layer.
 
 ### Personal Video-Call Browser Extension (`extension/`)
 Manifest V3 extensions — published as **Gravatar V2 — Audio-reactive real-time shader avatars for browser calls** on the [Chrome Web Store](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) (December 25, 2026) — inject **4 avatar modes** directly into outgoing browser WebRTC streams:
@@ -93,13 +93,13 @@ flowchart LR
 
 ### Tier 1 — Installable Offline PWA, Landing Page, Docs & Privacy Hub *(Shipped)*
 - **Best for**: Zero-admin install on macOS, Windows, Linux, and mobile; interactive try-before-you-install WebGL2 demo; searchable extension documentation (`./docs.html`); hosted store-ready privacy policy (`./privacy.html`); offline launch; screen-share or OBS Virtual Camera capture.
-- **Scope**: Three-page static multi-page PWA (`index.html`, `docs.html`, `privacy.html`, `styles/site.css`), W3C `manifest.webmanifest` (with `./docs.html` and `#horizon` / `#singularity` / `#voice` / `#custom` shortcuts), `createAvatarEngine()` + shared `src/custom-shader-panel.js` **Custom** tab with session-only BYOK/Ollama and **Export / Import JSON** (`shader-avatar-profile.json`), offline cache-first Service Worker (`sw.js` tracked as a clean template with SHA-256 `CACHE_VERSION` stamped strictly into `dist/pwa/sw.js`, per-page navigation cache isolation, `updateViaCache: "none"`, `!response.redirected`, and trailing-slash scope isolation), centralized store registry & browser detection (`src/site-config.js`, `src/site-ui.js`), accessible docs search (`src/docs-search.js`), generated `any` + `maskable` + Apple Touch PNG icons (`icons/` is gitignored and built by `./build-pwa.sh`), subpath-safe relative URLs, `dist/pwa/` staging with `.nojekyll` and `auditPagesBundle()`, and local `--subpath` preview (`./build-pwa.sh --serve --subpath <repo>`). Planned expansion adds `16:9` Call HD resolution and `?clean=1` borderless clean-feed pop-out window.
+- **Scope**: Three-page static multi-page PWA (`src/pwa/index.html`, `src/pwa/docs.html`, `src/pwa/privacy.html`, `src/pwa/styles/site.css`), W3C `src/pwa/manifest.webmanifest` (with `./docs.html` and `#horizon` / `#singularity` / `#voice` / `#custom` shortcuts), `createAvatarEngine()` + shared `src/custom-shader-panel.js` **Custom** tab with session-only BYOK/Ollama and **Export / Import JSON** (`shader-avatar-profile.json`), offline cache-first Service Worker (`src/pwa/sw.js` tracked as a clean template with SHA-256 `CACHE_VERSION` stamped strictly into `dist/pwa/sw.js`, per-page navigation cache isolation, `updateViaCache: "none"`, `!response.redirected`, and trailing-slash scope isolation), centralized store registry & browser detection (`src/pwa/site-config.js`, `src/pwa/site-ui.js`), accessible docs search (`src/pwa/docs-search.js`), generated `any` + `maskable` + Apple Touch PNG icons (`src/pwa/icons/` is gitignored and built by `./build-pwa.sh`), subpath-safe relative URLs, `dist/pwa/` staging with `.nojekyll` and `auditPagesBundle()`, and local `--subpath` preview (`./build-pwa.sh --serve --subpath <repo>`). Planned expansion adds `16:9` Call HD resolution and `?clean=1` borderless clean-feed pop-out window.
 - **Active Plans**: See [`.agents/plans/offline-pwa.plan.md`](./.agents/plans/offline-pwa.plan.md) and [`.agents/plans/pwa-github-pages-deployment.plan.md`](./.agents/plans/pwa-github-pages-deployment.plan.md).
 
 ### Tier 2 — Cross-Browser Manifest V3 Virtual Avatar Extensions *(Chrome Web Store Live; Firefox & Safari Built)*
 - **Best for**: Direct outgoing camera and microphone injection into browser-based video calls with zero OS drivers or admin privileges.
 - **Targets**:
-  - **Chrome / Edge / Brave / Arc (Published — Dec 25, 2026)**: **Gravatar V2 v1.0.0** is live on the [Chrome Web Store](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) (`status: "live"` in `src/site-config.js`).
+  - **Chrome / Edge / Brave / Arc (Published — Dec 25, 2026)**: **Gravatar V2 v1.0.0** is live on the [Chrome Web Store](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) (`status: "live"` in `src/pwa/site-config.js`).
   - **Firefox `140+` (`dist/firefox/`)**: AMO-audited `.xpi` packaged and staged (`coming-soon`).
   - **Safari `16.4+` / `18+` (`dist/safari/` -> `safari/Shader Avatar/`)**: Web Extension & Xcode project packaged and staged (`coming-soon`).
 
@@ -111,7 +111,7 @@ flowchart LR
 ### Recent Shipped Milestones
 - **December 25, 2026 — Chrome Web Store v1.0.0 Launch**: Published **Gravatar V2 — Audio-reactive real-time shader avatars for browser calls** to the Chrome Web Store at [https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak), with narrowed static host permissions (13 explicit built-in call-site patterns) and `activeTab` + `scripting` on-demand **Custom Call Sites**.
 - **December 23–25, 2026 — Prompt Refinement, Single-Layer Safety, Fast-Lite Defaults & Quality Gates**: Shipped Stage 1→Stage 2 pre-generate prompt refinement with ~50% boilerplate reduction, proportional facial feature SDF rules (explicit requests only) and front-facing non-revolving animal/mammal head masks with talking mouths, single-shader-layer enforcement (FBO clearing, `gl.disable(gl.BLEND)`, `discard;` rejection, sandbox bypass), fast-lite default LLM models and `1500ms` request pacing, live-feed pause/freeze ("Dropped Connection" mode), MIT open-source release, `deno.json` + `./format.sh` + `./test.sh` + `.githooks/pre-push` + macOS `.github/workflows/pr-checks.yml`, and untracking of generated build artifacts.
-- **December 19–23, 2026 — Offline PWA, Docs Hub & Cross-Browser Extensions**: Shipped the three-page offline PWA / docs / privacy hub (`index.html`, `docs.html`, `privacy.html`), ported the shared **Custom** AI studio and JSON export/import to the web app, added Firefox `140+` MV3 `.xpi` builds, display-site parity controls, and automated GitHub Pages deployment.
+- **December 19–23, 2026 — Offline PWA, Docs Hub & Cross-Browser Extensions**: Shipped the three-page offline PWA / docs / privacy hub (`src/pwa/index.html`, `src/pwa/docs.html`, `src/pwa/privacy.html`), ported the shared **Custom** AI studio and JSON export/import to the web app, added Firefox `140+` MV3 `.xpi` builds, display-site parity controls, and automated GitHub Pages deployment.
 
 ---
 
@@ -128,11 +128,11 @@ flowchart LR
 | `src/audio-gpu.js` | WebGL2 `512×2` `R8` audio texture (`TEXTURE0`) helpers and per-frame uniform builder. |
 | `src/camera-capture.js` | Dependency-injected optional webcam capture controller and device picker (filtering out virtual avatar devices). |
 | `src/camera-gpu.js` | WebGL2 camera texture (`TEXTURE1`), `ensureCameraTextureMipmaps` blur helper for frozen frames, offscreen shader layer FBO (`TEXTURE2`) / camera prep FBO (`TEXTURE3`), and compositing state builder. |
-| `src/custom-shader-panel.js` | Shared Custom AI studio panel (starter chips, prompt refinement progress, `requestId`-deduplicated promotion, GLSL editor, Revert, JSON export/import) used by both `index.html` and the extension popup. |
-| `src/pwa-register.js` | Dependency-injected Service Worker registration (`updateViaCache: "none"`), install prompt, and offline status controller. |
-| `src/site-config.js` | Marketplace registry (live Chrome Web Store URL), browser detection, supported platforms, and safe store action resolver. |
-| `src/site-ui.js` | Shared navigation active state, store install card renderer, and PWA header wiring. |
-| `src/docs-search.js` | Accessible multi-term literal documentation search controller for `docs.html`. |
+| `src/custom-shader-panel.js` | Shared Custom AI studio panel (starter chips, prompt refinement progress, `requestId`-deduplicated promotion, GLSL editor, Revert, JSON export/import) used by both `src/pwa/index.html` and the extension popup. |
+| `src/pwa/pwa-register.js` | Dependency-injected Service Worker registration (`updateViaCache: "none"`), install prompt, and offline status controller. |
+| `src/pwa/site-config.js` | Marketplace registry (live Chrome Web Store URL), browser detection, supported platforms, and safe store action resolver. |
+| `src/pwa/site-ui.js` | Shared navigation active state, store install card renderer, and PWA header wiring. |
+| `src/pwa/docs-search.js` | Accessible multi-term literal documentation search controller for `src/pwa/docs.html`. |
 | `src/avatar-audio-pipeline.js` | Outgoing WebRTC mic graph supporting `passthrough`, `studio`, and `mute`, non-destructive `setBypass()`, lazy `AudioContext`, and `mutedByExtension` ownership tracking. |
 | `src/avatar-engine.js` | Reusable WebGL2 engine compiling built-in, custom, camera-prep, and composite programs; atomic custom shader hot-swap with offscreen FBO clearing & orbit reset; true live-feed pause/freeze; `enabled === false` raw camera passthrough; `webglcontextlost` fallback; hybrid `rAF` + background `setInterval` keep-alive; and `captureStream()`. |
 | `src/avatar-media-bridge.js` | Dependency-injected `navigator.mediaDevices` bridge (`enumerateDevices` + `getUserMedia`) with sandbox self-interception bypass, virtual devices, hybrid persistent switchable sessions, shared physical camera & audio bus, recursive constraint sanitization, and `devicechange` dispatch. |
@@ -232,7 +232,7 @@ These invariants distill the findings from the camera, sound, controls, and on/o
 - **Honest `AudioContext` Recovery**: `statechange` and one-shot `pointerdown`/`keydown` listeners recover `"suspended"` and Safari `"interrupted"` contexts. `readSamples()` returns `null` whenever `audioCtx.state !== "running"`, the track is ended/muted, or `outTrack.enabled === false` (preventing all-zero buffers from locking Voice Orb at `0.24` standby or animating while muted in the call UI).
 - **Multi-Session & Clone Safety**: Tracks cloned by WebRTC lobbies (`const c = track.clone(); track.stop();`) are ref-counted so stopping the original does not kill the live call mic. Hardware `"ended"` events dispose cleanly and fail over `primaryAudioPipeline` to the next live session instead of last-writer-wins hijacking.
 - **Combined Acquisition & Clean Error Paths**: Combined `{ audio, video }` requests avoid splitting permission prompts unnecessarily; `pipelineFactory()` failures stop `micStream` tracks to prevent leaked mics.
-- **DSP Timing & Bundle Hygiene**: `AvatarEngine` and `index.html` pass `rawDt` (not `reducedMotion`-scaled `dt`) into `analyzer.update()`, skip `audioReader()` / texture upload and reset `analyzer` when `!settings.audio.reactive` or `samples === null`, and guard audio/upload calls inside `try/catch`. `ANALYSER_CONFIG` lives in `src/audio-analysis.js` so `extension/page-bridge.js` does not bundle unused `src/audio-capture.js`.
+- **DSP Timing & Bundle Hygiene**: `AvatarEngine` and `src/pwa/index.html` pass `rawDt` (not `reducedMotion`-scaled `dt`) into `analyzer.update()`, skip `audioReader()` / texture upload and reset `analyzer` when `!settings.audio.reactive` or `samples === null`, and guard audio/upload calls inside `try/catch`. `ANALYSER_CONFIG` lives in `src/audio-analysis.js` so `extension/page-bridge.js` does not bundle unused `src/audio-capture.js`.
 - **Observability**: `AvatarBridgeStatus` exposes accurate `audioReactiveRunning`, `audioContextState`, and `lastAudioError`; the popup offers a physical `audio.deviceId` selector and live input level meter.
 
 ### Live-Feed Pause / Freeze ("Dropped Connection" Mode)
@@ -263,11 +263,11 @@ These invariants distill the findings from the camera, sound, controls, and on/o
 
 ### Accessibility (WCAG 2.2 AA)
 - **Screen Readers**: Semantic landmarks, skip link, WAI-ARIA `tablist`/`tab`/`tabpanel`, `aria-pressed` toggles, dynamic `aria-valuetext`, `role="alert"` errors, polite live announcements.
-- **Speech Recognition**: Visible labels match accessible names (WCAG 2.5.3), inactive panels use native `hidden`, toggleable single-key shortcuts (`index.html`).
+- **Speech Recognition**: Visible labels match accessible names (WCAG 2.5.3), inactive panels use native `hidden`, toggleable single-key shortcuts (`src/pwa/index.html`).
 - **Magnifiers, Contrast & Motion**: Fluid reflow layout, relative `rem` units, ≥ 24×24px targets, > 10:1 primary text contrast, `#fde047` `:focus-visible` outlines, `@media (forced-colors: active)` support, Pause/Resume, and Reduce Motion.
 
 ### Build, Run & Verification Commands
-Generated build outputs (`extension/lib/`, `extension/page-bridge.js`, `extension/icons/`, `icons/`, `dist/`, `safari/`, `store/assets/`) are gitignored and not committed. Run `./build.sh` once after cloning before running tests or loading `extension/` unpacked.
+Generated build outputs (`extension/lib/`, `extension/page-bridge.js`, `extension/icons/`, `src/pwa/icons/`, `dist/`, `safari/`, `store/assets/`) are gitignored and not committed. Run `./build.sh` once after cloning before running tests or loading `extension/` unpacked.
 
 ```bash
 # Run standalone web app locally (http://localhost:8123/)
@@ -276,7 +276,7 @@ Generated build outputs (`extension/lib/`, `extension/page-bridge.js`, `extensio
 # Build offline PWA and all extension targets
 ./build.sh
 
-# Build offline PWA bundle only (icons/, dist/pwa/ with stamped dist/pwa/sw.js)
+# Build offline PWA bundle only (src/pwa/icons/, dist/pwa/ with stamped dist/pwa/sw.js)
 ./build-pwa.sh
 
 # Build browser extension targets (cws, firefox, safari)
@@ -286,7 +286,7 @@ Generated build outputs (`extension/lib/`, `extension/page-bridge.js`, `extensio
 ./build-extension.sh firefox --lint   # Firefox 140+ .xpi + audit (+ optional web-ext lint)
 ./build-extension.sh safari           # Safari bundle + Xcode project (add --no-xcode or --safari-app)
 
-# Format, lint, type-check, and run all 37 Deno test suites
+# Format, lint, type-check, and run all 38 Deno test suites
 ./format.sh --check
 deno lint
 ./test.sh --check                     # Runs deno check + deno test --allow-read
@@ -296,8 +296,8 @@ deno lint
 ```
 
 ### Release Verification Checklist
-1. **Automated Gates**: `./format.sh --check`, `deno lint`, `deno check`, and all 37 Deno test suites (`./test.sh`) pass with 0 failures (matching macOS `.github/workflows/pr-checks.yml`); `auditExtensionForCws` (including broad static match rejection) and `auditExtensionForFirefox` pass with SHA-256 checksums matching `release-manifest.json`.
-2. **Isolation & Bundle Hygiene**: `extension/page-bridge.js` excludes `src/llm/*` and `src/audio-capture.js`; API keys and custom call sites never appear in `storage.sync` or exported JSON; root `sw.js` stays unchanged by builds; `dist/` outputs exclude `tests/`, `.git/`, and `.DS_Store`.
+1. **Automated Gates**: `./format.sh --check`, `deno lint`, `deno check`, and all 38 Deno test suites (`./test.sh`) pass with 0 failures (matching macOS `.github/workflows/pr-checks.yml`); `auditExtensionForCws` (including broad static match rejection) and `auditExtensionForFirefox` pass with SHA-256 checksums matching `release-manifest.json`.
+2. **Isolation & Bundle Hygiene**: `extension/page-bridge.js` excludes `src/llm/*` and `src/audio-capture.js`; API keys and custom call sites never appear in `storage.sync` or exported JSON; tracked `src/pwa/sw.js` stays unchanged by builds; `dist/` outputs exclude `tests/`, `.git/`, and `.DS_Store`.
 3. **Live Browser Checks (Chrome, Firefox, Safari)**:
    - Built-in 13 call-site patterns plus on-demand **Enable on `<host>`** → **Reload Tab** and **Setup & Privacy → Custom Call Sites** removal/revocation.
    - Replace Default Camera and Virtual Device Only modes on HTTPS WebRTC call pages (plus `http://localhost`).

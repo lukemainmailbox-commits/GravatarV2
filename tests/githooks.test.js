@@ -6,7 +6,7 @@ const SETUP_HOOKS_URL = new URL("setup-hooks.sh", ROOT_URL);
 const PR_CHECKS_URL = new URL(".github/workflows/pr-checks.yml", ROOT_URL);
 const PR_TEMPLATE_URL = new URL(".github/PULL_REQUEST_TEMPLATE.md", ROOT_URL);
 const TYPECHECK_CMD =
-  "deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js";
+  "deno check src/*.js src/pwa/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js";
 
 Deno.test("pre-push hook exists, is executable, and uses bash strict mode", async () => {
   const stat = await Deno.stat(PRE_PUSH_URL);

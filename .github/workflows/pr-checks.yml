@@ -35,7 +35,7 @@ jobs:
         run: ./build.sh
 
       - name: Type-check source and build modules
-        run: deno check src/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js
+        run: deno check src/*.js src/pwa/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js
 
       - name: Run test suite
         run: deno test --allow-read

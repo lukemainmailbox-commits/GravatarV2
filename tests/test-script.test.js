@@ -28,7 +28,7 @@ Deno.test("test.sh runs deno test --allow-read from repo root and supports --che
   assert.match(script, /cd "\$ROOT_DIR"/, "test.sh must run from repo root");
   assert.match(
     script,
-    /deno check src\/\*\.js src\/shaders\/\*\.js src\/llm\/\*\.js src\/extension\/\*\.js scripts\/\*\.js/,
+    /deno check src\/\*\.js src\/pwa\/\*\.js src\/shaders\/\*\.js src\/llm\/\*\.js src\/extension\/\*\.js scripts\/\*\.js/,
     "test.sh --check must type-check src/ and scripts/ modules",
   );
   assert.match(
@@ -74,7 +74,7 @@ Deno.test("test.sh stops with a build hint when generated extension files are mi
   );
   assert.match(
     script,
-    /! -f "\$ROOT_DIR\/icons\/icon-192\.png" \]\]/,
+    /! -f "\$ROOT_DIR\/src\/pwa\/icons\/icon-192\.png" \]\]/,
     "test.sh must check for generated PWA icons",
   );
   assert.match(

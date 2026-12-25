@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createPwaController } from "../src/pwa-register.js";
+import { createPwaController } from "../src/pwa/pwa-register.js";
 
 function createEventTarget() {
   const listeners = new Map();
