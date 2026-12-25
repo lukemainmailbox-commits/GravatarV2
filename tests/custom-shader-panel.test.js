@@ -1385,3 +1385,250 @@ Deno.test("createCustomShaderPanel resetGlslBtn clears metadata and invokes onSh
 
   env.panel.destroy();
 });
+
+Deno.test("createDirectLlmRunner forwards onStageChange across generate, INVALID_GLSL retry, and repair", async () => {
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}";
+  const brief = "Geometric cyan fox emblem with smooth breathing rim glow.";
+  const callStages = [];
+  const ctorStages = [];
+  let genCalls = 0;
+
+  const runner = createDirectLlmRunner({
+    getConfig: () => ({ provider: "openai", apiKey: "sk-test" }),
+    onStageChange: (stage) => ctorStages.push(stage),
+    async generateShaderFn(params) {
+      genCalls++;
+      if (genCalls === 1) {
+        params.onStageChange?.("refining");
+        params.onStageChange?.("sleeping");
+        params.onStageChange?.("generating");
+        return {
+          ok: false,
+          code: "INVALID_GLSL",
+          error: "Missing fragColor",
+          rawGlsl: "#version 300 es\nvoid main(){}",
+          refinedPrompt: brief,
+        };
+      }
+      params.onStageChange?.("sleeping");
+      params.onStageChange?.("repairing");
+      return { ok: true, glsl: validGlsl, rawText: validGlsl, refinedPrompt: params.refinedPrompt };
+    },
+  });
+
+  const genRes = await runner.generate({
+    prompt: "Neon fox",
+    onStageChange: (stage) => callStages.push(stage),
+  });
+  assert.equal(genRes.ok, true);
+  assert.deepEqual(callStages, ["refining", "sleeping", "generating", "sleeping", "repairing"]);
+  assert.deepEqual(ctorStages, []);
+
+  // Call-level onStageChange on repair()
+  const repairStages = [];
+  await runner.repair({
+    prompt: "Neon fox",
+    brokenGlsl: "#version 300 es\nvoid main(){}",
+    compilerError: "syntax error",
+    attempt: 1,
+    refinedPrompt: brief,
+    onStageChange: (stage) => repairStages.push(stage),
+  });
+  assert.deepEqual(repairStages, ["sleeping", "repairing"]);
+  assert.deepEqual(ctorStages, []);
+
+  // Constructor-level fallback for both generate retry and repair
+  let fallbackCalls = 0;
+  const fallbackRunner = createDirectLlmRunner({
+    getConfig: () => ({ provider: "openai", apiKey: "sk-test" }),
+    onStageChange: (stage) => ctorStages.push(stage),
+    async generateShaderFn(params) {
+      fallbackCalls++;
+      if (fallbackCalls === 1) {
+        params.onStageChange?.("refining");
+        return {
+          ok: false,
+          code: "INVALID_GLSL",
+          error: "bad",
+          rawGlsl: "void main(){}",
+          refinedPrompt: brief,
+        };
+      }
+      params.onStageChange?.("sleeping");
+      params.onStageChange?.("repairing");
+      return { ok: true, glsl: validGlsl, rawText: validGlsl, refinedPrompt: params.refinedPrompt };
+    },
+  });
+  await fallbackRunner.generate({ prompt: "Neon fox" });
+  await fallbackRunner.repair({
+    prompt: "Neon fox",
+    brokenGlsl: "void main(){}",
+    compilerError: "bad",
+    attempt: 1,
+    refinedPrompt: brief,
+  });
+  assert.deepEqual(ctorStages, ["refining", "sleeping", "repairing", "sleeping", "repairing"]);
+});
+
+Deno.test("createCustomShaderPanel treats sleeping as busy, guards double-click, cancels, protects repair child IDs, and handles reopen mid-sleep", async () => {
+  const brokenGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=badVar;}";
+  const fixedGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.4,0.8,0.9,1.0);}";
+
+  // 1. UI state, double-click guard, and cancel while sleeping
+  {
+    let generateCalls = 0;
+    let cancelCalls = 0;
+    const env = createPanelEnv({
+      initialRecord: {
+        glsl: fixedGlsl,
+        previousGlsl: fixedGlsl,
+        prompt: "Fox",
+        title: "Fox",
+        updatedAt: 1,
+        status: "ready",
+      },
+      initialGenState: {
+        status: "sleeping",
+        requestId: "req-sleep-1",
+        attempt: 1,
+        error: "",
+        candidateGlsl: "",
+        prompt: "Fox",
+      },
+      async requestGenerate() {
+        generateCalls++;
+        return { ok: true, glsl: fixedGlsl };
+      },
+      async requestCancel() {
+        cancelCalls++;
+        return { ok: true };
+      },
+    });
+
+    assert.equal(env.elements.generateBtn.disabled, true);
+    assert.equal(env.elements.generateBtn.textContent, "Sleeping...");
+    assert.equal(env.elements.genStatusEl.textContent, "Sleeping...");
+    assert.equal(env.elements.cancelBtn.hidden, false);
+    assert.equal(env.elements.revertBtn.hidden, true);
+
+    env.elements.promptEl.value = "Neon fox";
+    await env.elements.promptEl.dispatchEvent("input");
+    await env.elements.generateBtn.dispatchEvent("click");
+    assert.equal(generateCalls, 0);
+
+    await env.elements.cancelBtn.dispatchEvent("click");
+    assert.equal(cancelCalls, 1);
+    assert.equal(env.getStoredGen().status, "idle");
+    assert.equal(env.elements.generateBtn.disabled, false);
+    assert.equal(env.elements.cancelBtn.hidden, true);
+    env.panel.destroy();
+  }
+
+  // 2. Repair child requestId (<req>-r1) updates UI without superseding parent compileAndPromoteCandidate
+  {
+    let resolveRepair = null;
+    const env = createPanelEnv({
+      compileShader(src) {
+        if (src.includes("badVar")) return { ok: false, error: "undeclared badVar" };
+        return { ok: true, error: null };
+      },
+      requestRepair({ requestId }) {
+        assert.equal(requestId, "req-1-r1");
+        return new Promise((resolve) => {
+          resolveRepair = resolve;
+        });
+      },
+    });
+
+    const promotePromise = env.panel.compileAndPromoteCandidate(brokenGlsl, "Fox", "req-1", 0);
+    await Promise.resolve();
+
+    env.panel.setGenState({
+      status: "sleeping",
+      requestId: "req-1-r1",
+      attempt: 1,
+      error: "",
+      candidateGlsl: "",
+      prompt: "Fox",
+    });
+    env.panel.syncUI();
+    assert.equal(env.elements.genStatusEl.textContent, "Sleeping...");
+    assert.equal(env.elements.generateBtn.textContent, "Sleeping...");
+
+    env.panel.setGenState({
+      status: "repairing",
+      requestId: "req-1-r1",
+      attempt: 1,
+      error: "",
+      candidateGlsl: "",
+      prompt: "Fox",
+    });
+    env.panel.syncUI();
+    assert.equal(env.elements.genStatusEl.textContent, "Repairing GLSL compile errors...");
+
+    resolveRepair({ ok: true, glsl: fixedGlsl });
+    const res = await promotePromise;
+    assert.equal(res.ok, true);
+    assert.equal(env.getStoredRecord().glsl, fixedGlsl);
+    env.panel.destroy();
+  }
+
+  // 3. Popup reopen mid-sleep tracks activeRequestId from both initialGenState and setGenState
+  {
+    const reopenInit = createPanelEnv({
+      initialGenState: {
+        status: "sleeping",
+        requestId: "req-bg-1",
+        attempt: 1,
+        error: "",
+        candidateGlsl: "",
+        prompt: "Fox",
+      },
+    });
+    const staleRes = await reopenInit.panel.compileAndPromoteCandidate(
+      fixedGlsl,
+      "Old",
+      "req-other",
+      0,
+    );
+    assert.equal(staleRes.ok, false);
+    const okRes = await reopenInit.panel.compileAndPromoteCandidate(
+      fixedGlsl,
+      "Fox",
+      "req-bg-1",
+      0,
+    );
+    assert.equal(okRes.ok, true);
+    assert.equal(reopenInit.getStoredRecord().glsl, fixedGlsl);
+    reopenInit.panel.destroy();
+
+    const reopenUpdate = createPanelEnv();
+    reopenUpdate.panel.setGenState({
+      status: "sleeping",
+      requestId: "req-bg-2",
+      attempt: 1,
+      error: "",
+      candidateGlsl: "",
+      prompt: "Fox",
+    });
+    const staleRes2 = await reopenUpdate.panel.compileAndPromoteCandidate(
+      fixedGlsl,
+      "Old",
+      "req-other",
+      0,
+    );
+    assert.equal(staleRes2.ok, false);
+    const okRes2 = await reopenUpdate.panel.compileAndPromoteCandidate(
+      fixedGlsl,
+      "Fox",
+      "req-bg-2",
+      0,
+    );
+    assert.equal(okRes2.ok, true);
+    assert.equal(reopenUpdate.getStoredRecord().glsl, fixedGlsl);
+    reopenUpdate.panel.destroy();
+  }
+});

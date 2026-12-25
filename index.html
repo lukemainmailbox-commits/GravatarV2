@@ -1202,6 +1202,20 @@
       prompt: "",
     };
 
+    function applyPwaStage(stage) {
+      const current = customPanel.getGenState();
+      if (
+        current.status === "refining" ||
+        current.status === "sleeping" ||
+        current.status === "generating" ||
+        current.status === "repairing"
+      ) {
+        customGenState = { ...current, status: stage };
+        customPanel.setGenState(customGenState);
+        customPanel.syncUI();
+      }
+    }
+
     customPanel = createCustomShaderPanel({
       doc: document,
       elements: {
@@ -1231,14 +1245,7 @@
       requestGenerate: async ({ prompt }) => {
         const res = await llmRunner.generate({
           prompt,
-          onStageChange: (stage) => {
-            const current = customPanel.getGenState();
-            if (current.status === "refining" || current.status === "generating") {
-              customGenState = { ...current, status: stage };
-              customPanel.setGenState(customGenState);
-              customPanel.syncUI();
-            }
-          },
+          onStageChange: applyPwaStage,
         });
         llmForm.syncUsage(getSessionLlmUsage());
         return res;
@@ -1250,6 +1257,7 @@
           compilerError,
           attempt,
           refinedPrompt,
+          onStageChange: applyPwaStage,
         });
         llmForm.syncUsage(getSessionLlmUsage());
         return res;

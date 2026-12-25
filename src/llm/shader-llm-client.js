@@ -66,7 +66,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
 /**
  * Inter-request pacing handle enforcing a minimum cooldown after each response.
  * @typedef {Object} LlmRequestPacer
- * @property {(signal?: AbortSignal | null) => Promise<boolean>} waitBeforeRequest - Waits until the cooldown elapses; returns false if aborted.
+ * @property {(signal?: AbortSignal | null, onWaitStart?: ((remainingMs: number) => void) | null) => Promise<boolean>} waitBeforeRequest - Waits until the cooldown elapses; returns false if aborted.
  * @property {() => void} markResponseReceived - Records the timestamp when a response finishes arriving.
  * @property {() => void} reset - Clears the stored last-response timestamp.
  */
@@ -118,6 +118,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @typedef {Object} RefineShaderPromptParams
  * @property {unknown} config - Raw or sanitized LLM provider configuration.
  * @property {string} prompt - User avatar description to refine.
+ * @property {((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null} [onStageChange=null] - Optional stage transition callback.
  * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
@@ -141,7 +142,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {ShaderRepairContext | null} [repairContext=null] - Optional error context for repair mode.
  * @property {string} [refinedPrompt=""] - Optional pre-refined brief forwarded into repair mode.
  * @property {boolean} [skipRefinement=false] - Skip Stage 1 prompt refinement when true.
- * @property {((stage: "refining" | "generating") => void) | null} [onStageChange=null] - Optional stage transition callback.
+ * @property {((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null} [onStageChange=null] - Optional stage transition callback.
  * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
@@ -593,15 +594,16 @@ export function createLlmRequestPacer(options = {}) {
   const pauseMs = typeof options?.minPauseMs === "number" && Number.isFinite(options.minPauseMs)
     ? Math.max(0, options.minPauseMs)
     : MIN_LLM_REQUEST_PAUSE_MS;
-  const nowFn = typeof options?.nowFn === "function" ? options.nowFn : Date.now;
+  const nowFn = typeof options?.nowFn === "function" ? options.nowFn : () => Date.now();
   const sleepFn = typeof options?.sleepFn === "function" ? options.sleepFn : defaultSleep;
   /** @type {number | null} */
   let lastResponseAt = null;
 
-  async function waitBeforeRequest(signal = null) {
+  async function waitBeforeRequest(signal = null, onWaitStart = null) {
     if (signal?.aborted) return false;
     if (pauseMs <= 0) return true;
 
+    let notifiedWait = false;
     while (lastResponseAt !== null) {
       const beforeWait = nowFn();
       if (beforeWait < lastResponseAt) {
@@ -611,6 +613,12 @@ export function createLlmRequestPacer(options = {}) {
       const elapsed = beforeWait - observedResponseAt;
       const remaining = pauseMs - elapsed;
       if (remaining <= 0) break;
+
+      if (!notifiedWait) {
+        notifiedWait = true;
+        if (typeof onWaitStart === "function") onWaitStart(remaining);
+        if (signal?.aborted) return false;
+      }
 
       await sleepFn(remaining, signal);
       if (signal?.aborted) return false;
@@ -931,6 +939,8 @@ async function executeLlmRequest({
   thinkingLevel = undefined,
   usageTracker = defaultSessionUsageTracker,
   requestPacer = defaultRequestPacer,
+  onWaitStart = null,
+  onRequestStart = null,
 }) {
   if (typeof fetchFn !== "function") {
     return { ok: false, code: "NETWORK", error: "fetch API is unavailable." };
@@ -962,10 +972,12 @@ async function executeLlmRequest({
     return { ok: false, code: "ABORTED", error: "Generation cancelled." };
   }
 
-  const canProceed = await pacer.waitBeforeRequest(signal);
+  const canProceed = await pacer.waitBeforeRequest(signal, onWaitStart);
   if (!canProceed || signal?.aborted) {
     return { ok: false, code: "ABORTED", error: "Generation cancelled." };
   }
+
+  if (typeof onRequestStart === "function") onRequestStart();
 
   const controller = new AbortController();
   let timedOut = false;
@@ -1113,6 +1125,7 @@ async function executeLlmRequest({
 export async function refineShaderPrompt({
   config,
   prompt,
+  onStageChange = null,
   signal = null,
   fetchFn = globalThis.fetch,
   timeoutMs = 45000,
@@ -1140,6 +1153,8 @@ export async function refineShaderPrompt({
     thinkingLevel: isGemini ? "LOW" : undefined,
     usageTracker,
     requestPacer,
+    onWaitStart: () => onStageChange?.("sleeping"),
+    onRequestStart: () => onStageChange?.("refining"),
   });
 
   if (!response.ok) {
@@ -1189,10 +1204,10 @@ export async function generateShader({
   let effectiveRefinedPrompt = sanitizeRefinedPrompt(refinedPrompt);
 
   if (!repairContext && !skipRefinement) {
-    onStageChange?.("refining");
     const refineRes = await refineShaderPrompt({
       config,
       prompt: safePrompt,
+      onStageChange,
       signal,
       fetchFn,
       timeoutMs,
@@ -1214,9 +1229,7 @@ export async function generateShader({
     }
   }
 
-  if (!repairContext) {
-    onStageChange?.("generating");
-  }
+  const requestStage = repairContext ? "repairing" : "generating";
 
   const messages = repairContext
     ? buildRepairMessages({
@@ -1239,6 +1252,8 @@ export async function generateShader({
     thinkingLevel: isGemini ? "MEDIUM" : undefined,
     usageTracker,
     requestPacer,
+    onWaitStart: () => onStageChange?.("sleeping"),
+    onRequestStart: () => onStageChange?.(requestStage),
   });
 
   if (!response.ok) {

@@ -1975,3 +1975,62 @@ Deno.test("popup #site-access-bar enables unlisted HTTPS sites synchronously, sw
     env.win.dispatchEvent("pagehide");
   }
 });
+
+Deno.test("Popup displays sleeping status on init and transitions refining -> sleeping -> generating via storage.onChanged", async () => {
+  const env = createPopupEnv({
+    initialLocal: {
+      [LLM_CONFIG_STORAGE_KEY]: { provider: "openai", apiKey: "sk-test" },
+      [CUSTOM_GEN_STATE_KEY]: {
+        status: "sleeping",
+        requestId: "req-sleep-1",
+        attempt: 1,
+        error: "",
+        candidateGlsl: "",
+        prompt: "Fox",
+        updatedAt: 10,
+      },
+    },
+  });
+
+  await env.ctrl.init();
+  assert.equal(env.elements.get("custom-gen-status").textContent, "Sleeping...");
+  assert.equal(env.elements.get("custom-generate-btn").textContent, "Sleeping...");
+  assert.equal(env.elements.get("custom-generate-btn").disabled, true);
+  assert.equal(env.elements.get("custom-cancel-btn").hidden, false);
+
+  const emitGenState = (status) => {
+    env.triggerStorageChange({
+      [CUSTOM_GEN_STATE_KEY]: {
+        newValue: {
+          status,
+          requestId: "req-sleep-2",
+          attempt: 1,
+          error: "",
+          candidateGlsl: "",
+          prompt: "Fox",
+          updatedAt: 20,
+        },
+      },
+    });
+  };
+
+  emitGenState("refining");
+  assert.equal(
+    env.elements.get("custom-gen-status").textContent,
+    "Refining avatar prompt for GLSL...",
+  );
+  assert.equal(env.elements.get("custom-generate-btn").textContent, "Refining...");
+
+  emitGenState("sleeping");
+  assert.equal(env.elements.get("custom-gen-status").textContent, "Sleeping...");
+  assert.equal(env.elements.get("custom-generate-btn").textContent, "Sleeping...");
+
+  emitGenState("generating");
+  assert.equal(
+    env.elements.get("custom-gen-status").textContent,
+    "Generating GLSL shader via LLM...",
+  );
+  assert.equal(env.elements.get("custom-generate-btn").textContent, "Generating...");
+
+  env.win.dispatchEvent("pagehide");
+});

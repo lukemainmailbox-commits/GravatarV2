@@ -101,7 +101,7 @@ async function handleGenerateOrRepair(message, isRepair) {
       config,
       prompt,
       refinedPrompt: isRepair ? incomingRefinedPrompt : "",
-      onStageChange: isRepair ? null : persistStage,
+      onStageChange: persistStage,
       repairContext: isRepair
         ? {
           brokenGlsl: String(message.brokenGlsl ?? ""),
@@ -137,6 +137,7 @@ async function handleGenerateOrRepair(message, isRepair) {
         config,
         prompt,
         refinedPrompt: effectiveRefinedPrompt,
+        onStageChange: persistStage,
         repairContext: {
           brokenGlsl: result.rawGlsl,
           compilerError: result.error,
@@ -144,6 +145,7 @@ async function handleGenerateOrRepair(message, isRepair) {
         },
         signal: controller.signal,
       });
+      await stageSaveChain;
       if (typeof result.refinedPrompt === "string" && result.refinedPrompt) {
         effectiveRefinedPrompt = result.refinedPrompt;
       }

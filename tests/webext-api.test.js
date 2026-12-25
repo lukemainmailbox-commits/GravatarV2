@@ -471,6 +471,44 @@ Deno.test("custom GLSL and LLM credentials stay strictly in storage.local (never
   });
   assert.equal(refining.status, "refining");
   assert.equal(refining.requestId, "req-2");
+
+  const sleeping = sanitizeCustomGenState({
+    status: "sleeping",
+    requestId: "req-sleep",
+    prompt: "Fox",
+  });
+  assert.equal(sleeping.status, "sleeping");
+  assert.equal(sleeping.requestId, "req-sleep");
+
+  await saveCustomGenState({ status: "sleeping", requestId: "req-sleep", prompt: "Fox" }, root);
+  assert.equal(sessionMem.get(CUSTOM_GEN_STATE_KEY).status, "sleeping");
+  assert.equal((await loadCustomGenState(root)).status, "sleeping");
+  assert.equal((await loadCustomGenState(root)).requestId, "req-sleep");
+
+  // Local storage fallback preserves "sleeping" when storage.session is absent
+  const localOnlyMem = new Map();
+  const localOnlyRoot = {
+    chrome: {
+      storage: {
+        local: {
+          async get(key) {
+            return localOnlyMem.has(key) ? { [key]: localOnlyMem.get(key) } : {};
+          },
+          async set(obj) {
+            for (const [k, v] of Object.entries(obj)) localOnlyMem.set(k, v);
+          },
+        },
+      },
+    },
+  };
+  await saveCustomGenState(
+    { status: "sleeping", requestId: "req-sleep-local", prompt: "Fox" },
+    localOnlyRoot,
+  );
+  assert.equal(localOnlyMem.get(CUSTOM_GEN_STATE_KEY).status, "sleeping");
+  assert.equal((await loadCustomGenState(localOnlyRoot)).status, "sleeping");
+  assert.equal((await loadCustomGenState(localOnlyRoot)).requestId, "req-sleep-local");
+
   assert.equal(sanitizeCustomGenState({ status: "unknown" }).status, "idle");
 });
 
