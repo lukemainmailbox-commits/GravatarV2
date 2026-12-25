@@ -137,13 +137,17 @@ Deno.test("SPT-2: PROMPT_REFINEMENT_SYSTEM_PROMPT and buildRefinementMessages", 
     PROMPT_REFINEMENT_SYSTEM_PROMPT,
     /symmetric,\s*head-radius-relative facial SDFs/i,
   );
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /eyes,\s*nose,\s*mouth,\s*ears/i);
+  assert.match(
+    PROMPT_REFINEMENT_SYSTEM_PROMPT,
+    /both eyes,\s*nose,\s*mouth,\s*both ears anchored to the head/i,
+  );
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /never omit ears/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /snout,\s*brows,\s*whiskers,\s*or horns/i);
   assert.match(
     PROMPT_REFINEMENT_SYSTEM_PROMPT,
-    /animate them clearly when speaking \(talking mouth,\s*expressive eyes\/brows\/ears\/whiskers\)/i,
+    /stark contrast \(dark cavities\/outlines \+ bright emissive eyes\/accents\)/i,
   );
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /animate them clearly when speaking/i);
   assert.match(
     PROMPT_REFINEMENT_SYSTEM_PROMPT,
     /animal\/mammal heads front-facing and non-revolving/i,
@@ -202,8 +206,8 @@ Deno.test("SPT-2: PROMPT_REFINEMENT_SYSTEM_PROMPT and buildRefinementMessages", 
 
 Deno.test("SPT-3: SHADER_SYSTEM_PROMPT core GLSL ES 3.00, uniform allowlist, forbidden list, and GPU/math safety", () => {
   assert.ok(
-    SHADER_SYSTEM_PROMPT.length < 5900,
-    `SHADER_SYSTEM_PROMPT exceeds 5900 chars (${SHADER_SYSTEM_PROMPT.length})`,
+    SHADER_SYSTEM_PROMPT.length < 6500,
+    `SHADER_SYSTEM_PROMPT exceeds 6500 chars (${SHADER_SYSTEM_PROMPT.length})`,
   );
   assert.ok(
     SHADER_SYSTEM_PROMPT.startsWith(`${BASIC_SHADER_SYSTEM_PROMPT}\n\n`),
@@ -370,21 +374,42 @@ Deno.test("SPT-3: SHADER_SYSTEM_PROMPT visuals, framing, color, motion, audio, p
   assert.match(SHADER_SYSTEM_PROMPT, /talking mouth motion with `voice`/i);
   assert.equal(/animal\/mammal\/character SDFs:\s*drive mouth/i.test(SHADER_SYSTEM_PROMPT), false);
   assert.match(SHADER_SYSTEM_PROMPT, /Facial SDFs \(ONLY if face\/character\/animal requested\)/i);
-  assert.match(SHADER_SYSTEM_PROMPT, /head center `c` and radius `R`/);
-  assert.match(SHADER_SYSTEM_PROMPT, /mirror paired features via `abs\(p\.x\)`/);
-  assert.match(SHADER_SYSTEM_PROMPT, /derive all positions\/sizes from `R`/);
-  assert.match(SHADER_SYSTEM_PROMPT, /eyes \(±0\.32\*R,\s*\+0\.12\*R,\s*r≈0\.10\*R\)/);
-  assert.match(SHADER_SYSTEM_PROMPT, /brows \(\+0\.26\*R\)/);
-  assert.match(SHADER_SYSTEM_PROMPT, /nose \(0,\s*-0\.06\*R\)/);
+  assert.match(SHADER_SYSTEM_PROMPT, /head center `c`, radius `R`/);
   assert.match(
     SHADER_SYSTEM_PROMPT,
-    /mouth \(0,\s*-0\.34\*R,\s*w≈0\.34\*R,\s*open height driven by `voice`\)/,
+    /mirrored coords `q = vec2\(abs\(p\.x\), p\.y\)` \(3D: `vec3\(abs\(p\.x\), p\.yz\)`\)/,
   );
-  assert.match(SHADER_SYSTEM_PROMPT, /ears on head rim \(±0\.85\*R\.\.1\.0\*R\)/);
+  assert.match(SHADER_SYSTEM_PROMPT, /Use `q` for ALL paired features/);
+  assert.match(SHADER_SYSTEM_PROMPT, /eyes at `q - vec2\(0\.32, 0\.12\)\*R` \(r≈0\.10\*R\)/);
+  assert.match(SHADER_SYSTEM_PROMPT, /brows at `\+0\.26\*R`/);
   assert.match(
     SHADER_SYSTEM_PROMPT,
-    /seat features on the front surface \(z ≈ \+0\.85\*R\.\.1\.0\*R\)/,
+    /ears anchored to head rim \(`q - vec2\(0\.65, 0\.72\)\*R` for top\/animal ears or `vec2\(0\.95, 0\.05\)\*R` for side ears, unioned with head\)/,
   );
+  assert.match(SHADER_SYSTEM_PROMPT, /centered nose `\(0, -0\.06\*R\)`/);
+  assert.match(
+    SHADER_SYSTEM_PROMPT,
+    /talking mouth `\(0, -0\.34\*R, w≈0\.34\*R, height driven by voice\)`/,
+  );
+  assert.match(
+    SHADER_SYSTEM_PROMPT,
+    /seat features on the front surface \(`z ≈ \+0\.85\*R\.\.1\.0\*R`\)/,
+  );
+  assert.match(SHADER_SYSTEM_PROMPT, /Facial Contrast \(CRITICAL\)/);
+  assert.match(
+    SHADER_SYSTEM_PROMPT,
+    /NEVER blend facial feature colors into the head with `smin` or faint `mix\(\)`/,
+  );
+  assert.match(
+    SHADER_SYSTEM_PROMPT,
+    /separate material IDs \(3D\) or crisp `smoothstep` overlays \(2D\)/,
+  );
+  assert.match(
+    SHADER_SYSTEM_PROMPT,
+    /stark luminance contrast \(>= 0\.5 luma gap from the head\)/,
+  );
+  assert.match(SHADER_SYSTEM_PROMPT, /`<= 0\.12` luma/);
+  assert.match(SHADER_SYSTEM_PROMPT, /`>= 0\.85` luma/);
   assert.match(SHADER_SYSTEM_PROMPT, /otherwise add ZERO facial features/i);
   assert.equal(/even if unmentioned/i.test(SHADER_SYSTEM_PROMPT), false);
   assert.match(SHADER_SYSTEM_PROMPT, /bold silhouettes/i);
@@ -638,12 +663,12 @@ Deno.test("SPT-5: Combined Stage 1 + Stage 2 boilerplate budget and STARTER_AVAT
     generationOverhead;
 
   assert.ok(
-    combinedDetailed < 8000,
-    `Combined Stage 1 + Stage 2 (detailed) fixed boilerplate exceeds 8000 chars (${combinedDetailed})`,
+    combinedDetailed < 8600,
+    `Combined Stage 1 + Stage 2 (detailed) fixed boilerplate exceeds 8600 chars (${combinedDetailed})`,
   );
   assert.ok(
-    combinedBasic < 5200,
-    `Combined Stage 1 + Stage 2 (basic) fixed boilerplate exceeds 5200 chars (${combinedBasic})`,
+    combinedBasic < 5800,
+    `Combined Stage 1 + Stage 2 (basic) fixed boilerplate exceeds 5800 chars (${combinedBasic})`,
   );
 
   assert.equal(Object.isFrozen(STARTER_AVATAR_PROMPTS), true);
@@ -667,8 +692,8 @@ Deno.test("SPT-6: GENERATION_PROMPT_MODES, sanitizeGenerationPromptMode, and BAS
   }
 
   assert.ok(
-    BASIC_SHADER_SYSTEM_PROMPT.length < 3000,
-    `BASIC_SHADER_SYSTEM_PROMPT exceeds 3000 chars (${BASIC_SHADER_SYSTEM_PROMPT.length})`,
+    BASIC_SHADER_SYSTEM_PROMPT.length < 3600,
+    `BASIC_SHADER_SYSTEM_PROMPT exceeds 3600 chars (${BASIC_SHADER_SYSTEM_PROMPT.length})`,
   );
   assert.match(BASIC_SHADER_SYSTEM_PROMPT, /Step 2/i);
   assert.match(BASIC_SHADER_SYSTEM_PROMPT, /WebGL2 \(GLSL ES 3\.00\)/);
@@ -698,6 +723,7 @@ Deno.test("SPT-6: GENERATION_PROMPT_MODES, sanitizeGenerationPromptMode, and BAS
     BASIC_SHADER_SYSTEM_PROMPT,
     /Facial SDFs \(ONLY if face\/character\/animal requested\)/i,
   );
+  assert.match(BASIC_SHADER_SYSTEM_PROMPT, /Facial Contrast \(CRITICAL\)/);
   assert.ok(BASIC_SHADER_SYSTEM_PROMPT.includes(String(MAX_CUSTOM_GLSL_BYTES)));
   assert.match(BASIC_SHADER_SYSTEM_PROMPT, /balanced delimiters/i);
   assert.match(BASIC_SHADER_SYSTEM_PROMPT, /no unclosed \/\*/i);
