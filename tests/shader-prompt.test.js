@@ -130,12 +130,18 @@ Deno.test("SPT-2: PROMPT_REFINEMENT_SYSTEM_PROMPT and buildRefinementMessages", 
   );
   assert.equal(/animal\/mammal 2D\/3D SDFs/i.test(PROMPT_REFINEMENT_SYSTEM_PROMPT), false);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /facial feature SDFs/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /for any animal\/mammal\/character/i);
+  assert.match(
+    PROMPT_REFINEMENT_SYSTEM_PROMPT,
+    /ONLY when the user explicitly asks for an animal\/mammal\/character\/face/i,
+  );
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /do NOT add faces or facial features/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /full complete facial features/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /SDFs must be proportional to the head and each other/i);
+  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /never omit ears/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /eyes,\s*nose,\s*mouth/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /brows,\s*ears,\s*snout\/beak/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /jaw\/cheeks,\s*whiskers\/horns as fitting/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /even if unmentioned/i);
+  assert.equal(/even if unmentioned/i.test(PROMPT_REFINEMENT_SYSTEM_PROMPT), false);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /high contrast/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /clearly visible/i);
 
@@ -342,7 +348,7 @@ Deno.test("SPT-3: SHADER_SYSTEM_PROMPT visuals, framing, color, motion, audio, p
   assert.match(SHADER_SYSTEM_PROMPT, /Live Mic Silent.*standby glow/i);
   assert.match(SHADER_SYSTEM_PROMPT, /Speaking.*clamped/i);
 
-  assert.match(SHADER_SYSTEM_PROMPT, /animal\/mammal head masks.*front-facing/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /user-requested animal\/mammal head masks.*front-facing/i);
   assert.match(SHADER_SYSTEM_PROMPT, /non-revolving/i);
   assert.match(SHADER_SYSTEM_PROMPT, /ignore u_angles\.x yaw/i);
   assert.match(SHADER_SYSTEM_PROMPT, /ALWAYS audio-reactive/i);
@@ -361,12 +367,18 @@ Deno.test("SPT-3: SHADER_SYSTEM_PROMPT visuals, framing, color, motion, audio, p
   );
   assert.equal(/animal\/mammal\/character SDFs:\s*drive mouth/i.test(SHADER_SYSTEM_PROMPT), false);
   assert.match(SHADER_SYSTEM_PROMPT, /facial feature SDFs/i);
-  assert.match(SHADER_SYSTEM_PROMPT, /for any animal\/mammal\/character/i);
+  assert.match(
+    SHADER_SYSTEM_PROMPT,
+    /ONLY when the user explicitly asks for an animal\/mammal\/character\/face/i,
+  );
+  assert.match(SHADER_SYSTEM_PROMPT, /do NOT add faces or facial features/i);
   assert.match(SHADER_SYSTEM_PROMPT, /model full complete facial features/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /SDFs must be proportional to the head and each other/i);
+  assert.match(SHADER_SYSTEM_PROMPT, /never omit ears/i);
   assert.match(SHADER_SYSTEM_PROMPT, /eyes,\s*nose,\s*mouth/i);
   assert.match(SHADER_SYSTEM_PROMPT, /brows,\s*ears,\s*snout\/beak/i);
   assert.match(SHADER_SYSTEM_PROMPT, /jaw\/cheeks,\s*whiskers\/horns as fitting/i);
-  assert.match(SHADER_SYSTEM_PROMPT, /even if unmentioned/i);
+  assert.equal(/even if unmentioned/i.test(SHADER_SYSTEM_PROMPT), false);
   assert.match(SHADER_SYSTEM_PROMPT, /high-contrast distinct materials/i);
   assert.match(SHADER_SYSTEM_PROMPT, /dark cavities\/outlines/i);
   assert.match(SHADER_SYSTEM_PROMPT, /clearly visible/i);
