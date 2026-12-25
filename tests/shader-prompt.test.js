@@ -136,7 +136,10 @@ Deno.test("SPT-2: PROMPT_REFINEMENT_SYSTEM_PROMPT and buildRefinementMessages", 
   );
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /do NOT add faces or facial features/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /full complete facial features/i);
-  assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /SDFs must be proportional to the head and each other/i);
+  assert.match(
+    PROMPT_REFINEMENT_SYSTEM_PROMPT,
+    /SDFs must be proportional to the head and each other/i,
+  );
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /never omit ears/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /eyes,\s*nose,\s*mouth/i);
   assert.match(PROMPT_REFINEMENT_SYSTEM_PROMPT, /brows,\s*ears,\s*snout\/beak/i);
