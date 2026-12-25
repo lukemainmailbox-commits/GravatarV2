@@ -333,6 +333,10 @@ Deno.test("index.html and site.css expose updated Gemini BYOK setup UI, directio
   assert.match(js, /syncUsage\(getSessionLlmUsage\(\)\)/);
   assert.match(js, /llm-model-select"\)\?\.focus\(\)/);
   assert.match(js, /onChange:\s*\(cfg\)\s*=>\s*\{[\s\S]*?customPanel\?\.setLlmConfig\(cfg\)/);
+  assert.match(
+    html,
+    /<label[^>]*for="custom-prompt-mode"[^>]*>Generation Prompt<\/label>[\s\S]*?<select[^>]*id="custom-prompt-mode"[^>]*>[\s\S]*?<option[^>]*value="basic"[^>]*>Basic \(Creative\)<\/option>[\s\S]*?<option[^>]*value="detailed"[^>]*>Detailed \(Guided\)<\/option>[\s\S]*?<\/select>/,
+  );
 
   assert.match(css, /\.llm-guide\s*\{/);
   assert.match(css, /\.llm-limit-banner\s*\{/);

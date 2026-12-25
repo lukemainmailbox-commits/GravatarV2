@@ -4,9 +4,11 @@ import {
   getSessionLlmUsage,
   testLlmConnection,
 } from "./lib/llm/shader-llm-client.js";
+import { sanitizeGenerationPromptMode } from "./lib/llm/shader-prompt.js";
 import {
   getWebExtApi,
   loadLlmConfig,
+  loadStoredAvatarSettings,
   loadStoredAvatarSettingsWithMeta,
   saveCustomGenState,
   saveStoredAvatarSettings,
@@ -88,6 +90,9 @@ async function handleGenerateOrRepair(message, isRepair) {
 
   try {
     const config = await loadLlmConfig();
+    const promptMode = message.promptMode !== undefined
+      ? sanitizeGenerationPromptMode(message.promptMode)
+      : sanitizeGenerationPromptMode((await loadStoredAvatarSettings()).custom.promptMode);
     await saveCustomGenState({
       status: isRepair ? "repairing" : "refining",
       requestId,
@@ -101,6 +106,7 @@ async function handleGenerateOrRepair(message, isRepair) {
       config,
       prompt,
       refinedPrompt: isRepair ? incomingRefinedPrompt : "",
+      promptMode,
       onStageChange: persistStage,
       repairContext: isRepair
         ? {
@@ -137,6 +143,7 @@ async function handleGenerateOrRepair(message, isRepair) {
         config,
         prompt,
         refinedPrompt: effectiveRefinedPrompt,
+        promptMode,
         onStageChange: persistStage,
         repairContext: {
           brokenGlsl: result.rawGlsl,

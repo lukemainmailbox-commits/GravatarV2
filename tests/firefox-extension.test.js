@@ -6,6 +6,11 @@ import {
   MIN_FIREFOX_VERSION,
 } from "../scripts/build-firefox.js";
 import { resetLlmRequestPacer } from "../extension/lib/llm/shader-llm-client.js";
+import {
+  BASIC_SHADER_SYSTEM_PROMPT,
+  PROMPT_REFINEMENT_SYSTEM_PROMPT,
+  SHADER_SYSTEM_PROMPT,
+} from "../extension/lib/llm/shader-prompt.js";
 
 const ROOT = new URL("../", import.meta.url);
 
@@ -461,6 +466,7 @@ async function loadBackgroundHarness({
   customSites = [],
   grantedOrigins = [],
   registerError = null,
+  storedSettings = null,
 } = {}) {
   let messageListener = null;
   const installedListeners = [];
@@ -496,7 +502,10 @@ async function loadBackgroundHarness({
       },
     },
     sync: {
-      async get() {
+      async get(key) {
+        if (storedSettings && (key === "shaderAvatarSettings" || key == null)) {
+          return { shaderAvatarSettings: storedSettings };
+        }
         return {};
       },
       async set() {},
@@ -1434,5 +1443,210 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
       globalThis.setTimeout = origSetTimeout;
       globalThis.clearTimeout = origClearTimeout;
     }
+  }
+});
+
+Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 repairs", async () => {
+  const validGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.7,0.9,1.0);}";
+  const brief = "Bold cybernetic fox mask with localized cyan rim glow.";
+  const origDateNow = Date.now;
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  let fakeNow = 30000;
+  Date.now = () => fakeNow;
+  globalThis.setTimeout = /** @type {any} */ ((fn, ms) => {
+    if (ms === 1500) {
+      fakeNow += ms;
+      queueMicrotask(fn);
+      return 1;
+    }
+    return origSetTimeout(fn, ms);
+  });
+  globalThis.clearTimeout = /** @type {any} */ ((id) => {
+    if (id === 1) return;
+    return origClearTimeout(id);
+  });
+
+  try {
+    // 1. Explicit basic & detailed promptMode on GENERATE_CUSTOM_SHADER
+    for (
+      const [promptMode, expectedStage2] of [
+        ["basic", BASIC_SHADER_SYSTEM_PROMPT],
+        ["detailed", SHADER_SYSTEM_PROMPT],
+      ]
+    ) {
+      resetLlmRequestPacer();
+      const bodies = [];
+      const bg = await loadBackgroundHarness({
+        fetchImpl: async (_url, init) => {
+          const body = JSON.parse(String(init?.body ?? "{}"));
+          bodies.push(body);
+          const text = bodies.length === 1 ? brief : validGlsl;
+          return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        },
+      });
+      try {
+        const res = await bg.send({
+          type: "GENERATE_CUSTOM_SHADER",
+          requestId: `req-mode-${promptMode}`,
+          prompt: "Neon fox",
+          promptMode,
+        });
+        assert.equal(res.resp.ok, true);
+        assert.equal(bodies.length, 2);
+        assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(bodies[1].messages[0].content, expectedStage2);
+      } finally {
+        bg.restore();
+      }
+    }
+
+    // 2. Omitted promptMode falls back to stored AvatarSettings.custom.promptMode
+    {
+      resetLlmRequestPacer();
+      const bodies = [];
+      const bg = await loadBackgroundHarness({
+        storedSettings: {
+          version: 1,
+          enabled: true,
+          shader: "custom",
+          custom: {
+            prompt: "Neon fox",
+            title: "Neon fox",
+            updatedAt: 1,
+            audioReactive: true,
+            cameraEnabled: true,
+            promptMode: "detailed",
+          },
+        },
+        fetchImpl: async (_url, init) => {
+          const body = JSON.parse(String(init?.body ?? "{}"));
+          bodies.push(body);
+          const text = bodies.length === 1 ? brief : validGlsl;
+          return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        },
+      });
+      try {
+        const res = await bg.send({
+          type: "GENERATE_CUSTOM_SHADER",
+          requestId: "req-mode-fallback",
+          prompt: "Neon fox",
+        });
+        assert.equal(res.resp.ok, true);
+        assert.equal(bodies.length, 2);
+        assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(bodies[1].messages[0].content, SHADER_SYSTEM_PROMPT);
+      } finally {
+        bg.restore();
+      }
+    }
+
+    // 3. Auto INVALID_GLSL repair retry and REPAIR_CUSTOM_SHADER respect promptMode (and fall back to stored setting)
+    for (
+      const [promptMode, expectedSystem] of [
+        ["basic", BASIC_SHADER_SYSTEM_PROMPT],
+        ["detailed", SHADER_SYSTEM_PROMPT],
+      ]
+    ) {
+      resetLlmRequestPacer();
+      const bodies = [];
+      let callCount = 0;
+      const bg = await loadBackgroundHarness({
+        fetchImpl: async (_url, init) => {
+          const body = JSON.parse(String(init?.body ?? "{}"));
+          bodies.push(body);
+          callCount += 1;
+          const text = callCount === 1 ? brief : callCount === 2 ? "void main(){}" : validGlsl;
+          return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        },
+      });
+      try {
+        const res = await bg.send({
+          type: "GENERATE_CUSTOM_SHADER",
+          requestId: `req-mode-repair-${promptMode}`,
+          prompt: "Neon fox",
+          promptMode,
+        });
+        assert.equal(res.resp.ok, true);
+        assert.equal(bodies.length, 3);
+        assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(bodies[1].messages[0].content, expectedSystem);
+        assert.equal(bodies[2].messages[0].content, expectedSystem);
+
+        bodies.length = 0;
+        const rep = await bg.send({
+          type: "REPAIR_CUSTOM_SHADER",
+          requestId: `req-mode-manual-repair-${promptMode}`,
+          prompt: "Neon fox",
+          promptMode,
+          brokenGlsl: "void main(){}",
+          compilerError: "syntax error",
+          attempt: 1,
+        });
+        assert.equal(rep.resp.ok, true);
+        assert.equal(bodies.length, 1);
+        assert.equal(bodies[0].messages[0].content, expectedSystem);
+      } finally {
+        bg.restore();
+      }
+    }
+
+    // 4. Omitted promptMode on REPAIR_CUSTOM_SHADER falls back to stored AvatarSettings.custom.promptMode
+    {
+      resetLlmRequestPacer();
+      const bodies = [];
+      const bg = await loadBackgroundHarness({
+        storedSettings: {
+          version: 1,
+          enabled: true,
+          shader: "custom",
+          custom: {
+            prompt: "Neon fox",
+            title: "Neon fox",
+            updatedAt: 1,
+            audioReactive: true,
+            cameraEnabled: true,
+            promptMode: "detailed",
+          },
+        },
+        fetchImpl: async (_url, init) => {
+          bodies.push(JSON.parse(String(init?.body ?? "{}")));
+          return new Response(JSON.stringify({ choices: [{ message: { content: validGlsl } }] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        },
+      });
+      try {
+        const rep = await bg.send({
+          type: "REPAIR_CUSTOM_SHADER",
+          requestId: "req-mode-repair-fallback",
+          prompt: "Neon fox",
+          brokenGlsl: "void main(){}",
+          compilerError: "syntax error",
+          attempt: 1,
+        });
+        assert.equal(rep.resp.ok, true);
+        assert.equal(bodies.length, 1);
+        assert.equal(bodies[0].messages[0].content, SHADER_SYSTEM_PROMPT);
+      } finally {
+        bg.restore();
+      }
+    }
+  } finally {
+    resetLlmRequestPacer();
+    Date.now = origDateNow;
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
   }
 });

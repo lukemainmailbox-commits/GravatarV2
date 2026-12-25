@@ -392,16 +392,23 @@ const MODULE_SPECS = [
   {
     path: "src/llm/shader-prompt.js",
     typedefs: [
+      "GenerationPromptMode",
+      "GenerationMessageOptions",
       "StarterAvatarPrompt",
       "ShaderPromptMessages",
       "RepairMessageParams",
     ],
     privateHelpers: [],
     exports: {
+      GENERATION_PROMPT_MODES: "object",
+      DEFAULT_GENERATION_PROMPT_MODE: "string",
       STARTER_AVATAR_PROMPTS: "object",
       MAX_REFINED_PROMPT_LENGTH: "number",
       PROMPT_REFINEMENT_SYSTEM_PROMPT: "string",
+      BASIC_SHADER_SYSTEM_PROMPT: "string",
+      DETAILED_SHADER_GUIDANCE: "string",
       SHADER_SYSTEM_PROMPT: "string",
+      sanitizeGenerationPromptMode: "function",
       sanitizePromptDescription: "function",
       sanitizeRefinedPrompt: "function",
       buildRefinementMessages: "function",
