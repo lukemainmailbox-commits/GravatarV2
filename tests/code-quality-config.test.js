@@ -105,3 +105,36 @@ Deno.test("deno.json keeps core bug-catching lint rules enabled and does not exc
     );
   }
 });
+
+const GITIGNORED_GENERATED_PATHS = [
+  "extension/lib/",
+  "extension/page-bridge.js",
+  "extension/icons/",
+  "icons/",
+];
+
+const HAND_AUTHORED_PATHS = [
+  "sw.js",
+  "privacy.html",
+  "manifest.webmanifest",
+  "extension/manifest.json",
+  "extension/popup.js",
+];
+
+Deno.test(".gitignore ignores generated build outputs but keeps hand-authored files tracked", async () => {
+  const lines = (await Deno.readTextFile(new URL(".gitignore", ROOT_URL)))
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"));
+
+  for (const path of GITIGNORED_GENERATED_PATHS) {
+    assert.ok(lines.includes(path), `.gitignore must list generated path "${path}"`);
+  }
+
+  for (const path of HAND_AUTHORED_PATHS) {
+    const covered = lines.some((line) =>
+      line === path || (line.endsWith("/") && path.startsWith(line))
+    );
+    assert.equal(covered, false, `.gitignore must not ignore hand-authored file "${path}"`);
+  }
+});

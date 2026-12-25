@@ -85,7 +85,7 @@ To test subpath-hosted behavior locally before pushing:
 
 ### Chrome / Edge / Brave / Arc
 
-1. Build the Chrome target:
+1. Build the Chrome target (the generated `extension/lib/`, `extension/page-bridge.js`, and `extension/icons/` are not committed or version-controlled, so this step is required after every clone and `src/` change):
    ```bash
    ./build-extension.sh chrome
    ```

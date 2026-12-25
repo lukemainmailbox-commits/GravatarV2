@@ -6,6 +6,7 @@ import {
   parseSwPrecacheAssets,
   PWA_ICON_SPECS,
   readPngDimensions,
+  stampSwCacheVersion,
 } from "../scripts/build-pwa.js";
 
 const ROOT_URL = new URL("../", import.meta.url);
@@ -437,4 +438,30 @@ Deno.test("auditPagesBundle rejects missing .nojekyll, missing manifest, stray f
       ),
     /size|sha-256|checksum/i,
   );
+});
+
+Deno.test("stampSwCacheVersion replaces only the CACHE_VERSION value", () => {
+  const source = 'const CACHE_VERSION = "000000000000";\nconst OTHER = "keep";\n';
+  assert.equal(
+    stampSwCacheVersion(source, "abcdef123456"),
+    'const CACHE_VERSION = "abcdef123456";\nconst OTHER = "keep";\n',
+  );
+});
+
+Deno.test("stampSwCacheVersion rejects non-hex versions and sources without CACHE_VERSION", () => {
+  assert.throws(
+    () => stampSwCacheVersion('const CACHE_VERSION = "000000000000";', "not-hex!"),
+    /Invalid PWA cache version/,
+  );
+  assert.throws(() => stampSwCacheVersion("const OTHER = 1;", "abcdef123456"), /CACHE_VERSION/);
+});
+
+Deno.test("buildPwa stamps the staged dist/pwa/sw.js and never rewrites the tracked sw.js", async () => {
+  const script = await Deno.readTextFile(new URL("scripts/build-pwa.js", ROOT_URL));
+  assert.equal(
+    /writeTextFile\(\s*wsUrl\("sw\.js"\)/.test(script),
+    false,
+    "build-pwa.js must not write the workspace sw.js template",
+  );
+  assert.match(script, /stampedSw/, "build-pwa.js must stage the stamped service worker");
 });

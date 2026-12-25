@@ -63,3 +63,27 @@ Deno.test("test.sh handles missing deno binary and empty DENO_ARGS safely on mac
     "test.sh must guard empty DENO_ARGS expansion",
   );
 });
+
+Deno.test("test.sh stops with a build hint when generated extension files are missing", async () => {
+  const script = await Deno.readTextFile(TEST_SH_URL);
+
+  assert.match(
+    script,
+    /\[\[ ! -f "\$ROOT_DIR\/extension\/page-bridge\.js" \|\|/,
+    "test.sh must check for generated extension output",
+  );
+  assert.match(
+    script,
+    /! -f "\$ROOT_DIR\/icons\/icon-192\.png" \]\]/,
+    "test.sh must check for generated PWA icons",
+  );
+  assert.match(
+    script,
+    /Error: generated build files are missing\. Run '\.\/build\.sh' first\..*>&2/,
+    "test.sh must tell the user to run ./build.sh on stderr",
+  );
+  assert.ok(
+    script.indexOf("generated build files are missing") < script.indexOf("exec deno test"),
+    "test.sh must check generated files before running deno test",
+  );
+});
