@@ -11,9 +11,9 @@ async function readText(relPath) {
 Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HTTPS content scripts, and storage permission", async () => {
   const manifest = JSON.parse(await readText("extension/manifest.json"));
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, "1.0.2");
-  assert.equal(manifest.version_name, "1.0.2");
-  assert.equal(manifest.name, "GravatarV2: Audio-Reactive Call Avatars");
+  assert.equal(manifest.version, "1.0.3");
+  assert.equal(manifest.version_name, "1.0.3");
+  assert.equal(manifest.name, "GravatarV2: Real-time Video Avatar");
   assert.equal(manifest.short_name, "GravatarV2");
   assert.ok(
     manifest.short_name.length <= 12,
@@ -32,7 +32,8 @@ Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HT
   assert.match(manifest.description, /Google Meet/i);
   assert.match(manifest.description, /Zoom/i);
   assert.match(manifest.description, /Slack/i);
-  assert.match(manifest.description, /in-browser video call platforms/i);
+  assert.match(manifest.description, /Microsoft Teams/i);
+  assert.match(manifest.description, /WebRTC/i);
   assert.ok(
     Number(manifest.minimum_chrome_version) >= 111,
     "minimum_chrome_version >= 111 required for world: MAIN",
@@ -463,19 +464,32 @@ Deno.test("extension manifest name stays identical across all distributions and 
     `manifest.name "${manifest.name}" exceeds Firefox AMO limit of ${FIREFOX_MAX_NAME_LENGTH} chars (${manifest.name.length})`,
   );
 
+  assert.ok(
+    manifest.description.length <= 132,
+    `manifest.description exceeds 132 chars (${manifest.description.length})`,
+  );
+
   const firefoxManifest = createFirefoxManifest(manifest);
   assert.equal(firefoxManifest.name, manifest.name);
+  assert.equal(firefoxManifest.description, manifest.description);
   assert.ok(firefoxManifest.name.length <= FIREFOX_MAX_NAME_LENGTH);
+  assert.ok(firefoxManifest.description.length <= 132);
 
   const safariManifest = createSafariManifest(manifest);
   assert.equal(safariManifest.name, manifest.name);
+  assert.equal(safariManifest.description, manifest.description);
   assert.ok(safariManifest.name.length <= FIREFOX_MAX_NAME_LENGTH);
+  assert.ok(safariManifest.description.length <= 132);
 
   const builtFirefox = JSON.parse(await readText("dist/firefox/web-extension/manifest.json"));
   assert.equal(builtFirefox.name, manifest.name);
+  assert.equal(builtFirefox.description, manifest.description);
   assert.ok(builtFirefox.name.length <= FIREFOX_MAX_NAME_LENGTH);
+  assert.ok(builtFirefox.description.length <= 132);
 
   const builtSafari = JSON.parse(await readText("dist/safari/web-extension/manifest.json"));
   assert.equal(builtSafari.name, manifest.name);
+  assert.equal(builtSafari.description, manifest.description);
   assert.ok(builtSafari.name.length <= FIREFOX_MAX_NAME_LENGTH);
+  assert.ok(builtSafari.description.length <= 132);
 });

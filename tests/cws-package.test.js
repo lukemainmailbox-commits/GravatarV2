@@ -68,8 +68,8 @@ Deno.test("CWS release ZIP archive exists, matches release-manifest SHA-256, and
   const releaseManifest = JSON.parse(
     await Deno.readTextFile(new URL("dist/cws/release-manifest.json", ROOT)),
   );
-  assert.equal(releaseManifest.version, "1.0.2");
-  assert.equal(releaseManifest.zipFile, "dist/cws/shader-avatar-cws-v1.0.2.zip");
+  assert.equal(releaseManifest.version, "1.0.3");
+  assert.equal(releaseManifest.zipFile, "dist/cws/shader-avatar-cws-v1.0.3.zip");
   const zipBytes = await Deno.readFile(new URL(releaseManifest.zipFile, ROOT));
 
   assert.deepEqual(
@@ -106,11 +106,20 @@ Deno.test("extension/ passes automated Chrome Web Store security & MV3 policy au
   const relFiles = releaseManifest.entries.map((e) => e.path);
   const manifest = await auditExtensionForCws(relFiles);
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, "1.0.2");
-  assert.equal(manifest.version_name, "1.0.2");
-  assert.equal(manifest.name, "GravatarV2: Audio-Reactive Call Avatars");
+  assert.equal(manifest.version, "1.0.3");
+  assert.equal(manifest.version_name, "1.0.3");
+  assert.equal(manifest.name, "GravatarV2: Real-time Video Avatar");
   assert.equal(manifest.short_name, "GravatarV2");
   assert.equal(manifest.action?.default_title, "GravatarV2");
+  assert.ok(
+    manifest.description.length <= 132,
+    `manifest.description exceeds 132 chars (${manifest.description.length})`,
+  );
+  assert.match(manifest.description, /Google Meet/i);
+  assert.match(manifest.description, /Zoom/i);
+  assert.match(manifest.description, /Slack/i);
+  assert.match(manifest.description, /Microsoft Teams/i);
+  assert.match(manifest.description, /WebRTC/i);
 });
 
 Deno.test("store/assets/ PNG graphics satisfy exact Chrome Web Store dimensions and color types", async () => {
@@ -162,11 +171,12 @@ Deno.test("store/ documentation includes privacy policy and CWS submission guide
   assert.match(privacyHtml, /<html\s+lang="en"/);
   assert.match(privacyHtml, /GravatarV2/);
   assert.match(privacyHtml, /Zero Data Collection/i);
-  assert.ok(listingMd.includes("GravatarV2: Audio-Reactive Call Avatars"));
+  assert.ok(listingMd.includes("GravatarV2: Real-time Video Avatar"));
   assert.match(listingMd, /Google Meet/i);
   assert.match(listingMd, /Zoom/i);
-  assert.match(listingMd, /Slack calls/i);
-  assert.match(listingMd, /all in-browser video call platforms/i);
+  assert.match(listingMd, /Slack/i);
+  assert.match(listingMd, /Microsoft Teams/i);
+  assert.match(listingMd, /WebRTC/i);
   assert.match(listingMd, /activeTab/);
   assert.match(listingMd, /scripting/);
   assert.match(listingMd, /meet\.google\.com/);
@@ -174,7 +184,7 @@ Deno.test("store/ documentation includes privacy policy and CWS submission guide
   assert.ok(listingMd.includes('("GravatarV2")'));
   assert.match(listingMd, /Single Purpose Statement/i);
   assert.match(listingMd, /Reviewer Verification Instructions/i);
-  assert.match(listingMd, /dist\/cws\/shader-avatar-cws-v1\.0\.2\.zip/);
+  assert.match(listingMd, /dist\/cws\/shader-avatar-cws-v1\.0\.3\.zip/);
 });
 
 Deno.test("auditExtensionForCws rejects broad static wildcard patterns in content_scripts[].matches", async () => {

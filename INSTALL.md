@@ -4,7 +4,7 @@ This guide covers installing **GravatarV2 / Shader Avatar** directly from the **
 
 ## Chrome Web Store (Recommended — Live Install)
 
-**GravatarV2 / Shader Avatar** (**GravatarV2: Audio-Reactive Call Avatars**, `v1.0.2`; initial launch **December 25, 2026**) is live on the Chrome Web Store. It supports **Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi (`111+`)** with no local build tools or Developer Mode required.
+**GravatarV2 / Shader Avatar** (**GravatarV2: Real-time Video Avatar**, `v1.0.3`; initial launch **December 25, 2026**) is live on the Chrome Web Store. It supports **Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi (`111+`)** with no local build tools or Developer Mode required.
 
 - **Store listing:** [https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak)
 

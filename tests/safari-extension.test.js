@@ -17,10 +17,12 @@ async function sha256Hex(bytes) {
 Deno.test("createSafariManifest strips Chrome-only keys and adds Safari 16.4+ settings, Retina icons, and web_accessible_resources", () => {
   const chromeManifest = {
     manifest_version: 3,
-    name: "GravatarV2: Audio-Reactive Call Avatars",
+    name: "GravatarV2: Real-time Video Avatar",
     short_name: "GravatarV2",
-    version: "1.0.2",
-    version_name: "1.0.2",
+    description:
+      "Audio-reactive shader avatars for Google Meet, Zoom, Slack, Microsoft Teams, and all WebRTC-compatible calls (100% local WebGL2).",
+    version: "1.0.3",
+    version_name: "1.0.3",
     minimum_chrome_version: "111",
     action: { default_title: "GravatarV2" },
     icons: { "16": "icons/icon-16.png", "128": "icons/icon-128.png" },
@@ -30,6 +32,7 @@ Deno.test("createSafariManifest strips Chrome-only keys and adds Safari 16.4+ se
   const safari = createSafariManifest(chromeManifest);
   assert.deepEqual(chromeManifest, snapshot, "Input manifest must not be mutated");
   assert.equal(safari.name, chromeManifest.name);
+  assert.equal(safari.description, chromeManifest.description);
   assert.equal(safari.short_name, chromeManifest.short_name);
   assert.equal(safari.action?.default_title, chromeManifest.action.default_title);
   assert.equal(safari.minimum_chrome_version, undefined);
@@ -65,9 +68,18 @@ Deno.test("dist/safari/web-extension/ and release-manifest.json are complete and
   assert.equal(releaseManifest.version, "1.0.0");
   assert.equal(manifest.version, "1.0.0");
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.name, "GravatarV2: Audio-Reactive Call Avatars");
+  assert.equal(manifest.name, "GravatarV2: Real-time Video Avatar");
   assert.equal(manifest.short_name, "GravatarV2");
   assert.equal(manifest.action?.default_title, "GravatarV2");
+  assert.ok(
+    manifest.description.length <= 132,
+    `manifest.description exceeds 132 chars (${manifest.description.length})`,
+  );
+  assert.match(manifest.description, /Google Meet/i);
+  assert.match(manifest.description, /Zoom/i);
+  assert.match(manifest.description, /Slack/i);
+  assert.match(manifest.description, /Microsoft Teams/i);
+  assert.match(manifest.description, /WebRTC/i);
   assert.equal(manifest.minimum_chrome_version, undefined);
   assert.equal(manifest.browser_specific_settings?.safari?.strict_min_version, "16.4");
   assert.equal(releaseManifest.entryCount, releaseManifest.entries.length);
