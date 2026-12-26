@@ -108,32 +108,23 @@ Deno.test("extension/ passes automated Chrome Web Store security & MV3 policy au
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.version, "1.0.2");
   assert.equal(manifest.version_name, "1.0.2");
-  assert.equal(
-    manifest.name,
-    "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
-  );
-  assert.equal(manifest.short_name, "Gravatar V2");
-  assert.equal(manifest.action?.default_title, "Gravatar V2");
+  assert.equal(manifest.name, "GravatarV2: Audio-Reactive Call Avatars");
+  assert.equal(manifest.short_name, "GravatarV2");
+  assert.equal(manifest.action?.default_title, "GravatarV2");
 });
 
 Deno.test("store/assets/ PNG graphics satisfy exact Chrome Web Store dimensions and color types", async () => {
   const expected = [
     { path: "store/assets/store-icon-128x128.png", width: 128, height: 128, colorType: 6 },
-    { path: "store/assets/promo-small-440x280.png", width: 440, height: 280, colorType: 2 },
-    { path: "store/assets/promo-marquee-1400x560.png", width: 1400, height: 560, colorType: 2 },
-    {
-      path: "store/assets/screenshot-1-voice-orb-1280x800.png",
-      width: 1280,
-      height: 800,
-      colorType: 2,
-    },
-    {
-      path: "store/assets/screenshot-2-singularity-1280x800.png",
-      width: 1280,
-      height: 800,
-      colorType: 2,
-    },
   ];
+
+  const releaseManifest = JSON.parse(
+    await Deno.readTextFile(new URL("dist/cws/release-manifest.json", ROOT)),
+  );
+  assert.deepEqual(
+    releaseManifest.storeAssets.map((a) => a.path),
+    expected.map((spec) => spec.path),
+  );
 
   for (const spec of expected) {
     const bytes = await Deno.readFile(new URL(spec.path, ROOT));
@@ -143,6 +134,17 @@ Deno.test("store/assets/ PNG graphics satisfy exact Chrome Web Store dimensions 
     assert.equal(ihdr.colorType, spec.colorType, `${spec.path} colorType mismatch`);
     assert.equal(ihdr.bitDepth, 8, `${spec.path} bitDepth must be 8`);
   }
+
+  for (
+    const removedPath of [
+      "store/assets/promo-small-440x280.png",
+      "store/assets/promo-marquee-1400x560.png",
+      "store/assets/screenshot-1-voice-orb-1280x800.png",
+      "store/assets/screenshot-2-singularity-1280x800.png",
+    ]
+  ) {
+    await assert.rejects(() => Deno.stat(new URL(removedPath, ROOT)), Deno.errors.NotFound);
+  }
 });
 
 Deno.test("store/ documentation includes privacy policy and CWS submission guide", async () => {
@@ -150,7 +152,7 @@ Deno.test("store/ documentation includes privacy policy and CWS submission guide
   const privacyHtml = await Deno.readTextFile(new URL("store/privacy-policy.html", ROOT));
   const listingMd = await Deno.readTextFile(new URL("store/STORE_LISTING.md", ROOT));
 
-  assert.match(privacyMd, /Gravatar V2/);
+  assert.match(privacyMd, /GravatarV2/);
   assert.match(privacyMd, /Limited Use/i);
   assert.match(privacyMd, /chrome\.storage\.sync/);
   assert.match(privacyMd, /activeTab/);
@@ -158,11 +160,9 @@ Deno.test("store/ documentation includes privacy policy and CWS submission guide
   assert.match(privacyMd, /meet\.google\.com/);
   assert.match(privacyMd, /Custom Call Sites/i);
   assert.match(privacyHtml, /<html\s+lang="en"/);
-  assert.match(privacyHtml, /Gravatar V2/);
+  assert.match(privacyHtml, /GravatarV2/);
   assert.match(privacyHtml, /Zero Data Collection/i);
-  assert.ok(
-    listingMd.includes("Gravatar V2 — Audio-reactive real-time shader avatars for browser calls"),
-  );
+  assert.ok(listingMd.includes("GravatarV2: Audio-Reactive Call Avatars"));
   assert.match(listingMd, /Google Meet/i);
   assert.match(listingMd, /Zoom/i);
   assert.match(listingMd, /Slack calls/i);
@@ -171,7 +171,7 @@ Deno.test("store/ documentation includes privacy policy and CWS submission guide
   assert.match(listingMd, /scripting/);
   assert.match(listingMd, /meet\.google\.com/);
   assert.match(listingMd, /Custom Call Sites/i);
-  assert.ok(listingMd.includes('("Gravatar V2")'));
+  assert.ok(listingMd.includes('("GravatarV2")'));
   assert.match(listingMd, /Single Purpose Statement/i);
   assert.match(listingMd, /Reviewer Verification Instructions/i);
   assert.match(listingMd, /dist\/cws\/shader-avatar-cws-v1\.0\.2\.zip/);
