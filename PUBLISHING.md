@@ -59,12 +59,8 @@ Complete these checks once before submitting to any store:
    ```bash
    ./build-extension.sh cws
    ```
-   This runs `auditExtensionForCws()`, builds `dist/cws/shader-avatar-cws-v1.0.2.zip`, and generates ready-to-upload graphics in `store/assets/`:
+   This runs `auditExtensionForCws()`, builds `dist/cws/shader-avatar-cws-v1.0.2.zip`, and generates the store icon in `store/assets/`:
    - `store/assets/store-icon-128x128.png` (`128×128`)
-   - `store/assets/screenshot-1-voice-orb-1280x800.png` (`1280×800`)
-   - `store/assets/screenshot-2-singularity-1280x800.png` (`1280×800`)
-   - `store/assets/promo-small-440x280.png` (`440×280`)
-   - `store/assets/promo-marquee-1400x560.png` (`1400×560`)
 
    *(Optional)* You can also capture and add live `1280×800` screenshots showing **Sonic Horizon** (including Midnight Moon) and the **Custom AI** tab.
 
