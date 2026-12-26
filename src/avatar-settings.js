@@ -40,17 +40,17 @@ export const AVATAR_INTERCEPT_MODES = Object.freeze(["replace", "virtual-device"
 export const AVATAR_FPS_OPTIONS = Object.freeze([24, 30, 60]);
 
 /**
- * Supported custom shader generation system prompt modes.
- * @type {readonly ["basic", "detailed"]}
+ * Supported custom shader generation prompt modes (avatar types).
+ * @type {readonly ["character", "scene"]}
  */
-export const CUSTOM_PROMPT_MODES = Object.freeze(["basic", "detailed"]);
+export const CUSTOM_PROMPT_MODES = Object.freeze(["character", "scene"]);
 
 /**
  * @typedef {"voice" | "singularity" | "horizon" | "custom"} AvatarShaderId
  * @typedef {"720p" | "480p" | "360p"} AvatarResolutionId
  * @typedef {"passthrough" | "studio" | "mute"} AvatarAudioMode
  * @typedef {"replace" | "virtual-device"} AvatarInterceptMode
- * @typedef {"basic" | "detailed"} CustomPromptMode
+ * @typedef {"character" | "scene"} CustomPromptMode
  */
 
 /**
@@ -169,7 +169,7 @@ export const DEFAULT_AVATAR_SETTINGS = Object.freeze({
     updatedAt: 0,
     audioReactive: true,
     cameraEnabled: true,
-    promptMode: "basic",
+    promptMode: "character",
   }),
   camera: Object.freeze({
     enabled: false,

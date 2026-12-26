@@ -18,9 +18,10 @@ import {
   testLlmConnection,
 } from "../src/llm/shader-llm-client.js";
 import {
-  BASIC_SHADER_SYSTEM_PROMPT,
-  PROMPT_REFINEMENT_SYSTEM_PROMPT,
-  SHADER_SYSTEM_PROMPT,
+  CHARACTER_REFINEMENT_SYSTEM_PROMPT,
+  CHARACTER_SHADER_SYSTEM_PROMPT,
+  SCENE_REFINEMENT_SYSTEM_PROMPT,
+  SCENE_SHADER_SYSTEM_PROMPT,
 } from "../src/llm/shader-prompt.js";
 
 const NO_PAUSE_PACER = createLlmRequestPacer({ minPauseMs: 0 });
@@ -574,7 +575,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
       config: { provider: "gemini", apiKey: "k1" },
       body: { candidates: [{ content: { parts: [{ text: brief }] } }] },
       check(payload) {
-        assert.equal(payload.systemInstruction.parts[0].text, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(payload.systemInstruction.parts[0].text, CHARACTER_REFINEMENT_SYSTEM_PROMPT);
         assert.equal(payload.generationConfig.maxOutputTokens, 2048);
         assert.deepEqual(payload.generationConfig.thinkingConfig, { thinkingLevel: "LOW" });
         assert.equal(payload.generationConfig.temperature, 0.65);
@@ -584,7 +585,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
       config: { provider: "openai", apiKey: "k2" },
       body: { choices: [{ message: { content: brief } }] },
       check(payload) {
-        assert.equal(payload.messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(payload.messages[0].content, CHARACTER_REFINEMENT_SYSTEM_PROMPT);
         assert.equal(payload.max_completion_tokens, 1024);
         assert.equal("max_tokens" in payload, false);
         assert.equal("temperature" in payload, false);
@@ -594,7 +595,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
       config: { provider: "anthropic", apiKey: "k3" },
       body: { content: [{ type: "text", text: brief }] },
       check(payload) {
-        assert.equal(payload.system, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(payload.system, CHARACTER_REFINEMENT_SYSTEM_PROMPT);
         assert.equal(payload.max_tokens, 1024);
         assert.equal(payload.temperature, 0.65);
       },
@@ -603,7 +604,7 @@ Deno.test("refineShaderPrompt builds Stage 1 requests across providers and norma
       config: { provider: "custom", endpointUrl: "http://127.0.0.1:11434/v1", apiKey: "" },
       body: { message: { content: brief } },
       check(payload) {
-        assert.equal(payload.messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(payload.messages[0].content, CHARACTER_REFINEMENT_SYSTEM_PROMPT);
         assert.equal(payload.max_tokens, 1024);
         assert.equal(payload.temperature, 0.65);
       },
@@ -754,10 +755,10 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     assert.equal(res.ok, true);
     assert.deepEqual(stages, ["refining", "generating"]);
     assert.equal(bodies.length, 2);
-    assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+    assert.equal(bodies[0].messages[0].content, CHARACTER_REFINEMENT_SYSTEM_PROMPT);
     assert.equal(bodies[0].max_completion_tokens, 1024);
     assert.equal("temperature" in bodies[0], false);
-    assert.equal(bodies[1].messages[0].content, BASIC_SHADER_SYSTEM_PROMPT);
+    assert.equal(bodies[1].messages[0].content, CHARACTER_SHADER_SYSTEM_PROMPT);
     assert.equal(bodies[1].max_completion_tokens, 8192);
     assert.equal("temperature" in bodies[1], false);
     assert.match(
@@ -953,7 +954,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     assert.equal(bodies[0].max_completion_tokens, 8192);
     assert.equal("temperature" in bodies[0], false);
     assert.deepEqual(stages, ["generating"]);
-    assert.equal(bodies[0].messages[0].content, BASIC_SHADER_SYSTEM_PROMPT);
+    assert.equal(bodies[0].messages[0].content, CHARACTER_SHADER_SYSTEM_PROMPT);
   }
 
   // 8. Non-reasoning OpenAI model preserves temperature for both stages
@@ -1927,8 +1928,42 @@ Deno.test("generateShader and refineShaderPrompt emit accurate sleeping and acti
   }
 });
 
-Deno.test("generateShader routes promptMode to Stage 2 only across providers and keeps repairs detailed", async () => {
-  const brief = "Crisp floating lantern with warm amber rim glow.";
+Deno.test("refineShaderPrompt routes promptMode to character or scene Stage 1 system prompt", async () => {
+  const brief = "Synthwave horizon highway with glowing grid and sunset landmark.";
+  const baseCfg = { provider: "openai", apiKey: "test-key" };
+
+  for (
+    const [promptMode, expectedSystem] of [
+      ["scene", SCENE_REFINEMENT_SYSTEM_PROMPT],
+      ["character", CHARACTER_REFINEMENT_SYSTEM_PROMPT],
+      [undefined, CHARACTER_REFINEMENT_SYSTEM_PROMPT],
+      ["basic", CHARACTER_REFINEMENT_SYSTEM_PROMPT],
+      ["detailed", CHARACTER_REFINEMENT_SYSTEM_PROMPT],
+      ["invalid", CHARACTER_REFINEMENT_SYSTEM_PROMPT],
+      [null, CHARACTER_REFINEMENT_SYSTEM_PROMPT],
+    ]
+  ) {
+    let capturedSystem = "";
+    const res = await refineShaderPrompt({
+      config: baseCfg,
+      prompt: "Neon canyon highway",
+      ...(promptMode === undefined ? {} : { promptMode: /** @type {any} */ (promptMode) }),
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        capturedSystem = body.messages[0].content;
+        return new Response(JSON.stringify({ choices: [{ message: { content: brief } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(capturedSystem, expectedSystem);
+  }
+});
+
+Deno.test("generateShader routes promptMode across Stage 1, Stage 2, and Stage 3 repairs for all providers", async () => {
+  const brief = "Bold stylized scene or floating lantern with smooth rim glow.";
   const providerSpecs = [
     {
       config: { provider: "gemini", apiKey: "k1" },
@@ -1953,52 +1988,56 @@ Deno.test("generateShader routes promptMode to Stage 2 only across providers and
   ];
 
   for (const spec of providerSpecs) {
-    // Default / "basic" across all providers
-    const basicBodies = [];
-    const basicRes = await generateShader({
+    // "character" across all providers
+    const characterBodies = [];
+    const characterRes = await generateShader({
       config: spec.config,
       prompt: "Amber lantern",
-      promptMode: "basic",
+      promptMode: "character",
       requestPacer: NO_PAUSE_PACER,
       fetchFn: async (_url, init) => {
         const body = JSON.parse(String(init?.body ?? "{}"));
-        basicBodies.push(body);
-        const text = basicBodies.length === 1 ? brief : VALID_SHADER;
+        characterBodies.push(body);
+        const text = characterBodies.length === 1 ? brief : VALID_SHADER;
         return new Response(JSON.stringify(spec.bodyFor(text)), { status: 200 });
       },
     });
-    assert.equal(basicRes.ok, true);
-    assert.equal(basicBodies.length, 2);
-    assert.equal(spec.getSystem(basicBodies[0]), PROMPT_REFINEMENT_SYSTEM_PROMPT);
-    assert.equal(spec.getSystem(basicBodies[1]), BASIC_SHADER_SYSTEM_PROMPT);
+    assert.equal(characterRes.ok, true);
+    assert.equal(characterBodies.length, 2);
+    assert.equal(spec.getSystem(characterBodies[0]), CHARACTER_REFINEMENT_SYSTEM_PROMPT);
+    assert.equal(spec.getSystem(characterBodies[1]), CHARACTER_SHADER_SYSTEM_PROMPT);
 
-    // Explicit "detailed" across all providers
-    const detailedBodies = [];
-    const detailedRes = await generateShader({
+    // "scene" across all providers
+    const sceneBodies = [];
+    const sceneRes = await generateShader({
       config: spec.config,
-      prompt: "Amber lantern",
-      promptMode: "detailed",
+      prompt: "Synthwave canyon",
+      promptMode: "scene",
       requestPacer: NO_PAUSE_PACER,
       fetchFn: async (_url, init) => {
         const body = JSON.parse(String(init?.body ?? "{}"));
-        detailedBodies.push(body);
-        const text = detailedBodies.length === 1 ? brief : VALID_SHADER;
+        sceneBodies.push(body);
+        const text = sceneBodies.length === 1 ? brief : VALID_SHADER;
         return new Response(JSON.stringify(spec.bodyFor(text)), { status: 200 });
       },
     });
-    assert.equal(detailedRes.ok, true);
-    assert.equal(detailedBodies.length, 2);
-    assert.equal(spec.getSystem(detailedBodies[0]), PROMPT_REFINEMENT_SYSTEM_PROMPT);
-    assert.equal(spec.getSystem(detailedBodies[1]), SHADER_SYSTEM_PROMPT);
+    assert.equal(sceneRes.ok, true);
+    assert.equal(sceneBodies.length, 2);
+    assert.equal(spec.getSystem(sceneBodies[0]), SCENE_REFINEMENT_SYSTEM_PROMPT);
+    assert.equal(spec.getSystem(sceneBodies[1]), SCENE_SHADER_SYSTEM_PROMPT);
   }
 
   const openaiCfg = { provider: "openai", apiKey: "test-key" };
 
-  // skipRefinement respects both promptMode values
+  // skipRefinement respects both promptMode values and falls back legacy/invalid to character
   for (
     const [promptMode, expectedSystem] of [
-      ["basic", BASIC_SHADER_SYSTEM_PROMPT],
-      ["detailed", SHADER_SYSTEM_PROMPT],
+      ["character", CHARACTER_SHADER_SYSTEM_PROMPT],
+      ["scene", SCENE_SHADER_SYSTEM_PROMPT],
+      ["basic", CHARACTER_SHADER_SYSTEM_PROMPT],
+      ["detailed", CHARACTER_SHADER_SYSTEM_PROMPT],
+      ["invalid", CHARACTER_SHADER_SYSTEM_PROMPT],
+      [null, CHARACTER_SHADER_SYSTEM_PROMPT],
     ]
   ) {
     const bodies = [];
@@ -2020,14 +2059,16 @@ Deno.test("generateShader routes promptMode to Stage 2 only across providers and
     assert.equal(bodies[0].messages[0].content, expectedSystem);
   }
 
-  // Repair respects promptMode and falls back to BASIC_SHADER_SYSTEM_PROMPT when omitted or invalid
+  // Repair skips Stage 1, forwards promptMode, and falls back omitted/legacy/invalid to character
   for (
     const [promptMode, expectedSystem] of [
-      ["basic", BASIC_SHADER_SYSTEM_PROMPT],
-      ["detailed", SHADER_SYSTEM_PROMPT],
-      [undefined, BASIC_SHADER_SYSTEM_PROMPT],
-      ["invalid", BASIC_SHADER_SYSTEM_PROMPT],
-      [null, BASIC_SHADER_SYSTEM_PROMPT],
+      ["character", CHARACTER_SHADER_SYSTEM_PROMPT],
+      ["scene", SCENE_SHADER_SYSTEM_PROMPT],
+      [undefined, CHARACTER_SHADER_SYSTEM_PROMPT],
+      ["basic", CHARACTER_SHADER_SYSTEM_PROMPT],
+      ["detailed", CHARACTER_SHADER_SYSTEM_PROMPT],
+      ["invalid", CHARACTER_SHADER_SYSTEM_PROMPT],
+      [null, CHARACTER_SHADER_SYSTEM_PROMPT],
     ]
   ) {
     const bodies = [];
@@ -2051,25 +2092,5 @@ Deno.test("generateShader routes promptMode to Stage 2 only across providers and
     assert.equal(res.ok, true);
     assert.equal(bodies.length, 1);
     assert.equal(bodies[0].messages[0].content, expectedSystem);
-  }
-
-  // Invalid promptMode values safely fall back to BASIC_SHADER_SYSTEM_PROMPT
-  for (const invalidMode of ["invalid", null]) {
-    const bodies = [];
-    const res = await generateShader({
-      config: openaiCfg,
-      prompt: "Amber lantern",
-      skipRefinement: true,
-      promptMode: /** @type {any} */ (invalidMode),
-      requestPacer: NO_PAUSE_PACER,
-      fetchFn: async (_url, init) => {
-        bodies.push(JSON.parse(String(init?.body ?? "{}")));
-        return new Response(JSON.stringify({ choices: [{ message: { content: VALID_SHADER } }] }), {
-          status: 200,
-        });
-      },
-    });
-    assert.equal(res.ok, true);
-    assert.equal(bodies[0].messages[0].content, BASIC_SHADER_SYSTEM_PROMPT);
   }
 });

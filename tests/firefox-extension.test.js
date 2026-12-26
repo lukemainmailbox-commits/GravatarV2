@@ -9,9 +9,10 @@ import {
 } from "../scripts/build-firefox.js";
 import { resetLlmRequestPacer } from "../extension/lib/llm/shader-llm-client.js";
 import {
-  BASIC_SHADER_SYSTEM_PROMPT,
-  PROMPT_REFINEMENT_SYSTEM_PROMPT,
-  SHADER_SYSTEM_PROMPT,
+  CHARACTER_REFINEMENT_SYSTEM_PROMPT,
+  CHARACTER_SHADER_SYSTEM_PROMPT,
+  SCENE_REFINEMENT_SYSTEM_PROMPT,
+  SCENE_SHADER_SYSTEM_PROMPT,
 } from "../extension/lib/llm/shader-prompt.js";
 
 const ROOT = new URL("../", import.meta.url);
@@ -1505,10 +1506,10 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
   }
 });
 
-Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 repairs", async () => {
+Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 repairs", async () => {
   const validGlsl =
     "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.7,0.9,1.0);}";
-  const brief = "Bold cybernetic fox mask with localized cyan rim glow.";
+  const brief = "Bold cybernetic fox mask or synthwave canyon horizon.";
   const origDateNow = Date.now;
   const origSetTimeout = globalThis.setTimeout;
   const origClearTimeout = globalThis.clearTimeout;
@@ -1528,11 +1529,11 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
   });
 
   try {
-    // 1. Explicit basic & detailed promptMode on GENERATE_CUSTOM_SHADER
+    // 1. Explicit character & scene promptMode on GENERATE_CUSTOM_SHADER
     for (
-      const [promptMode, expectedStage2] of [
-        ["basic", BASIC_SHADER_SYSTEM_PROMPT],
-        ["detailed", SHADER_SYSTEM_PROMPT],
+      const [promptMode, expectedStage1, expectedStage2] of [
+        ["character", CHARACTER_REFINEMENT_SYSTEM_PROMPT, CHARACTER_SHADER_SYSTEM_PROMPT],
+        ["scene", SCENE_REFINEMENT_SYSTEM_PROMPT, SCENE_SHADER_SYSTEM_PROMPT],
       ]
     ) {
       resetLlmRequestPacer();
@@ -1557,7 +1558,7 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
         });
         assert.equal(res.resp.ok, true);
         assert.equal(bodies.length, 2);
-        assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(bodies[0].messages[0].content, expectedStage1);
         assert.equal(bodies[1].messages[0].content, expectedStage2);
       } finally {
         bg.restore();
@@ -1574,12 +1575,12 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
           enabled: true,
           shader: "custom",
           custom: {
-            prompt: "Neon fox",
-            title: "Neon fox",
+            prompt: "Synthwave canyon",
+            title: "Synthwave canyon",
             updatedAt: 1,
             audioReactive: true,
             cameraEnabled: true,
-            promptMode: "detailed",
+            promptMode: "scene",
           },
         },
         fetchImpl: async (_url, init) => {
@@ -1596,22 +1597,22 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
         const res = await bg.send({
           type: "GENERATE_CUSTOM_SHADER",
           requestId: "req-mode-fallback",
-          prompt: "Neon fox",
+          prompt: "Synthwave canyon",
         });
         assert.equal(res.resp.ok, true);
         assert.equal(bodies.length, 2);
-        assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
-        assert.equal(bodies[1].messages[0].content, SHADER_SYSTEM_PROMPT);
+        assert.equal(bodies[0].messages[0].content, SCENE_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(bodies[1].messages[0].content, SCENE_SHADER_SYSTEM_PROMPT);
       } finally {
         bg.restore();
       }
     }
 
-    // 3. Auto INVALID_GLSL repair retry and REPAIR_CUSTOM_SHADER respect promptMode (and fall back to stored setting)
+    // 3. Auto INVALID_GLSL repair retry and REPAIR_CUSTOM_SHADER respect promptMode
     for (
-      const [promptMode, expectedSystem] of [
-        ["basic", BASIC_SHADER_SYSTEM_PROMPT],
-        ["detailed", SHADER_SYSTEM_PROMPT],
+      const [promptMode, expectedStage1, expectedSystem] of [
+        ["character", CHARACTER_REFINEMENT_SYSTEM_PROMPT, CHARACTER_SHADER_SYSTEM_PROMPT],
+        ["scene", SCENE_REFINEMENT_SYSTEM_PROMPT, SCENE_SHADER_SYSTEM_PROMPT],
       ]
     ) {
       resetLlmRequestPacer();
@@ -1638,7 +1639,7 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
         });
         assert.equal(res.resp.ok, true);
         assert.equal(bodies.length, 3);
-        assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(bodies[0].messages[0].content, expectedStage1);
         assert.equal(bodies[1].messages[0].content, expectedSystem);
         assert.equal(bodies[2].messages[0].content, expectedSystem);
 
@@ -1670,12 +1671,12 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
           enabled: true,
           shader: "custom",
           custom: {
-            prompt: "Neon fox",
-            title: "Neon fox",
+            prompt: "Synthwave canyon",
+            title: "Synthwave canyon",
             updatedAt: 1,
             audioReactive: true,
             cameraEnabled: true,
-            promptMode: "detailed",
+            promptMode: "scene",
           },
         },
         fetchImpl: async (_url, init) => {
@@ -1690,14 +1691,14 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
         const rep = await bg.send({
           type: "REPAIR_CUSTOM_SHADER",
           requestId: "req-mode-repair-fallback",
-          prompt: "Neon fox",
+          prompt: "Synthwave canyon",
           brokenGlsl: "void main(){}",
           compilerError: "syntax error",
           attempt: 1,
         });
         assert.equal(rep.resp.ok, true);
         assert.equal(bodies.length, 1);
-        assert.equal(bodies[0].messages[0].content, SHADER_SYSTEM_PROMPT);
+        assert.equal(bodies[0].messages[0].content, SCENE_SHADER_SYSTEM_PROMPT);
       } finally {
         bg.restore();
       }

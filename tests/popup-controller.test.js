@@ -2045,8 +2045,8 @@ Deno.test("popup hydrates, persists, forwards, and syncs #custom-prompt-mode acr
       shader: "custom",
       custom: {
         ...DEFAULT_AVATAR_SETTINGS.custom,
-        prompt: "Neon crystal",
-        promptMode: "detailed",
+        prompt: "Neon canyon",
+        promptMode: "scene",
       },
     },
     initialLocal: {
@@ -2079,53 +2079,105 @@ Deno.test("popup hydrates, persists, forwards, and syncs #custom-prompt-mode acr
 
   await env.ctrl.init();
   const modeEl = env.elements.get("custom-prompt-mode");
-  assert.equal(modeEl.value, "detailed");
-  assert.equal(env.ctrl.getSettings().custom.promptMode, "detailed");
+  assert.equal(modeEl.value, "scene");
+  assert.equal(env.ctrl.getSettings().custom.promptMode, "scene");
 
   // Changing dropdown persists custom.promptMode
-  modeEl.value = "basic";
+  modeEl.value = "character";
   modeEl.dispatchEvent("change");
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(env.ctrl.getSettings().custom.promptMode, "basic");
-  assert.equal(env.syncMem.get(AVATAR_STORAGE_KEY)?.custom?.promptMode, "basic");
+  assert.equal(env.ctrl.getSettings().custom.promptMode, "character");
+  assert.equal(env.syncMem.get(AVATAR_STORAGE_KEY)?.custom?.promptMode, "character");
 
   // Generating and compile-triggered repair both forward the currently selected promptMode
-  modeEl.value = "detailed";
+  modeEl.value = "scene";
   modeEl.dispatchEvent("change");
   await new Promise((r) => setTimeout(r, 0));
   await env.elements.get("custom-generate-btn").dispatchEvent("click");
   await new Promise((r) => setTimeout(r, 0));
   const genMsg = sentMessages.find((m) => m.type === "GENERATE_CUSTOM_SHADER");
   assert.ok(genMsg, "Expected GENERATE_CUSTOM_SHADER message");
-  assert.equal(genMsg.promptMode, "detailed");
+  assert.equal(genMsg.promptMode, "scene");
   const repairMsg = sentMessages.find((m) => m.type === "REPAIR_CUSTOM_SHADER");
   assert.ok(repairMsg, "Expected REPAIR_CUSTOM_SHADER message");
-  assert.equal(repairMsg.promptMode, "detailed");
+  assert.equal(repairMsg.promptMode, "scene");
 
   // External storage.onChanged updates dropdown in sync
   env.triggerStorageChange({
     [AVATAR_STORAGE_KEY]: {
       newValue: {
         ...DEFAULT_AVATAR_SETTINGS,
-        custom: { ...DEFAULT_AVATAR_SETTINGS.custom, promptMode: "basic" },
+        custom: { ...DEFAULT_AVATAR_SETTINGS.custom, promptMode: "character" },
         _updatedAt: 99,
       },
     },
   });
-  assert.equal(modeEl.value, "basic");
+  assert.equal(modeEl.value, "character");
 
-  // Set back to detailed, then Reset Defaults returns dropdown to basic
-  modeEl.value = "detailed";
+  // Set back to scene, then Reset Defaults returns dropdown to character
+  modeEl.value = "scene";
   modeEl.dispatchEvent("change");
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(modeEl.value, "detailed");
+  assert.equal(modeEl.value, "scene");
 
   const resetBtn = env.elements.get("reset-defaults-btn");
   await resetBtn.dispatchEvent("click");
   await resetBtn.dispatchEvent("click");
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(modeEl.value, "basic");
-  assert.equal(env.ctrl.getSettings().custom.promptMode, "basic");
+  assert.equal(modeEl.value, "character");
+  assert.equal(env.ctrl.getSettings().custom.promptMode, "character");
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("popup starter chip click syncs and persists custom.promptMode", async () => {
+  const env = createPopupEnv({
+    initialStored: {
+      ...DEFAULT_AVATAR_SETTINGS,
+      shader: "custom",
+      custom: {
+        ...DEFAULT_AVATAR_SETTINGS.custom,
+        promptMode: "character",
+      },
+    },
+  });
+
+  await env.ctrl.init();
+  const presetsEl = env.elements.get("custom-presets");
+  const promptEl = env.elements.get("custom-prompt");
+  const modeEl = env.elements.get("custom-prompt-mode");
+
+  const scenePrompt =
+    "Synthwave desert canyon highway racing toward a glowing sliced sunset with neon grid floor and mountain peaks pulsing to voice";
+  presetsEl.dispatchEvent("click", {
+    target: {
+      dataset: { prompt: scenePrompt, promptMode: "scene" },
+      getAttribute: (name) =>
+        name === "data-prompt" ? scenePrompt : name === "data-prompt-mode" ? "scene" : null,
+    },
+  });
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(promptEl.value, scenePrompt);
+  assert.equal(modeEl.value, "scene");
+  assert.equal(env.ctrl.getSettings().custom.promptMode, "scene");
+  assert.equal(env.syncMem.get(AVATAR_STORAGE_KEY)?.custom?.promptMode, "scene");
+
+  const charPrompt =
+    "Geometric cybernetic neon fox mask floating in dark space, glowing cyan whiskers pulsing to voice";
+  presetsEl.dispatchEvent("click", {
+    target: {
+      dataset: { prompt: charPrompt, promptMode: "character" },
+      getAttribute: (name) =>
+        name === "data-prompt" ? charPrompt : name === "data-prompt-mode" ? "character" : null,
+    },
+  });
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(promptEl.value, charPrompt);
+  assert.equal(modeEl.value, "character");
+  assert.equal(env.ctrl.getSettings().custom.promptMode, "character");
+  assert.equal(env.syncMem.get(AVATAR_STORAGE_KEY)?.custom?.promptMode, "character");
 
   env.win.dispatchEvent("pagehide");
 });

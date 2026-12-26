@@ -769,6 +769,26 @@ textarea {
 
 .preset-chips {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preset-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.preset-group-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+}
+
+.preset-group-chips {
+  display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
@@ -787,6 +807,22 @@ textarea {
 .chip-btn:hover {
   background: #283548;
   border-color: #cbd5e1;
+}
+
+.chip-btn[data-prompt-mode="character"] {
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.chip-btn[data-prompt-mode="scene"] {
+  border-color: rgba(192, 132, 252, 0.55);
+}
+
+.chip-btn[data-prompt-mode="character"]:hover {
+  border-color: var(--accent);
+}
+
+.chip-btn[data-prompt-mode="scene"]:hover {
+  border-color: #d8b4fe;
 }
 
 .profile-actions {
@@ -1333,6 +1369,7 @@ footer.hint {
   select,
   .btn,
   .chip-btn,
+  .chip-btn[data-prompt-mode],
   input[type="search"],
   input[type="text"],
   input[type="url"],
