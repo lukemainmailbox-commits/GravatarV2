@@ -116,10 +116,32 @@ To test subpath-hosted behavior locally before pushing:
    ```bash
    ./build-extension.sh firefox
    ```
-2. Open `about:debugging#/runtime/this-firefox`.
-3. Click **Load Temporary Add-on…** and select `dist/firefox/web-extension/manifest.json`.
-4. Grant site access under `about:addons` → **Shader Avatar** → **Permissions** (or click **Setup & Privacy → Grant Call Site Access** in the extension options tab).
-5. Reload any open HTTPS video call tab and click the **Shader Avatar** toolbar icon.
+   This outputs both the unpacked extension (`dist/firefox/web-extension/`) and the `.xpi` package (`dist/firefox/shader-avatar-firefox-v1.0.0.xpi`), with the required `browser_specific_settings.gecko.id` (`shader-avatar@luke-morgan.com`) already configured.
+
+#### Option A: Temporary Debug Load (`about:debugging`)
+
+Works on any Firefox edition without signing, and is automatically removed when Firefox restarts.
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on…** and select `dist/firefox/web-extension/manifest.json` (or `dist/firefox/shader-avatar-firefox-v1.0.0.xpi`).
+
+#### Option B: Install from File (`.xpi`) via `about:addons`
+
+For a persistent local debug or self-distributed install, follow Mozilla's [Installing self-distributed extensions](https://extensionworkshop.com/documentation/publish/install-self-distributed/) workflow:
+
+- **Signing requirement:**
+  - **Local unsigned debug `.xpi` (Firefox Developer Edition, Nightly, or ESR):** Open `about:config` and set `xpinstall.signatures.required` to `false` so Firefox allows installing the unsigned local `dist/firefox/shader-avatar-firefox-v1.0.0.xpi`. Standard Firefox Release and Beta ignore this preference and require a Mozilla-signed `.xpi`.
+  - **Standard Firefox Release / Beta (self-distributed `.xpi`):** Submit `dist/firefox/shader-avatar-firefox-v1.0.0.xpi` to the AMO Developer Hub as an **Unlisted** add-on (or run `web-ext sign --channel=unlisted`) to obtain a signed `.xpi` before installing from file.
+
+1. Open **Add-ons and themes** (`about:addons`) in Firefox.
+2. Click the **gear icon** (settings/tools menu) in the upper-right corner and select **Install Add-on From File…**.
+3. Browse to and select `dist/firefox/shader-avatar-firefox-v1.0.0.xpi` (or your AMO-signed `.xpi`).
+4. Review the permissions prompt and click **Add**.
+
+#### After Installing
+
+1. Grant site access under `about:addons` → **Shader Avatar** → **Permissions** (or click **Setup & Privacy → Grant Call Site Access** in the extension options tab).
+2. Reload any open HTTPS video call tab and click the **Shader Avatar** toolbar icon.
 
 ### Safari (macOS)
 
@@ -137,7 +159,9 @@ To test subpath-hosted behavior locally before pushing:
 
 Rebuild with `./build-extension.sh <target>`, then:
 - **Chrome / Edge / Brave / Arc:** Click **Reload** on the **Shader Avatar** card in `chrome://extensions`.
-- **Firefox:** Click **Reload** on the temporary add-on in `about:debugging#/runtime/this-firefox`.
+- **Firefox:**
+  - Temporary add-on: click **Reload** on the temporary add-on in `about:debugging#/runtime/this-firefox`.
+  - Installed from file: reinstall the rebuilt (or re-signed) `.xpi` via `about:addons` → gear icon → **Install Add-on From File…**.
 - **Safari:** Re-run the **Shader Avatar (macOS)** scheme from Xcode.
 
 Refresh any open video call tab after reloading so `page-bridge.js` re-injects at `document_start`.
