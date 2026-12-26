@@ -1098,120 +1098,175 @@ void main() {
 `;
 
 /**
- * Starter fallback fragment shader for Custom AI mode (iridescent crystalline prism).
+ * Starter fallback fragment shader for Custom AI mode (cybernetic neon-cyan fox mask).
  * @type {string}
  */
 export const DEFAULT_CUSTOM_FRAGMENT_SHADER = `#version 300 es
 precision highp float;
-
-uniform vec2      u_resolution;
-uniform float     u_time;
-uniform vec2      u_angles;
-uniform float     u_distance;
-uniform vec4      u_audio;
-uniform float     u_beatPulse;
-uniform float     u_audioActive;
-uniform float     u_audioReact;
-uniform sampler2D u_audioTex;
-
 out vec4 fragColor;
 
-const float PI = 3.14159265;
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform vec4 u_audio;
+uniform float u_beatPulse;
+uniform float u_audioActive;
+uniform float u_audioReact;
 
-mat2 rot2(float a) {
-  float s = sin(a);
-  float c = cos(a);
-  return mat2(c, -s, s, c);
+float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
-float sdOctahedron(vec3 p, float s) {
-  p = abs(p);
-  float m = p.x + p.y + p.z - s;
-  vec3 q;
-  if (3.0 * p.x < m) q = p.xyz;
-  else if (3.0 * p.y < m) q = p.yzx;
-  else if (3.0 * p.z < m) q = p.zxy;
-  else return m * 0.57735027;
-  float k = clamp(0.5 * (q.z - q.y + s), 0.0, s);
-  return length(vec3(q.x, q.y - s + k, q.z - k));
+// Noise function
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash(i);
+    float b = hash(i + vec2(1.0, 0.0));
+    float c = hash(i + vec2(0.0, 1.0));
+    float d = hash(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-float mapCrystal(vec3 p, float t, float audioOn, float pulse) {
-  vec3 q = p;
-  q.xz *= rot2(t * 0.45);
-  q.xy *= rot2(sin(t * 0.35) * 0.35);
-  float size = 0.88 + 0.14 * pulse * audioOn;
-  float core = sdOctahedron(q, size) - 0.04;
-  float torus = length(vec2(length(p.xz) - (1.28 + 0.12 * pulse * audioOn), p.y)) - 0.032;
-  return min(core, torus);
-}
-
-vec3 calcNormal(vec3 p, float t, float audioOn, float pulse) {
-  const vec2 e = vec2(0.002, -0.002);
-  return normalize(
-    e.xyy * mapCrystal(p + e.xyy, t, audioOn, pulse) +
-    e.yyx * mapCrystal(p + e.yyx, t, audioOn, pulse) +
-    e.yxy * mapCrystal(p + e.yxy, t, audioOn, pulse) +
-    e.xxx * mapCrystal(p + e.xxx, t, audioOn, pulse)
-  );
+// Signed distance for a triangle
+float sdTriangle(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
+    vec2 e0 = p1 - p0, v0 = p - p0;
+    vec2 e1 = p2 - p1, v1 = p - p1;
+    vec2 e2 = p0 - p2, v2 = p - p2;
+    vec2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+    vec2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+    vec2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+    float s = e0.x * e2.y - e0.y * e2.x;
+    vec2 d = min(min(vec2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
+                     vec2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
+                 vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
+    return -sqrt(d.x) * sign(d.y);
 }
 
 void main() {
-  vec2 uv = (gl_FragCoord.xy - 0.5 * u_resolution) / max(u_resolution.y, 1.0);
-  float audioOn = u_audioActive * u_audioReact;
-  float bass = u_audio.x;
-  float mid = u_audio.y;
-  float high = u_audio.z;
-  float pulse = clamp(max(bass, u_beatPulse) * 0.7 + mid * 0.4, 0.0, 1.5);
+    vec2 p = (gl_FragCoord.xy - 0.5 * u_resolution) / max(u_resolution.y, 1.0);
 
-  float ang = abs(atan(uv.y, uv.x)) / PI;
-  float fft = texture(u_audioTex, vec2(clamp(ang, 0.01, 0.99), 0.25)).r;
-  float wave = (texture(u_audioTex, vec2(clamp(ang, 0.01, 0.99), 0.75)).r - 0.5) * 2.0;
+    float audioOn = u_audioActive * u_audioReact;
+    float voice = clamp((u_audio.y * 0.58 + u_audio.w * 0.68 + u_audio.x * 0.24 + u_audio.z * 0.18) * audioOn, 0.0, 1.5);
 
-  float rUv = length(uv);
-  vec3 col = mix(vec3(0.03, 0.05, 0.11), vec3(0.01, 0.015, 0.03), smoothstep(0.0, 0.9, rUv));
-  float haloR = 0.36 + 0.06 * pulse * audioOn + 0.03 * wave * audioOn;
-  float halo = exp(-48.0 * abs(rUv - haloR));
-  col += vec3(0.18, 0.72, 1.0) * halo * (0.25 + 0.75 * fft * audioOn);
+    // Floating idle motion
+    float idle = sin(u_time * 2.0) * 0.03 + cos(u_time * 1.3) * 0.02;
+    p.y -= idle;
+    p.x += sin(u_time * 0.9) * 0.015;
 
-  float dist = max(2.2, u_distance);
-  float yaw = u_angles.x;
-  float pitch = u_angles.y;
-  vec3 ro = dist * vec3(cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw));
-  vec3 cw = normalize(-ro);
-  vec3 cu = normalize(cross(cw, vec3(0.0, 1.0, 0.0)));
-  vec3 cv = cross(cu, cw);
-  vec3 rd = normalize(uv.x * cu + uv.y * cv + 1.85 * cw);
+    vec3 col = vec3(0.01, 0.01, 0.02);
 
-  float t = 0.0;
-  bool hit = false;
-  float minDist = 1e6;
-  for (int i = 0; i < 64; i++) {
-    vec3 p = ro + rd * t;
-    float d = mapCrystal(p, u_time, audioOn, pulse);
-    minDist = min(minDist, d);
-    if (d < 0.0015) {
-      hit = true;
-      break;
+    // Mirror X for symmetrical fox mask
+    vec2 q = vec2(abs(p.x), p.y);
+
+    float R = 0.45;
+
+    // Head base (Geometric faceted silhouette using distance fields)
+    // Center roughly at origin
+    vec2 headCenter = vec2(0.0, 0.0);
+
+    // Fox Mask outline SDF approximation (cheeks to chin)
+    // Using simple polygon bounds for low-poly look
+    // Chin at (0, -0.35), cheeks at (0.35, 0.05), forehead at (0.25, 0.35)
+
+    // Let's create layered polygon masks for the cybernetic plates
+    // Main face plate
+    vec2 faceP0 = vec2(0.0, -0.38);
+    vec2 faceP1 = vec2(0.38, 0.08);
+    vec2 faceP2 = vec2(0.22, 0.42);
+    vec2 faceP3 = vec2(0.0, 0.28);
+
+    float dFace1 = sdTriangle(q, faceP0, faceP1, faceP3);
+    float dFace2 = sdTriangle(q, faceP1, faceP2, faceP3);
+    float dFace = min(dFace1, dFace2);
+
+    // Ears (Triangular, angled outward)
+    vec2 earP0 = vec2(0.15, 0.32);
+    vec2 earP1 = vec2(0.45, 0.75);
+    vec2 earP2 = vec2(0.28, 0.42);
+    float dEar = sdTriangle(q, earP0, earP1, earP2);
+
+    float maskSdf = min(dFace, dEar);
+
+    // Metallic surface shading based on distance/facets
+    if (maskSdf < 0.0) {
+        // Inside mask
+        float facet = mod(q.x * 12.0 + q.y * 12.0 + u_time * 0.1, 1.0);
+        vec3 metalCol = vec3(0.08, 0.10, 0.14) + vec3(0.04) * sin(q.y * 20.0);
+        metalCol += vec3(0.02 * facet);
+
+        // Rim lighting / edge highlight
+        float edge = smoothstep(-0.01, -0.002, maskSdf);
+        col = mix(metalCol, vec3(0.0), edge);
     }
-    if (t > 12.0) break;
-    t += d * 0.85;
-  }
 
-  if (hit) {
-    vec3 p = ro + rd * t;
-    vec3 n = calcNormal(p, u_time, audioOn, pulse);
-    vec3 v = -rd;
-    vec3 key = normalize(vec3(0.6, 0.8, 0.5));
-    float diff = max(dot(n, key), 0.0);
-    float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-    vec3 iri = 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + 0.55 * dot(n, v) + 0.15 * u_time));
-    col = iri * (0.28 + 0.65 * diff) + vec3(0.75, 0.94, 1.0) * fresnel * (0.65 + 0.5 * high * audioOn);
-  } else {
-    col += vec3(0.20, 0.65, 1.0) * exp(-6.0 * max(minDist, 0.0)) * (0.22 + 0.35 * pulse * audioOn);
-  }
+    // Sharp cyan rim lighting on boundaries
+    float rim = smoothstep(0.005, 0.0, abs(maskSdf));
+    col += vec3(0.0, 0.8, 1.0) * rim * 1.5;
 
-  col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
-  fragColor = vec4(col, 1.0);
+    // Eyes (Emissive cyan slanted triangles)
+    vec2 eyeP0 = vec2(0.18, 0.12);
+    vec2 eyeP1 = vec2(0.32, 0.20);
+    vec2 eyeP2 = vec2(0.22, 0.05);
+    float dEye = sdTriangle(q, eyeP0, eyeP1, eyeP2);
+
+    if (dEye < 0.0) {
+        col = vec3(0.1, 0.9, 1.0) * (2.0 + voice * 2.0);
+    }
+    float eyeEdge = smoothstep(0.003, 0.0, abs(dEye));
+    col += vec3(0.5, 0.98, 1.0) * eyeEdge * 3.0;
+
+    // Snout / Nose & Mouth cutouts (dark recessed cavities)
+    vec2 snoutP0 = vec2(0.0, -0.15);
+    vec2 snoutP1 = vec2(0.12, -0.05);
+    vec2 snoutP2 = vec2(0.0, 0.05);
+    float dSnout = sdTriangle(q, snoutP0, snoutP1, snoutP2);
+    if (dSnout < 0.0 && maskSdf < 0.0) {
+        col = vec3(0.01, 0.02, 0.03); // Dark cavity
+        // Outline
+        float snoutEdge = smoothstep(0.004, 0.0, abs(dSnout));
+        col += vec3(0.0, 0.4, 0.6) * snoutEdge;
+    }
+
+    // Talking mouth slit reacting to voice
+    float mouthOpen = 0.01 + voice * 0.04;
+    vec2 mouthP = p - vec2(0.0, -0.26);
+    float mouthBox = abs(mouthP.x) - 0.12;
+    float mouthY = abs(mouthP.y) - mouthOpen;
+    float dMouth = max(mouthBox, mouthY);
+
+    if (dMouth < 0.0 && maskSdf < 0.0) {
+        col = vec3(0.0, 0.8, 1.0) * (1.5 + voice * 3.0); // Glowing internal mouth
+    }
+
+    // Neon-cyan glowing line-art whiskers extending from cheeks
+    // 3 whiskers per side
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        vec2 wStart = vec2(0.18 + fi * 0.02, -0.08 - fi * 0.05);
+        vec2 wDir = normalize(vec2(1.0, 0.15 + fi * 0.2));
+
+        // Project p onto whisker line
+        vec2 pa = q - wStart;
+        float h = clamp(dot(pa, wDir) / dot(wDir, wDir), 0.0, 0.35 + voice * 0.1);
+        vec2 bp = pa - wDir * h;
+        float dWhisker = length(bp);
+
+        float wInten = (0.012 + 0.008 * sin(u_time * 8.0 + fi * 2.0)) * (1.0 + voice * 2.5);
+        float wGlow = wInten / (dWhisker + 0.002);
+        col += vec3(0.0, 0.7, 1.0) * wGlow * smoothstep(0.35 + voice * 0.1, 0.05, h);
+    }
+
+    // Background ambient particles / data dust
+    float bgNoise = noise(p * 5.0 + u_time * 0.2);
+    if (bgNoise > 0.85) {
+        col += vec3(0.0, 0.3, 0.5) * (bgNoise - 0.85) * 2.0;
+    }
+
+    // Vignette
+    col *= 1.0 - dot(p, p) * 0.5;
+
+    vec3 finalCol = clamp(col, 0.0, 1.0);
+    fragColor = vec4(finalCol, 1.0);
 }
 `;
