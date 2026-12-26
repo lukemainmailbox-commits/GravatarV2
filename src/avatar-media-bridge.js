@@ -335,6 +335,56 @@ function isSandboxDocument(doc) {
   return false;
 }
 
+function hasLabeledDevice(devices, kind) {
+  return devices.some(
+    (d) => d && d.kind === kind && typeof d.label === "string" && d.label.trim().length > 0,
+  );
+}
+
+function createVirtualDeviceInfo(deviceId, groupId, kind, label) {
+  const isInput = kind === "audioinput" || kind === "videoinput";
+  const InputCtor = isInput && typeof globalThis.InputDeviceInfo === "function"
+    ? globalThis.InputDeviceInfo
+    : null;
+  const BaseCtor = typeof globalThis.MediaDeviceInfo === "function"
+    ? globalThis.MediaDeviceInfo
+    : null;
+  const proto = InputCtor?.prototype ?? BaseCtor?.prototype ?? Object.prototype;
+  const device = Object.create(proto);
+  /** @type {PropertyDescriptorMap} */
+  const props = {
+    deviceId: { value: deviceId, enumerable: true, configurable: true },
+    groupId: { value: groupId, enumerable: true, configurable: true },
+    kind: { value: kind, enumerable: true, configurable: true },
+    label: { value: label, enumerable: true, configurable: true },
+    toJSON: {
+      value() {
+        return {
+          deviceId: this.deviceId,
+          groupId: this.groupId,
+          kind: this.kind,
+          label: this.label,
+        };
+      },
+      enumerable: false,
+      configurable: true,
+      writable: true,
+    },
+  };
+  if (InputCtor) {
+    props.getCapabilities = {
+      value() {
+        return { deviceId, groupId };
+      },
+      enumerable: false,
+      configurable: true,
+      writable: true,
+    };
+  }
+  Object.defineProperties(device, props);
+  return /** @type {MediaDeviceInfo} */ (device);
+}
+
 /**
  * Installs a virtual camera + microphone avatar bridge on `mediaDevices`.
  *
@@ -363,6 +413,7 @@ export function createAvatarMediaBridge(options) {
     ? options.initialCustomShader
     : "";
   let installed = true;
+  let hasServedVirtualVideo = false;
   /** @type {string | null} */
   let lastCameraError = null;
   /** @type {string | null} */
@@ -974,6 +1025,7 @@ export function createAvatarMediaBridge(options) {
       };
     }
 
+    hasServedVirtualVideo = true;
     emitStatus();
     return session;
   }
@@ -1098,42 +1150,35 @@ export function createAvatarMediaBridge(options) {
 
     const hasVirtualCam = list.some((d) => d && d.deviceId === VIRTUAL_CAMERA_ID);
     const hasVirtualMic = list.some((d) => d && d.deviceId === VIRTUAL_MIC_ID);
+    // Withhold labeled virtual devices while real entries of that kind are still
+    // unlabeled so browser permission detection isn't broken before labels unlock;
+    // expose virtual camera once served because privacy mode keeps the real webcam closed.
+    const hasBaseCam = list.some((d) => d && d.kind === "videoinput");
+    const hasBaseMic = list.some((d) => d && d.kind === "audioinput");
+    const canExposeVirtualCam = !hasBaseCam ||
+      hasServedVirtualVideo ||
+      hasLabeledDevice(list, "videoinput");
+    const canExposeVirtualMic = !hasBaseMic || hasLabeledDevice(list, "audioinput");
 
-    if (!hasVirtualCam) {
+    if (!hasVirtualCam && canExposeVirtualCam) {
       list.push(
-        /** @type {MediaDeviceInfo} */ ({
-          deviceId: VIRTUAL_CAMERA_ID,
-          groupId: VIRTUAL_GROUP_ID,
-          kind: "videoinput",
-          label: VIRTUAL_CAMERA_LABEL,
-          toJSON() {
-            return {
-              deviceId: this.deviceId,
-              groupId: this.groupId,
-              kind: this.kind,
-              label: this.label,
-            };
-          },
-        }),
+        createVirtualDeviceInfo(
+          VIRTUAL_CAMERA_ID,
+          VIRTUAL_GROUP_ID,
+          "videoinput",
+          VIRTUAL_CAMERA_LABEL,
+        ),
       );
     }
 
-    if (!hasVirtualMic) {
+    if (!hasVirtualMic && canExposeVirtualMic) {
       list.push(
-        /** @type {MediaDeviceInfo} */ ({
-          deviceId: VIRTUAL_MIC_ID,
-          groupId: VIRTUAL_GROUP_ID,
-          kind: "audioinput",
-          label: VIRTUAL_MIC_LABEL,
-          toJSON() {
-            return {
-              deviceId: this.deviceId,
-              groupId: this.groupId,
-              kind: this.kind,
-              label: this.label,
-            };
-          },
-        }),
+        createVirtualDeviceInfo(
+          VIRTUAL_MIC_ID,
+          VIRTUAL_GROUP_ID,
+          "audioinput",
+          VIRTUAL_MIC_LABEL,
+        ),
       );
     }
 
@@ -1372,6 +1417,7 @@ export function createAvatarMediaBridge(options) {
   async function uninstall() {
     if (!installed) return;
     installed = false;
+    hasServedVirtualVideo = false;
     mediaDevices.getUserMedia = rawGetUserMedia;
     if (rawEnumerateDevices) {
       mediaDevices.enumerateDevices = rawEnumerateDevices;

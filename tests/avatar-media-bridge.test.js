@@ -2219,3 +2219,275 @@ Deno.test("index.html declares sandbox markers and filters virtual avatar device
     /function\s+populateCameraDropdown\(devices\)\s*\{[\s\S]*?shader-avatar-cam/,
   );
 });
+
+Deno.test("enumerateDevices withholds virtual devices while real devices of that kind are unlabeled", async () => {
+  /** @type {any[]} */
+  let baseDevices = [];
+  const mediaDevices = {
+    async enumerateDevices() {
+      return baseDevices;
+    },
+    async getUserMedia() {
+      throw new Error("unused");
+    },
+  };
+
+  const bridge = createAvatarMediaBridge({
+    mediaDevices: /** @type {any} */ (mediaDevices),
+    doc: null,
+    initialSettings: { enabled: true },
+  });
+
+  // Both unlabeled (empty and whitespace-only labels) -> neither virtual device exposed
+  baseDevices = [
+    { deviceId: "", kind: "audioinput", label: "" },
+    { deviceId: "", kind: "videoinput", label: "   " },
+  ];
+  const bothUnlabeled = await mediaDevices.enumerateDevices();
+  assert.equal(bothUnlabeled.some((d) => d.deviceId === VIRTUAL_MIC_ID), false);
+  assert.equal(bothUnlabeled.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), false);
+  assert.equal(bothUnlabeled.length, 2);
+
+  // Only videoinput labeled -> only virtual camera exposed
+  baseDevices = [
+    { deviceId: "", kind: "audioinput", label: "" },
+    { deviceId: "hw-cam", kind: "videoinput", label: "MacBook Pro Camera" },
+  ];
+  const onlyCamLabeled = await mediaDevices.enumerateDevices();
+  assert.equal(onlyCamLabeled.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), true);
+  assert.equal(onlyCamLabeled.some((d) => d.deviceId === VIRTUAL_MIC_ID), false);
+
+  // Both labeled -> both virtual devices exposed
+  baseDevices = [
+    { deviceId: "hw-mic", kind: "audioinput", label: "MacBook Pro Microphone" },
+    { deviceId: "hw-cam", kind: "videoinput", label: "MacBook Pro Camera" },
+  ];
+  const bothLabeled = await mediaDevices.enumerateDevices();
+  assert.equal(bothLabeled.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), true);
+  assert.equal(bothLabeled.some((d) => d.deviceId === VIRTUAL_MIC_ID), true);
+
+  // Empty base list -> both virtual devices exposed
+  baseDevices = [];
+  const emptyBase = await mediaDevices.enumerateDevices();
+  assert.equal(emptyBase.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), true);
+  assert.equal(emptyBase.some((d) => d.deviceId === VIRTUAL_MIC_ID), true);
+
+  // Absent audioinput with labeled videoinput -> both virtual devices exposed
+  baseDevices = [{ deviceId: "hw-cam", kind: "videoinput", label: "MacBook Pro Camera" }];
+  const noAudioBase = await mediaDevices.enumerateDevices();
+  assert.equal(noAudioBase.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), true);
+  assert.equal(noAudioBase.some((d) => d.deviceId === VIRTUAL_MIC_ID), true);
+
+  await bridge.uninstall();
+});
+
+Deno.test("enumerateDevices virtual entries inherit MediaDeviceInfo/InputDeviceInfo with own data properties and non-enumerable methods", async () => {
+  const prevMDI = Object.getOwnPropertyDescriptor(globalThis, "MediaDeviceInfo");
+  const prevIDI = Object.getOwnPropertyDescriptor(globalThis, "InputDeviceInfo");
+
+  const restore = () => {
+    if (prevMDI) Object.defineProperty(globalThis, "MediaDeviceInfo", prevMDI);
+    else delete /** @type {any} */ (globalThis).MediaDeviceInfo;
+    if (prevIDI) Object.defineProperty(globalThis, "InputDeviceInfo", prevIDI);
+    else delete /** @type {any} */ (globalThis).InputDeviceInfo;
+  };
+
+  try {
+    class MockMediaDeviceInfo {
+      get deviceId() {
+        throw new TypeError("Illegal invocation");
+      }
+      get groupId() {
+        throw new TypeError("Illegal invocation");
+      }
+      get kind() {
+        throw new TypeError("Illegal invocation");
+      }
+      get label() {
+        throw new TypeError("Illegal invocation");
+      }
+      toJSON() {
+        throw new TypeError("Illegal invocation");
+      }
+    }
+
+    // 1. MediaDeviceInfo only (Firefox-style)
+    Object.defineProperty(globalThis, "MediaDeviceInfo", {
+      value: MockMediaDeviceInfo,
+      configurable: true,
+      writable: true,
+    });
+    delete /** @type {any} */ (globalThis).InputDeviceInfo;
+
+    const mediaDevices1 = {
+      async enumerateDevices() {
+        return [
+          { deviceId: "hw-mic", kind: "audioinput", label: "MacBook Pro Microphone" },
+          { deviceId: "hw-cam", kind: "videoinput", label: "MacBook Pro Camera" },
+        ];
+      },
+      async getUserMedia() {
+        throw new Error("unused");
+      },
+    };
+    const bridge1 = createAvatarMediaBridge({
+      mediaDevices: /** @type {any} */ (mediaDevices1),
+      doc: null,
+      initialSettings: { enabled: true },
+    });
+    const list1 = await mediaDevices1.enumerateDevices();
+    for (const id of [VIRTUAL_CAMERA_ID, VIRTUAL_MIC_ID]) {
+      const dev = /** @type {any} */ (list1.find((d) => d.deviceId === id));
+      assert.ok(dev);
+      assert.equal(dev instanceof MockMediaDeviceInfo, true);
+      assert.deepEqual(Object.keys(dev).sort(), ["deviceId", "groupId", "kind", "label"]);
+      assert.equal(dev.deviceId, id);
+      assert.equal(dev.groupId, "shader-avatar-group");
+      assert.equal(
+        dev.label,
+        id === VIRTUAL_CAMERA_ID ? VIRTUAL_CAMERA_LABEL : VIRTUAL_MIC_LABEL,
+      );
+      const json = dev.toJSON();
+      assert.deepEqual(json, {
+        deviceId: dev.deviceId,
+        groupId: dev.groupId,
+        kind: dev.kind,
+        label: dev.label,
+      });
+      assert.deepEqual(JSON.parse(JSON.stringify(dev)), json);
+      assert.equal(Object.hasOwn(dev, "getCapabilities"), false);
+    }
+    await bridge1.uninstall();
+
+    // 2. InputDeviceInfo extends MediaDeviceInfo (Chromium-style)
+    class MockInputDeviceInfo extends MockMediaDeviceInfo {
+      getCapabilities() {
+        throw new TypeError("Illegal invocation");
+      }
+    }
+    Object.defineProperty(globalThis, "InputDeviceInfo", {
+      value: MockInputDeviceInfo,
+      configurable: true,
+      writable: true,
+    });
+
+    const mediaDevices2 = {
+      async enumerateDevices() {
+        return [
+          { deviceId: "hw-mic", kind: "audioinput", label: "MacBook Pro Microphone" },
+          { deviceId: "hw-cam", kind: "videoinput", label: "MacBook Pro Camera" },
+        ];
+      },
+      async getUserMedia() {
+        throw new Error("unused");
+      },
+    };
+    const bridge2 = createAvatarMediaBridge({
+      mediaDevices: /** @type {any} */ (mediaDevices2),
+      doc: null,
+      initialSettings: { enabled: true },
+    });
+    const list2 = await mediaDevices2.enumerateDevices();
+    for (const id of [VIRTUAL_CAMERA_ID, VIRTUAL_MIC_ID]) {
+      const dev = /** @type {any} */ (list2.find((d) => d.deviceId === id));
+      assert.ok(dev);
+      assert.equal(dev instanceof MockMediaDeviceInfo, true);
+      assert.equal(dev instanceof MockInputDeviceInfo, true);
+      assert.deepEqual(Object.keys(dev).sort(), ["deviceId", "groupId", "kind", "label"]);
+      assert.deepEqual(dev.getCapabilities(), { deviceId: id, groupId: "shader-avatar-group" });
+      assert.deepEqual(JSON.parse(JSON.stringify(dev)), dev.toJSON());
+    }
+    await bridge2.uninstall();
+  } finally {
+    restore();
+  }
+});
+
+Deno.test("enumerateDevices exposes virtual camera after a virtual video session is served even while real videoinput stays unlabeled", async () => {
+  // Happy path: privacy mode (camera.enabled: false) never opens the physical webcam
+  {
+    let rawVideoCalls = 0;
+    const mediaDevices = {
+      async enumerateDevices() {
+        return [
+          { deviceId: "", kind: "videoinput", label: "" },
+          { deviceId: "hw-mic", kind: "audioinput", label: "MacBook Pro Microphone" },
+        ];
+      },
+      async getUserMedia(constraints) {
+        if (constraints?.video) rawVideoCalls++;
+        return makeFakeStream([]);
+      },
+    };
+
+    const bridge = createAvatarMediaBridge({
+      mediaDevices: /** @type {any} */ (mediaDevices),
+      doc: null,
+      initialSettings: { enabled: true, camera: { enabled: false } },
+      createCanvasElement: () => ({ width: 0, height: 0 }),
+      MediaStreamClass: /** @type {any} */ (function (tracks) {
+        return makeFakeStream(tracks);
+      }),
+      createEngine() {
+        const outTrack = makeFakeTrack("video", "av-vid-privacy");
+        return /** @type {any} */ ({
+          setSettings() {},
+          setAudioReader() {},
+          setCameraVideo() {},
+          start() {},
+          captureStream: () => makeFakeStream([outTrack]),
+          dispose() {},
+        });
+      },
+    });
+
+    // Before getUserMedia({ video: true }): virtual camera withheld, virtual mic exposed
+    const before = await mediaDevices.enumerateDevices();
+    assert.equal(before.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), false);
+    assert.equal(before.some((d) => d.deviceId === VIRTUAL_MIC_ID), true);
+
+    // Acquire virtual video stream without touching the physical webcam
+    const stream = await mediaDevices.getUserMedia({ video: true });
+    assert.equal(rawVideoCalls, 0);
+
+    // Virtual camera is now exposed even though real videoinput remains unlabeled
+    const during = await mediaDevices.enumerateDevices();
+    assert.equal(during.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), true);
+    assert.equal(during.some((d) => d.deviceId === VIRTUAL_MIC_ID), true);
+
+    // Stopping the video track (e.g. lobby probe teardown) still keeps virtual camera exposed
+    stream.getVideoTracks()[0].stop();
+    const afterStop = await mediaDevices.enumerateDevices();
+    assert.equal(afterStop.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), true);
+
+    await bridge.uninstall();
+  }
+
+  // Sad path: failed video session creation must not expose virtual camera prematurely
+  {
+    const mediaDevices = {
+      async enumerateDevices() {
+        return [{ deviceId: "", kind: "videoinput", label: "" }];
+      },
+      async getUserMedia() {
+        return makeFakeStream([]);
+      },
+    };
+
+    const bridge = createAvatarMediaBridge({
+      mediaDevices: /** @type {any} */ (mediaDevices),
+      doc: null,
+      initialSettings: { enabled: true, camera: { enabled: false } },
+      createCanvasElement: () => ({ width: 0, height: 0 }),
+      createEngine() {
+        throw new Error("WebGL2 init failed");
+      },
+    });
+
+    await assert.rejects(() => mediaDevices.getUserMedia({ video: true }), /WebGL2 init failed/);
+    const afterFail = await mediaDevices.enumerateDevices();
+    assert.equal(afterFail.some((d) => d.deviceId === VIRTUAL_CAMERA_ID), false);
+
+    await bridge.uninstall();
+  }
+});
