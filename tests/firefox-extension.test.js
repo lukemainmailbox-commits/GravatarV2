@@ -9,9 +9,10 @@ import {
 } from "../scripts/build-firefox.js";
 import { resetLlmRequestPacer } from "../extension/lib/llm/shader-llm-client.js";
 import {
-  BASIC_SHADER_SYSTEM_PROMPT,
-  PROMPT_REFINEMENT_SYSTEM_PROMPT,
-  SHADER_SYSTEM_PROMPT,
+  CHARACTER_REFINEMENT_SYSTEM_PROMPT,
+  CHARACTER_SHADER_SYSTEM_PROMPT,
+  SCENE_REFINEMENT_SYSTEM_PROMPT,
+  SCENE_SHADER_SYSTEM_PROMPT,
 } from "../extension/lib/llm/shader-prompt.js";
 
 const ROOT = new URL("../", import.meta.url);
@@ -772,11 +773,13 @@ Deno.test("background.js handles async messages safely and always invokes sendRe
 Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ without mutating input", () => {
   const chromeManifest = {
     manifest_version: 3,
-    name: "GravatarV2: Audio-Reactive Call Avatars",
+    name: "GravatarV2: Real-time Video Avatar",
     short_name: "GravatarV2",
-    version: "1.0.2",
+    description:
+      "Audio-reactive shader avatars for Google Meet, Zoom, Slack, Microsoft Teams, and all WebRTC-compatible calls (100% local WebGL2).",
+    version: "1.0.3",
     action: { default_title: "GravatarV2" },
-    version_name: "1.0.2",
+    version_name: "1.0.3",
     minimum_chrome_version: "111",
     permissions: ["storage"],
     optional_host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
@@ -827,7 +830,8 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
   assert.deepEqual(firefox.optional_host_permissions, chromeManifest.optional_host_permissions);
   assert.equal(firefox.content_scripts.find((c) => c.world === "MAIN")?.js[0], "page-bridge.js");
   assert.equal(firefox.name, chromeManifest.name);
-  assert.equal(firefox.name, "GravatarV2: Audio-Reactive Call Avatars");
+  assert.equal(firefox.name, "GravatarV2: Real-time Video Avatar");
+  assert.equal(firefox.description, chromeManifest.description);
   assert.ok(firefox.name.length <= FIREFOX_MAX_NAME_LENGTH);
   assert.throws(
     () => createFirefoxManifest({ ...chromeManifest, name: "G".repeat(46) }),
@@ -859,9 +863,18 @@ Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/
   const relFiles = releaseManifest.entries.map((e) => e.path);
   const audited = await auditExtensionForFirefox(relFiles);
   assert.equal(audited.manifest_version, 3);
-  assert.equal(audited.name, "GravatarV2: Audio-Reactive Call Avatars");
+  assert.equal(audited.name, "GravatarV2: Real-time Video Avatar");
   assert.equal(audited.short_name, "GravatarV2");
   assert.equal(audited.action?.default_title, "GravatarV2");
+  assert.ok(
+    audited.description.length <= 132,
+    `audited.description exceeds 132 chars (${audited.description.length})`,
+  );
+  assert.match(audited.description, /Google Meet/i);
+  assert.match(audited.description, /Zoom/i);
+  assert.match(audited.description, /Slack/i);
+  assert.match(audited.description, /Microsoft Teams/i);
+  assert.match(audited.description, /WebRTC/i);
 
   const validBase = {
     manifest_version: 3,
@@ -909,6 +922,12 @@ Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/
   await expectAuditFailure({ ...validBase, name: "" }, {}, /manifest\.name/);
   await expectAuditFailure({ ...validBase, name: "   " }, {}, /manifest\.name/);
   await expectAuditFailure({ ...validBase, name: "G".repeat(46) }, {}, /manifest\.name/);
+  await expectAuditFailure({ ...validBase, description: "" }, {}, /manifest\.description/);
+  await expectAuditFailure(
+    { ...validBase, description: "D".repeat(133) },
+    {},
+    /manifest\.description/,
+  );
   await expectAuditFailure(
     { ...validBase, background: { service_worker: "background.js", scripts: ["background.js"] } },
     {},
@@ -1487,10 +1506,10 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
   }
 });
 
-Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 repairs", async () => {
+Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 repairs", async () => {
   const validGlsl =
     "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.7,0.9,1.0);}";
-  const brief = "Bold cybernetic fox mask with localized cyan rim glow.";
+  const brief = "Bold cybernetic fox mask or synthwave canyon horizon.";
   const origDateNow = Date.now;
   const origSetTimeout = globalThis.setTimeout;
   const origClearTimeout = globalThis.clearTimeout;
@@ -1510,11 +1529,11 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
   });
 
   try {
-    // 1. Explicit basic & detailed promptMode on GENERATE_CUSTOM_SHADER
+    // 1. Explicit character & scene promptMode on GENERATE_CUSTOM_SHADER
     for (
-      const [promptMode, expectedStage2] of [
-        ["basic", BASIC_SHADER_SYSTEM_PROMPT],
-        ["detailed", SHADER_SYSTEM_PROMPT],
+      const [promptMode, expectedStage1, expectedStage2] of [
+        ["character", CHARACTER_REFINEMENT_SYSTEM_PROMPT, CHARACTER_SHADER_SYSTEM_PROMPT],
+        ["scene", SCENE_REFINEMENT_SYSTEM_PROMPT, SCENE_SHADER_SYSTEM_PROMPT],
       ]
     ) {
       resetLlmRequestPacer();
@@ -1539,7 +1558,7 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
         });
         assert.equal(res.resp.ok, true);
         assert.equal(bodies.length, 2);
-        assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(bodies[0].messages[0].content, expectedStage1);
         assert.equal(bodies[1].messages[0].content, expectedStage2);
       } finally {
         bg.restore();
@@ -1556,12 +1575,12 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
           enabled: true,
           shader: "custom",
           custom: {
-            prompt: "Neon fox",
-            title: "Neon fox",
+            prompt: "Synthwave canyon",
+            title: "Synthwave canyon",
             updatedAt: 1,
             audioReactive: true,
             cameraEnabled: true,
-            promptMode: "detailed",
+            promptMode: "scene",
           },
         },
         fetchImpl: async (_url, init) => {
@@ -1578,22 +1597,22 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
         const res = await bg.send({
           type: "GENERATE_CUSTOM_SHADER",
           requestId: "req-mode-fallback",
-          prompt: "Neon fox",
+          prompt: "Synthwave canyon",
         });
         assert.equal(res.resp.ok, true);
         assert.equal(bodies.length, 2);
-        assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
-        assert.equal(bodies[1].messages[0].content, SHADER_SYSTEM_PROMPT);
+        assert.equal(bodies[0].messages[0].content, SCENE_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(bodies[1].messages[0].content, SCENE_SHADER_SYSTEM_PROMPT);
       } finally {
         bg.restore();
       }
     }
 
-    // 3. Auto INVALID_GLSL repair retry and REPAIR_CUSTOM_SHADER respect promptMode (and fall back to stored setting)
+    // 3. Auto INVALID_GLSL repair retry and REPAIR_CUSTOM_SHADER respect promptMode
     for (
-      const [promptMode, expectedSystem] of [
-        ["basic", BASIC_SHADER_SYSTEM_PROMPT],
-        ["detailed", SHADER_SYSTEM_PROMPT],
+      const [promptMode, expectedStage1, expectedSystem] of [
+        ["character", CHARACTER_REFINEMENT_SYSTEM_PROMPT, CHARACTER_SHADER_SYSTEM_PROMPT],
+        ["scene", SCENE_REFINEMENT_SYSTEM_PROMPT, SCENE_SHADER_SYSTEM_PROMPT],
       ]
     ) {
       resetLlmRequestPacer();
@@ -1620,7 +1639,7 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
         });
         assert.equal(res.resp.ok, true);
         assert.equal(bodies.length, 3);
-        assert.equal(bodies[0].messages[0].content, PROMPT_REFINEMENT_SYSTEM_PROMPT);
+        assert.equal(bodies[0].messages[0].content, expectedStage1);
         assert.equal(bodies[1].messages[0].content, expectedSystem);
         assert.equal(bodies[2].messages[0].content, expectedSystem);
 
@@ -1652,12 +1671,12 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
           enabled: true,
           shader: "custom",
           custom: {
-            prompt: "Neon fox",
-            title: "Neon fox",
+            prompt: "Synthwave canyon",
+            title: "Synthwave canyon",
             updatedAt: 1,
             audioReactive: true,
             cameraEnabled: true,
-            promptMode: "detailed",
+            promptMode: "scene",
           },
         },
         fetchImpl: async (_url, init) => {
@@ -1672,14 +1691,14 @@ Deno.test("background.js routes promptMode to Stage 2 generation and Stage 3 rep
         const rep = await bg.send({
           type: "REPAIR_CUSTOM_SHADER",
           requestId: "req-mode-repair-fallback",
-          prompt: "Neon fox",
+          prompt: "Synthwave canyon",
           brokenGlsl: "void main(){}",
           compilerError: "syntax error",
           attempt: 1,
         });
         assert.equal(rep.resp.ok, true);
         assert.equal(bodies.length, 1);
-        assert.equal(bodies[0].messages[0].content, SHADER_SYSTEM_PROMPT);
+        assert.equal(bodies[0].messages[0].content, SCENE_SHADER_SYSTEM_PROMPT);
       } finally {
         bg.restore();
       }

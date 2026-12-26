@@ -280,28 +280,40 @@ Deno.test("parseAvatarSettings backfills new fields for legacy JSON profiles", (
     assert.equal(parsed.settings.singularity.cameraEnabled, true);
     assert.equal(parsed.settings.custom.audioReactive, true);
     assert.equal(parsed.settings.custom.cameraEnabled, true);
-    assert.equal(parsed.settings.custom.promptMode, "basic");
+    assert.equal(parsed.settings.custom.promptMode, "character");
   }
 });
 
-Deno.test("CUSTOM_PROMPT_MODES and custom.promptMode sanitize, merge, and round-trip cleanly", () => {
+Deno.test("CUSTOM_PROMPT_MODES and custom.promptMode sanitize, merge, migrate legacy values, and round-trip cleanly", () => {
   assert.equal(Object.isFrozen(CUSTOM_PROMPT_MODES), true);
-  assert.deepEqual(CUSTOM_PROMPT_MODES, ["basic", "detailed"]);
-  assert.equal(DEFAULT_AVATAR_SETTINGS.custom.promptMode, "basic");
+  assert.deepEqual(CUSTOM_PROMPT_MODES, ["character", "scene"]);
+  assert.equal(DEFAULT_AVATAR_SETTINGS.custom.promptMode, "character");
 
   assert.equal(
-    sanitizeAvatarSettings({ custom: { promptMode: "detailed" } }).custom.promptMode,
-    "detailed",
+    sanitizeAvatarSettings({ custom: { promptMode: "scene" } }).custom.promptMode,
+    "scene",
   );
   assert.equal(
-    sanitizeAvatarSettings({ custom: { promptMode: "basic" } }).custom.promptMode,
-    "basic",
+    sanitizeAvatarSettings({ custom: { promptMode: "character" } }).custom.promptMode,
+    "character",
   );
 
-  for (const bad of [undefined, null, 123, "BASIC", "verbose", ""]) {
+  for (
+    const bad of [
+      "basic",
+      "detailed",
+      undefined,
+      null,
+      123,
+      "CHARACTER",
+      " scene ",
+      "verbose",
+      "",
+    ]
+  ) {
     assert.equal(
       sanitizeAvatarSettings({ custom: { promptMode: bad } }).custom.promptMode,
-      "basic",
+      "character",
     );
   }
 
@@ -311,17 +323,17 @@ Deno.test("CUSTOM_PROMPT_MODES and custom.promptMode sanitize, merge, and round-
       title: "Fox",
       audioReactive: false,
       cameraEnabled: false,
-      promptMode: "basic",
+      promptMode: "character",
     },
   });
-  const merged = mergeAvatarSettings(base, { custom: { promptMode: "detailed" } });
-  assert.equal(merged.custom.promptMode, "detailed");
+  const merged = mergeAvatarSettings(base, { custom: { promptMode: "scene" } });
+  assert.equal(merged.custom.promptMode, "scene");
   assert.equal(merged.custom.prompt, "Glowing fox");
   assert.equal(merged.custom.title, "Fox");
   assert.equal(merged.custom.audioReactive, false);
   assert.equal(merged.custom.cameraEnabled, false);
 
-  for (const mode of ["detailed", "basic"]) {
+  for (const mode of ["scene", "character"]) {
     const profile = mergeAvatarSettings(DEFAULT_AVATAR_SETTINGS, {
       shader: "custom",
       custom: { promptMode: mode },
@@ -330,6 +342,20 @@ Deno.test("CUSTOM_PROMPT_MODES and custom.promptMode sanitize, merge, and round-
     assert.equal(parsed.ok, true);
     if (parsed.ok) {
       assert.equal(parsed.settings.custom.promptMode, mode);
+    }
+  }
+
+  for (const legacyMode of ["basic", "detailed"]) {
+    const imported = parseAvatarSettings(
+      JSON.stringify({
+        version: 1,
+        shader: "custom",
+        custom: { prompt: "Neon fox", promptMode: legacyMode },
+      }),
+    );
+    assert.equal(imported.ok, true);
+    if (imported.ok) {
+      assert.equal(imported.settings.custom.promptMode, "character");
     }
   }
 });

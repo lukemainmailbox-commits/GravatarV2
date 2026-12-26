@@ -6,7 +6,7 @@ Product vision, architecture, three-tier distribution roadmap, cross-browser com
 
 ## 1. Product Vision & Core Principles
 
-**GravatarV2** is an open-source, 100% client-side, privacy-first visual presence for browser-based voice and video calls—including **Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi Meet, Gather**, and any standard WebRTC web app—powered by real-time **WebGL2 (GLSL ES 3.00)** fragment shaders with no OS-level virtual camera drivers or external media servers. The repository pairs the flagship **GravatarV2: Audio-Reactive Call Avatars** browser extension (`extension/`) with **Shader Avatar**, the companion offline Progressive Web App (PWA) and live sandbox (`src/pwa/`) built on the same shared `src/` engine.
+**GravatarV2** is an open-source, 100% client-side, privacy-first visual presence for browser-based voice and video calls—including **Google Meet, Zoom Web, Microsoft Teams Web, Discord Web, Slack Huddles, Jitsi Meet, Gather**, and any standard WebRTC web app—powered by real-time **WebGL2 (GLSL ES 3.00)** fragment shaders with no OS-level virtual camera drivers or external media servers. The repository pairs the flagship **GravatarV2: Real-time Video Avatar** browser extension (`extension/`) with **Shader Avatar**, the companion offline Progressive Web App (PWA) and live sandbox (`src/pwa/`) built on the same shared `src/` engine.
 
 ### Core Principles
 - **100% Client-Side Media Processing**: All WebGL2 rendering, FFT/waveform analysis, camera compositing, and privacy blurring execute locally on the user's GPU and CPU. No video, audio, or telemetry leaves the device.
@@ -23,7 +23,7 @@ Product vision, architecture, three-tier distribution roadmap, cross-browser com
 ## 2. Product Surface (Current State)
 
 ### Personal Video-Call Browser Extension (`extension/`)
-Manifest V3 extensions — published as **GravatarV2: Audio-Reactive Call Avatars** (`v1.0.2`; initial launch December 25, 2026) on the [Chrome Web Store](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) — inject **4 avatar modes** directly into outgoing browser WebRTC streams:
+Manifest V3 extensions — published as **GravatarV2: Real-time Video Avatar** (`v1.0.3`; initial launch December 25, 2026) on the [Chrome Web Store](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) — inject **4 avatar modes** directly into outgoing browser WebRTC streams:
 - **Voice Orb**: Speech-reactive liquid glass sphere with silence dimming and 4 studio palettes.
 - **Singularity**: Lensed black hole with FFT accretion filaments, waveform photon ring, and 4 cosmic palettes.
 - **Sonic Horizon**: Raymarched wireframe canyon with 5 palettes (including **Midnight Moon (Night)**), Speed/Peaks sliders, drag steering with idle spring-back, and altitude zoom.
@@ -72,7 +72,7 @@ flowchart LR
 
   subgraph Targets["Client-Side Distribution Tiers"]
     PWA["Tier 1: Shader Avatar Offline PWA & Docs Hub\n(Shipped — GitHub Pages / dist/pwa/)"]
-    CWS["Tier 2a: GravatarV2 Chrome Web Store (MV3)\n(Published v1.0.2 — Launched Dec 25, 2026)"]
+    CWS["Tier 2a: GravatarV2 Chrome Web Store (MV3)\n(Published v1.0.3 — Launched Dec 25, 2026)"]
     FF["Tier 2b: Firefox 140+ (MV3)\n(Built v1.0.0 — dist/firefox/ .xpi)"]
     SAF["Tier 2c: Safari 16.4+/18+ (MV3)\n(Built — dist/safari/ + Xcode App)"]
     DESK["Tier 3: Native Desktop Virtual Cam\n(macOS CMIOExtension — Planned)"]
@@ -99,7 +99,7 @@ flowchart LR
 ### Tier 2 — Cross-Browser Manifest V3 Virtual Avatar Extensions *(Chrome Web Store Live; Firefox & Safari Built)*
 - **Best for**: Direct outgoing camera and microphone injection into browser-based video calls with zero OS drivers or admin privileges.
 - **Targets**:
-  - **Chrome / Edge / Brave / Arc / Opera / Vivaldi (Published — Dec 25, 2026)**: **GravatarV2: Audio-Reactive Call Avatars** (`v1.0.2`) is live on the [Chrome Web Store](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) (`status: "live"` in `src/pwa/site-config.js`).
+  - **Chrome / Edge / Brave / Arc / Opera / Vivaldi (Published — Dec 25, 2026)**: **GravatarV2: Real-time Video Avatar** (`v1.0.3`) is live on the [Chrome Web Store](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) (`status: "live"` in `src/pwa/site-config.js`).
   - **Firefox `140+` (`dist/firefox/`)**: AMO-audited `.xpi` (`v1.0.0`) packaged and staged (`coming-soon`).
   - **Safari `16.4+` / `18+` (`dist/safari/` -> `safari/Shader Avatar/`)**: Web Extension & Xcode project packaged and staged (`coming-soon`).
 
@@ -172,9 +172,9 @@ Browsers throttle `requestAnimationFrame` to 0–1 FPS when a call tab loses foc
 ## 5. Cross-Browser Compatibility & Distribution Targets
 
 ### Chrome / Edge / Brave / Arc
-- **Published Status**: **Live on the Chrome Web Store** (`v1.0.2`, initial launch **December 25, 2026**) — [https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak).
+- **Published Status**: **Live on the Chrome Web Store** (`v1.0.3`, initial launch **December 25, 2026**) — [https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak).
 - **Manifest & Scope**: `extension/manifest.json` uses MV3 `service_worker` (`background.js`, `"type": "module"`), `"permissions": ["storage", "activeTab", "scripting"]`, `"optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]`, and dual-world `content_scripts` scoped to **13 explicit built-in call-site patterns** (Google Meet, Zoom Web, Slack, Microsoft Teams, Discord Web, Jitsi Meet, Gather, Webex, Whereby, `webrtc.github.io`, `http://localhost/*`, and `http://127.0.0.1/*`). Unlisted HTTPS call portals activate persistently on demand via `permissions.request()` + `scripting.registerContentScripts()`.
-- **Packager & Audit**: `scripts/package-cws.js` rebuilds `extension/`, generates the `128×128` store icon (`store/assets/store-icon-128x128.png`), executes `auditExtensionForCws` (rejecting broad static wildcard patterns such as `https://*/*`, `http://*/*`, `*://*/*`, or `<all_urls>` in `content_scripts[].matches`), and produces `dist/cws/shader-avatar-cws-v1.0.2.zip` plus SHA-256 metadata in `dist/cws/release-manifest.json`.
+- **Packager & Audit**: `scripts/package-cws.js` rebuilds `extension/`, generates the `128×128` store icon (`store/assets/store-icon-128x128.png`), executes `auditExtensionForCws` (rejecting broad static wildcard patterns such as `https://*/*`, `http://*/*`, `*://*/*`, or `<all_urls>` in `content_scripts[].matches`), and produces `dist/cws/shader-avatar-cws-v1.0.3.zip` plus SHA-256 metadata in `dist/cws/release-manifest.json`.
 - **Store Metadata**: Copy-paste listing metadata, permission justifications, and reviewer verification steps live in [`store/STORE_LISTING.md`](./store/STORE_LISTING.md) and [`store/PRIVACY_POLICY.md`](./store/PRIVACY_POLICY.md).
 
 ### Firefox (140+ MV3 & AMO)

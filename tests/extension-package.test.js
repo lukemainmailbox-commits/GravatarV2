@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createFirefoxManifest, FIREFOX_MAX_NAME_LENGTH } from "../scripts/build-firefox.js";
 import { createSafariManifest } from "../scripts/build-safari.js";
+import { STARTER_AVATAR_PROMPTS } from "../src/llm/shader-prompt.js";
 
 const ROOT = new URL("../", import.meta.url);
 
@@ -11,9 +12,9 @@ async function readText(relPath) {
 Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HTTPS content scripts, and storage permission", async () => {
   const manifest = JSON.parse(await readText("extension/manifest.json"));
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, "1.0.2");
-  assert.equal(manifest.version_name, "1.0.2");
-  assert.equal(manifest.name, "GravatarV2: Audio-Reactive Call Avatars");
+  assert.equal(manifest.version, "1.0.3");
+  assert.equal(manifest.version_name, "1.0.3");
+  assert.equal(manifest.name, "GravatarV2: Real-time Video Avatar");
   assert.equal(manifest.short_name, "GravatarV2");
   assert.ok(
     manifest.short_name.length <= 12,
@@ -32,7 +33,8 @@ Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HT
   assert.match(manifest.description, /Google Meet/i);
   assert.match(manifest.description, /Zoom/i);
   assert.match(manifest.description, /Slack/i);
-  assert.match(manifest.description, /in-browser video call platforms/i);
+  assert.match(manifest.description, /Microsoft Teams/i);
+  assert.match(manifest.description, /WebRTC/i);
   assert.ok(
     Number(manifest.minimum_chrome_version) >= 111,
     "minimum_chrome_version >= 111 required for world: MAIN",
@@ -175,19 +177,24 @@ Deno.test("extension/page-bridge.js does not bundle unused createAudioCaptureCon
     "extension/page-bridge.js must never bundle src/llm/* code",
   );
   assert.equal(
-    bundle.includes("SHADER_SYSTEM_PROMPT"),
+    bundle.includes("CHARACTER_REFINEMENT_SYSTEM_PROMPT"),
     false,
-    "extension/page-bridge.js must never bundle LLM prompt builders",
+    "extension/page-bridge.js must never bundle CHARACTER_REFINEMENT_SYSTEM_PROMPT",
   );
   assert.equal(
-    bundle.includes("BASIC_SHADER_SYSTEM_PROMPT"),
+    bundle.includes("SCENE_REFINEMENT_SYSTEM_PROMPT"),
     false,
-    "extension/page-bridge.js must never bundle BASIC_SHADER_SYSTEM_PROMPT",
+    "extension/page-bridge.js must never bundle SCENE_REFINEMENT_SYSTEM_PROMPT",
   );
   assert.equal(
-    bundle.includes("PROMPT_REFINEMENT_SYSTEM_PROMPT"),
+    bundle.includes("CHARACTER_SHADER_SYSTEM_PROMPT"),
     false,
-    "extension/page-bridge.js must never bundle PROMPT_REFINEMENT_SYSTEM_PROMPT",
+    "extension/page-bridge.js must never bundle CHARACTER_SHADER_SYSTEM_PROMPT",
+  );
+  assert.equal(
+    bundle.includes("SCENE_SHADER_SYSTEM_PROMPT"),
+    false,
+    "extension/page-bridge.js must never bundle SCENE_SHADER_SYSTEM_PROMPT",
   );
   assert.equal(
     bundle.includes("refineShaderPrompt"),
@@ -323,8 +330,9 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
   assert.match(popupHtml, /id="custom-prompt"/);
   assert.match(
     popupHtml,
-    /<label[^>]*for="custom-prompt-mode"[^>]*>Generation Prompt<\/label>[\s\S]*?<select[^>]*id="custom-prompt-mode"[^>]*>[\s\S]*?<option[^>]*value="basic"[^>]*>Basic \(Creative\)<\/option>[\s\S]*?<option[^>]*value="detailed"[^>]*>Detailed \(Guided\)<\/option>[\s\S]*?<\/select>/,
+    /<label[^>]*for="custom-prompt-mode"[^>]*>Avatar Type<\/label>[\s\S]*?<select[^>]*id="custom-prompt-mode"[^>]*>[\s\S]*?<option[^>]*value="character"[^>]*selected[^>]*>Character \/ Avatar<\/option>[\s\S]*?<option[^>]*value="scene"[^>]*>Scene \/ Overlay<\/option>[\s\S]*?<\/select>/,
   );
+  assert.equal(popupHtml.includes("Scene / Background"), false);
   assert.match(popupHtml, /id="custom-glsl-editor"/);
   assert.match(optionsHtml, /id="grant-mic-btn"/);
   assert.match(optionsHtml, /id="grant-cam-btn"/);
@@ -463,19 +471,133 @@ Deno.test("extension manifest name stays identical across all distributions and 
     `manifest.name "${manifest.name}" exceeds Firefox AMO limit of ${FIREFOX_MAX_NAME_LENGTH} chars (${manifest.name.length})`,
   );
 
+  assert.ok(
+    manifest.description.length <= 132,
+    `manifest.description exceeds 132 chars (${manifest.description.length})`,
+  );
+
   const firefoxManifest = createFirefoxManifest(manifest);
   assert.equal(firefoxManifest.name, manifest.name);
+  assert.equal(firefoxManifest.description, manifest.description);
   assert.ok(firefoxManifest.name.length <= FIREFOX_MAX_NAME_LENGTH);
+  assert.ok(firefoxManifest.description.length <= 132);
 
   const safariManifest = createSafariManifest(manifest);
   assert.equal(safariManifest.name, manifest.name);
+  assert.equal(safariManifest.description, manifest.description);
   assert.ok(safariManifest.name.length <= FIREFOX_MAX_NAME_LENGTH);
+  assert.ok(safariManifest.description.length <= 132);
 
   const builtFirefox = JSON.parse(await readText("dist/firefox/web-extension/manifest.json"));
   assert.equal(builtFirefox.name, manifest.name);
+  assert.equal(builtFirefox.description, manifest.description);
   assert.ok(builtFirefox.name.length <= FIREFOX_MAX_NAME_LENGTH);
+  assert.ok(builtFirefox.description.length <= 132);
 
   const builtSafari = JSON.parse(await readText("dist/safari/web-extension/manifest.json"));
   assert.equal(builtSafari.name, manifest.name);
+  assert.equal(builtSafari.description, manifest.description);
   assert.ok(builtSafari.name.length <= FIREFOX_MAX_NAME_LENGTH);
+  assert.ok(builtSafari.description.length <= 132);
+});
+
+function extractDivBlock(source, openTagRe) {
+  const match = openTagRe.exec(source);
+  assert.ok(match, `Expected div matching ${openTagRe}`);
+  const start = match.index;
+  const tagRe = /<\/?div\b[^>]*>/gi;
+  tagRe.lastIndex = start;
+  let depth = 0;
+  let tagMatch;
+  while ((tagMatch = tagRe.exec(source)) !== null) {
+    if (tagMatch[0].startsWith("</")) {
+      depth--;
+      if (depth === 0) {
+        return source.slice(start, tagMatch.index + tagMatch[0].length);
+      }
+    } else {
+      depth++;
+    }
+  }
+  assert.fail(`Unclosed div matching ${openTagRe}`);
+}
+
+function parseChipButtons(block) {
+  const chips = [];
+  const btnRe = /<button\b([^>]*)>([\s\S]*?)<\/button>/gi;
+  let m;
+  while ((m = btnRe.exec(block)) !== null) {
+    const [, attrs, inner] = m;
+    if (!/\bclass="[^"]*\bchip-btn\b[^"]*"/.test(attrs)) continue;
+    const promptMatch = attrs.match(/\bdata-prompt="([^"]*)"/);
+    const modeMatch = attrs.match(/\bdata-prompt-mode="([^"]*)"/);
+    chips.push({
+      label: inner.trim(),
+      prompt: promptMatch?.[1] ?? null,
+      promptMode: modeMatch?.[1] ?? null,
+    });
+  }
+  return chips;
+}
+
+Deno.test("extension/popup.html #custom-presets renders labeled Character and Scene groups matching STARTER_AVATAR_PROMPTS and popup.css styles them", async () => {
+  const popupHtml = await readText("extension/popup.html");
+  const popupCss = await readText("extension/popup.css");
+
+  const presetsBlock = extractDivBlock(popupHtml, /<div\b[^>]*\bid="custom-presets"[^>]*>/i);
+  assert.match(
+    presetsBlock,
+    /^<div\b(?=[^>]*\bclass="preset-chips")(?=[^>]*\brole="group")(?=[^>]*\baria-label="Starter avatar ideas")[^>]*>/i,
+  );
+
+  const charGroup = extractDivBlock(
+    presetsBlock,
+    /<div\b(?=[^>]*\brole="group")(?=[^>]*\baria-labelledby="custom-presets-character-label")[^>]*>/i,
+  );
+  assert.match(
+    charGroup,
+    /<span\s+id="custom-presets-character-label"\s+class="preset-group-label">Character<\/span>/,
+  );
+  assert.deepEqual(
+    parseChipButtons(charGroup),
+    STARTER_AVATAR_PROMPTS.filter((p) => p.promptMode === "character").map((p) => ({
+      label: p.label,
+      prompt: p.prompt,
+      promptMode: p.promptMode,
+    })),
+  );
+
+  const sceneGroup = extractDivBlock(
+    presetsBlock,
+    /<div\b(?=[^>]*\brole="group")(?=[^>]*\baria-labelledby="custom-presets-scene-label")[^>]*>/i,
+  );
+  assert.match(
+    sceneGroup,
+    /<span\s+id="custom-presets-scene-label"\s+class="preset-group-label">Scene<\/span>/,
+  );
+  assert.deepEqual(
+    parseChipButtons(sceneGroup),
+    STARTER_AVATAR_PROMPTS.filter((p) => p.promptMode === "scene").map((p) => ({
+      label: p.label,
+      prompt: p.prompt,
+      promptMode: p.promptMode,
+    })),
+  );
+
+  const allChips = parseChipButtons(presetsBlock);
+  assert.equal(allChips.length, STARTER_AVATAR_PROMPTS.length);
+  assert.deepEqual(
+    allChips,
+    STARTER_AVATAR_PROMPTS.map((p) => ({
+      label: p.label,
+      prompt: p.prompt,
+      promptMode: p.promptMode,
+    })),
+  );
+
+  assert.match(popupCss, /\.preset-group\s*\{/);
+  assert.match(popupCss, /\.preset-group-label\s*\{/);
+  assert.match(popupCss, /\.chip-btn\[data-prompt-mode="character"\]\s*\{/);
+  assert.match(popupCss, /\.chip-btn\[data-prompt-mode="scene"\]\s*\{/);
+  assert.match(popupCss, /@media\s*\(\s*forced-colors:\s*active\s*\)[\s\S]*?\.chip-btn/);
 });

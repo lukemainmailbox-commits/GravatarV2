@@ -560,6 +560,26 @@ textarea {
 
 .preset-chips {
   display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preset-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.preset-group-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.preset-group-chips {
+  display: flex;
   flex-wrap: wrap;
   gap: 5px;
 }
@@ -573,6 +593,22 @@ textarea {
   color: var(--text);
   font-size: 11px;
   cursor: pointer;
+}
+
+.chip-btn[data-prompt-mode="character"] {
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.chip-btn[data-prompt-mode="scene"] {
+  border-color: rgba(192, 132, 252, 0.45);
+}
+
+.chip-btn[data-prompt-mode="character"]:hover {
+  border-color: var(--accent);
+}
+
+.chip-btn[data-prompt-mode="scene"]:hover {
+  border-color: #c084fc;
 }
 
 .primary-btn {
@@ -676,6 +712,7 @@ textarea {
   .tab-btn,
   .hud-btn,
   .chip-btn,
+  .chip-btn[data-prompt-mode],
   .panel,
   .group-box,
   .llm-guide,

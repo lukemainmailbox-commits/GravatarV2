@@ -12,6 +12,7 @@ import {
 } from "./llm/shader-llm-client.js";
 import {
   DEFAULT_GENERATION_PROMPT_MODE,
+  GENERATION_PROMPT_MODES,
   sanitizeGenerationPromptMode,
 } from "./llm/shader-prompt.js";
 
@@ -912,7 +913,7 @@ export function createCustomShaderPanel(options) {
     showError,
     onAfterSync = null,
     configuredIdleText =
-      "Using starter crystal shader. Describe an avatar above and click Generate Avatar.",
+      "Using starter fox mask shader. Describe an avatar above and click Generate Avatar.",
     unconfiguredIdleText =
       "Start with a free Google Gemini API key (BYOK) or local Ollama in Setup & Privacy to generate custom avatars.",
     unconfiguredErrorText =
@@ -1255,6 +1256,25 @@ export function createCustomShaderPanel(options) {
       if (el.promptEl) el.promptEl.value = promptDraft;
       if (el.promptCountEl) {
         el.promptCountEl.textContent = `${promptDraft.length}/${MAX_CUSTOM_PROMPT_LENGTH}`;
+      }
+      const rawChipMode = chip?.dataset?.promptMode ?? chip?.getAttribute?.("data-prompt-mode");
+      if (
+        !isBusy() &&
+        typeof rawChipMode === "string" &&
+        GENERATION_PROMPT_MODES.includes(
+          /** @type {import("./llm/shader-prompt.js").GenerationPromptMode} */ (rawChipMode),
+        )
+      ) {
+        const nextMode = /** @type {import("./llm/shader-prompt.js").GenerationPromptMode} */ (
+          rawChipMode
+        );
+        if (el.promptModeEl && el.promptModeEl.value !== nextMode) {
+          el.promptModeEl.value = nextMode;
+        }
+        if (nextMode !== promptMode) {
+          promptMode = nextMode;
+          onPromptModeChange?.(promptMode);
+        }
       }
       el.promptEl?.focus?.();
     }

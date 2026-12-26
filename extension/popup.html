@@ -281,41 +281,71 @@
       </div>
 
       <div id="custom-presets" class="preset-chips" role="group" aria-label="Starter avatar ideas">
-        <button
-          type="button"
-          class="chip-btn"
-          data-prompt="Geometric cybernetic neon fox mask floating in dark space, glowing cyan whiskers pulsing to voice"
-        >
-          Neon Fox
-        </button>
-        <button
-          type="button"
-          class="chip-btn"
-          data-prompt="Bioluminescent deep-sea jellyfish with flowing aurora ribbons and trailing tentacles reacting to speech"
-        >
-          Aurora Jelly
-        </button>
-        <button
-          type="button"
-          class="chip-btn"
-          data-prompt="Minimalist holographic golden owl emblem with concentric audio spectrum rings and subtle scanlines"
-        >
-          Hologram Owl
-        </button>
-        <button
-          type="button"
-          class="chip-btn"
-          data-prompt="Floating faceted obsidian and solar-amber crystal core with orbiting harmonic plasma rings"
-        >
-          Solar Crystal
-        </button>
+        <div class="preset-group" role="group" aria-labelledby="custom-presets-character-label">
+          <span id="custom-presets-character-label" class="preset-group-label">Character</span>
+          <div class="preset-group-chips">
+            <button
+              type="button"
+              class="chip-btn"
+              data-prompt-mode="character"
+              data-prompt="Geometric cybernetic neon fox mask floating in dark space, glowing cyan whiskers pulsing to voice"
+            >
+              Neon Fox
+            </button>
+            <button
+              type="button"
+              class="chip-btn"
+              data-prompt-mode="character"
+              data-prompt="Bioluminescent deep-sea jellyfish with flowing aurora ribbons and trailing tentacles reacting to speech"
+            >
+              Aurora Jelly
+            </button>
+            <button
+              type="button"
+              class="chip-btn"
+              data-prompt-mode="character"
+              data-prompt="Minimalist holographic golden owl emblem with concentric audio spectrum rings and subtle scanlines"
+            >
+              Hologram Owl
+            </button>
+          </div>
+        </div>
+        <div class="preset-group" role="group" aria-labelledby="custom-presets-scene-label">
+          <span id="custom-presets-scene-label" class="preset-group-label">Scene</span>
+          <div class="preset-group-chips">
+            <button
+              type="button"
+              class="chip-btn"
+              data-prompt-mode="scene"
+              data-prompt="Floating faceted obsidian and solar-amber crystal core with orbiting harmonic plasma rings"
+            >
+              Solar Crystal
+            </button>
+            <button
+              type="button"
+              class="chip-btn"
+              data-prompt-mode="scene"
+              data-prompt="Synthwave desert canyon highway racing toward a glowing sliced sunset with neon grid floor and mountain peaks pulsing to voice"
+            >
+              Neon Highway
+            </button>
+            <button
+              type="button"
+              class="chip-btn"
+              data-prompt-mode="scene"
+              data-prompt="Hyperspace neon warp tunnel of glowing geometric rings rushing into a pitch-black starlit void, tunnel speed and ring brightness pulsing to voice"
+            >
+              Warp Tunnel
+            </button>
+          </div>
+        </div>
       </div>
 
       <div class="control-row">
-        <label for="custom-prompt-mode">Generation Prompt</label>
+        <label for="custom-prompt-mode">Avatar Type</label>
         <select id="custom-prompt-mode">
-          <option value="basic" selected>Basic (Creative)</option>
-          <option value="detailed">Detailed (Guided)</option>
+          <option value="character" selected>Character / Avatar</option>
+          <option value="scene">Scene / Overlay</option>
         </select>
       </div>
 

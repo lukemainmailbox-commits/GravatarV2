@@ -1,18 +1,18 @@
 # Chrome Web Store Listing & Submission Guide
 
-Copy and paste the fields below directly into the **Chrome Web Store Developer Dashboard** when publishing `dist/cws/shader-avatar-cws-v1.0.2.zip`.
+Copy and paste the fields below directly into the **Chrome Web Store Developer Dashboard** when publishing `dist/cws/shader-avatar-cws-v1.0.3.zip`.
 
 ---
 
 ## 1. Store Listing Tab
 
-- **Item Name** *(39 / 45 chars — fits Chrome Web Store, Firefox AMO, and Safari)*:
+- **Item Name** *(34 / 45 chars — fits Chrome Web Store, Firefox AMO, and Safari)*:
   ```text
-  GravatarV2: Audio-Reactive Call Avatars
+  GravatarV2: Real-time Video Avatar
   ```
-- **Summary / Short Description** *(126 / 132 chars — matches `manifest.json`)*:
+- **Summary / Short Description** *(129 / 132 chars — matches `manifest.json`)*:
   ```text
-  Audio-reactive shader avatars for Google Meet, Zoom, Slack calls, and all in-browser video call platforms (100% local WebGL2).
+  Audio-reactive shader avatars for Google Meet, Zoom, Slack, Microsoft Teams, and all WebRTC-compatible calls (100% local WebGL2).
   ```
 - **Category**: `Communication`
 - **Language**: `English`
@@ -21,7 +21,7 @@ Copy and paste the fields below directly into the **Chrome Web Store Developer D
 ```text
 Turn any browser-based voice or video call into a personal, privacy-first GLSL visual presence.
 
-GravatarV2: Audio-Reactive Call Avatars renders real-time WebGL2 (GLSL ES 3.00) fragment shaders directly into your outgoing WebRTC camera and microphone streams—working seamlessly with Google Meet, Zoom, Slack calls, and all in-browser video call platforms with no OS drivers, virtual webcam installs, or cloud servers required.
+GravatarV2: Real-time Video Avatar renders real-time WebGL2 (GLSL ES 3.00) fragment shaders directly into your outgoing WebRTC camera and microphone streams—working seamlessly with Google Meet, Zoom, Slack, Microsoft Teams, and all WebRTC-compatible call platforms with no OS drivers, virtual webcam installs, or cloud servers required.
 
 FOUR AUDIO-REACTIVE AVATARS
 • Voice Orb: A calm, studio-lit 3D liquid glass sphere tuned for human speech frequencies. Smoothly illuminates as you speak and dims into a serene standby glow during silence. Includes 4 studio palettes (Studio Azure, Aurora Silk, Warm Amber, Iridescent Pearl) plus Fluidity and Glow controls.
@@ -30,7 +30,7 @@ FOUR AUDIO-REACTIVE AVATARS
 • Custom AI Shader: Describe any avatar in plain English and generate a safe, audio-reactive WebGL2 GLSL ES 3.00 fragment shader using your own API key (Gemini, OpenAI, Anthropic) or a local Ollama endpoint, complete with automatic compile-error repair and a collapsible View / Edit GLSL editor.
 
 DESIGNED FOR REAL VIDEO CALLS
-• Works with Google Meet, Zoom (Web), Slack calls (Huddles), Microsoft Teams Web, Discord Web, Jitsi Meet, Gather, and all in-browser video call platforms using WebRTC.
+• Works with Google Meet, Zoom (Web), Slack calls (Huddles), Microsoft Teams Web, Discord Web, Jitsi Meet, Gather, and all WebRTC-compatible browser call platforms.
 • Two Call Modes:
   1. Replace Default Camera — automatically replaces your default camera stream in calls.
   2. Virtual Device Only — exposes "Shader Avatar Camera" and "Shader Avatar Mic" in your call's device picker.
@@ -107,6 +107,6 @@ Include these instructions in the **Testing Instructions** field on the Privacy 
 
 | Dashboard Field | File in Repository | Specification |
 | --- | --- | --- |
-| **Package ZIP** | `dist/cws/shader-avatar-cws-v1.0.2.zip` | MV3 root `manifest.json`, policy-audited |
+| **Package ZIP** | `dist/cws/shader-avatar-cws-v1.0.3.zip` | MV3 root `manifest.json`, policy-audited |
 | **Store Icon** | `store/assets/store-icon-128x128.png` | `128×128` PNG (96×96 artwork + 16px safe padding) |
 | **Privacy Policy** | `store/privacy-policy.html` (host over HTTPS) | Zero data collection, MV3 Limited Use compliant |

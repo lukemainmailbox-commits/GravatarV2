@@ -1,7 +1,7 @@
 # Privacy Policy — GravatarV2 (Voice Orb, Singularity, Sonic Horizon & Custom)
 
 **Effective Date:** December 23, 2026  
-**Extension Name:** GravatarV2: Audio-Reactive Call Avatars  
+**Extension Name:** GravatarV2: Real-time Video Avatar  
 
 ## 1. Overview
 
