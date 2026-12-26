@@ -99,7 +99,7 @@ Complete these checks once before submitting to any store:
 2. **Lock in your permanent Gecko Add-on ID**
    In [`scripts/build-firefox.js`](./scripts/build-firefox.js), `DEFAULT_GECKO_ID` is currently set to:
    ```js
-   export const DEFAULT_GECKO_ID = "shader-avatar@shaderavatar.app";
+   export const DEFAULT_GECKO_ID = "shader-avatar@luke-morgan.com";
    export const MIN_FIREFOX_VERSION = "140.0";
    ```
    Once published on AMO, the Gecko ID is **permanent** for that listing. If you want to use your own domain email-style ID or UUID, update `DEFAULT_GECKO_ID` in `scripts/build-firefox.js` before your first submission.
