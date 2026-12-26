@@ -1,17 +1,17 @@
-# Installation & Local Build Guide
+# GravatarV2 / Shader Avatar — Installation & Local Build Guide
 
 This guide covers installing **GravatarV2 / Shader Avatar** directly from the **Chrome Web Store** (recommended for Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi), as well as building and installing locally as an **offline Progressive Web App (PWA)** or sideloaded **Manifest V3 browser extension**.
 
 ## Chrome Web Store (Recommended — Live Install)
 
-**GravatarV2 — Audio-reactive real-time shader avatars for browser calls** (`v1.0.0`) is live on the Chrome Web Store as of **December 25, 2026**. It supports **Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi (`111+`)** with no local build tools or Developer Mode required.
+**GravatarV2 / Shader Avatar** (**GravatarV2: Audio-Reactive Call Avatars**, `v1.0.2`; initial launch **December 25, 2026**) is live on the Chrome Web Store. It supports **Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi (`111+`)** with no local build tools or Developer Mode required.
 
 - **Store listing:** [https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak)
 
-1. Open the [GravatarV2 Chrome Web Store listing](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) and click **Add to Chrome** (or your Chromium browser's install button).
-2. Confirm installation and pin **GravatarV2** to your browser toolbar.
+1. Open the [GravatarV2 / Shader Avatar Chrome Web Store listing](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) and click **Add to Chrome** (or your Chromium browser's install button).
+2. Confirm installation and pin **GravatarV2 / Shader Avatar** to your browser toolbar.
 3. Open or reload a built-in call tab (Google Meet, Zoom Web, Slack, Microsoft Teams, Discord Web, Jitsi Meet, Gather, Webex, Whereby, `webrtc.github.io`, or `localhost`). On any other HTTPS call portal, open the toolbar popup and click **Enable on `<host>`** → **Reload Tab** (or manage sites under **Setup & Privacy → Custom Call Sites**).
-4. Click the **GravatarV2** toolbar icon to pick **Voice Orb**, **Singularity**, **Sonic Horizon**, or **Custom AI**, toggle **Pause / Resume** (live-feed freeze), or open **Setup & Privacy** (`options.html`) for first-time mic/camera permissions and optional BYOK/Ollama setup.
+4. Click the **GravatarV2 / Shader Avatar** toolbar icon to pick **Voice Orb**, **Singularity**, **Sonic Horizon**, or **Custom AI**, toggle **Pause / Resume** (live-feed freeze), or open **Setup & Privacy** (`options.html`) for first-time mic/camera permissions and optional BYOK/Ollama setup.
 5. Updates are delivered automatically by the Chrome Web Store.
 
 *Continue below if you want to install the offline PWA locally, develop from source, or sideload the Firefox or Safari builds.*
@@ -108,7 +108,7 @@ To test subpath-hosted behavior locally before pushing:
 2. Open `chrome://extensions` (or `edge://extensions` / `brave://extensions` / `arc://extensions`).
 3. Enable **Developer mode**.
 4. Click **Load unpacked** and select `extension/`.
-5. Pin **Shader Avatar** to your toolbar, reload any open built-in call tab (Google Meet, Zoom Web, Slack, Microsoft Teams, Discord Web, Jitsi, Gather, Webex, Whereby, `webrtc.github.io`, or localhost), and click the toolbar icon to pick **Voice Orb**, **Singularity**, **Sonic Horizon**, or **Custom AI**. On any other HTTPS call portal, open the popup and click **Enable on `<host>`** → **Reload Tab** (or manage origins in **Setup & Privacy → Custom Call Sites**). Use **Fullscreen** or **Device / Tab** (or **Setup & Privacy → Open Full-Tab Preview**) to open `popup.html?standalone=1` for fullscreen preview and tab/system audio testing. Single-key shortcuts (`1`–`4`, `P`, `F`) can be toggled off from the popup footer.
+5. Pin **GravatarV2 / Shader Avatar** to your toolbar, reload any open built-in call tab (Google Meet, Zoom Web, Slack, Microsoft Teams, Discord Web, Jitsi, Gather, Webex, Whereby, `webrtc.github.io`, or localhost), and click the toolbar icon to pick **Voice Orb**, **Singularity**, **Sonic Horizon**, or **Custom AI**. On any other HTTPS call portal, open the popup and click **Enable on `<host>`** → **Reload Tab** (or manage origins in **Setup & Privacy → Custom Call Sites**). Use **Fullscreen** or **Device / Tab** (or **Setup & Privacy → Open Full-Tab Preview**) to open `popup.html?standalone=1` for fullscreen preview and tab/system audio testing. Single-key shortcuts (`1`–`4`, `P`, `F`) can be toggled off from the popup footer.
 
 ### Firefox
 
@@ -140,8 +140,8 @@ For a persistent local debug or self-distributed install, follow Mozilla's [Inst
 
 #### After Installing
 
-1. Grant site access under `about:addons` → **Shader Avatar** → **Permissions** (or click **Setup & Privacy → Grant Call Site Access** in the extension options tab).
-2. Reload any open HTTPS video call tab and click the **Shader Avatar** toolbar icon.
+1. Grant site access under `about:addons` → **GravatarV2 / Shader Avatar** → **Permissions** (or click **Setup & Privacy → Grant Call Site Access** in the extension options tab).
+2. Reload any open HTTPS video call tab and click the **GravatarV2 / Shader Avatar** toolbar icon.
 
 ### Safari (macOS)
 
@@ -152,13 +152,13 @@ For a persistent local debug or self-distributed install, follow Mozilla's [Inst
 2. Open `safari/Shader Avatar/Shader Avatar.xcodeproj` in Xcode and run the **Shader Avatar (macOS)** scheme.
 3. In Safari, open **Settings → Advanced** and enable **Show features for web developers**.
 4. Check **Develop → Allow Unsigned Extensions**.
-5. Open **Safari → Settings → Extensions**, enable **Shader Avatar**, and grant access on your video call websites.
-6. Reload any open HTTPS video call tab and click the **Shader Avatar** toolbar icon.
+5. Open **Safari → Settings → Extensions**, enable **GravatarV2 / Shader Avatar**, and grant access on your video call websites.
+6. Reload any open HTTPS video call tab and click the **GravatarV2 / Shader Avatar** toolbar icon.
 
 ### Updating a Local Extension
 
 Rebuild with `./build-extension.sh <target>`, then:
-- **Chrome / Edge / Brave / Arc:** Click **Reload** on the **Shader Avatar** card in `chrome://extensions`.
+- **Chrome / Edge / Brave / Arc:** Click **Reload** on the **GravatarV2 / Shader Avatar** card in `chrome://extensions`.
 - **Firefox:**
   - Temporary add-on: click **Reload** on the temporary add-on in `about:debugging#/runtime/this-firefox`.
   - Installed from file: reinstall the rebuilt (or re-signed) `.xpi` via `about:addons` → gear icon → **Install Add-on From File…**.

@@ -1,6 +1,6 @@
-# Publishing Shader Avatar to Extension Marketplaces
+# Publishing GravatarV2 / Shader Avatar to Extension Marketplaces
 
-**Shader Avatar** builds browser extensions for the **Chrome Web Store**, **Firefox Add-ons (AMO)**, and the **Apple App Store (Safari for macOS & iOS/iPadOS)** — plus **Microsoft Edge Add-ons** as an optional free listing reusing the Chrome Web Store package. Every marketplace below supports publishing the extension to users for free.
+**GravatarV2 / Shader Avatar** builds browser extensions for the **Chrome Web Store**, **Firefox Add-ons (AMO)**, and the **Apple App Store (Safari for macOS & iOS/iPadOS)** — plus **Microsoft Edge Add-ons** as an optional free listing reusing the Chrome Web Store package. Every marketplace below supports publishing the extension to users for free.
 
 ---
 
@@ -126,7 +126,7 @@ Complete these checks once before submitting to any store:
    - Fill out the name, summary, description (adapted from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md)), category, license (`MIT License` — see [`LICENSE`](./LICENSE)), screenshots, hosted HTTPS Privacy Policy URL, and Support URL.
    - In **Notes to Reviewers**, clarify:
      - Built-in shaders are 100% local with zero network requests; Custom AI is opt-in BYOK.
-     - Testing steps: grant built-in site access under `about:addons` → **GravatarV2** → **Permissions** (or **Setup & Privacy → Grant Call Site Access**, which requests only the 13 built-in call-site patterns), open `https://webrtc.github.io/samples/src/content/getusermedia/gum/`, and click **Open camera** to see the live avatar stream. Custom/self-hosted HTTPS portals can be added per origin from the popup (**Enable on `<host>`**) or **Setup & Privacy → Custom Call Sites**.
+     - Testing steps: grant built-in site access under `about:addons` → **GravatarV2 / Shader Avatar** → **Permissions** (or **Setup & Privacy → Grant Call Site Access**, which requests only the 13 built-in call-site patterns), open `https://webrtc.github.io/samples/src/content/getusermedia/gum/`, and click **Open camera** to see the live avatar stream. Custom/self-hosted HTTPS portals can be added per origin from the popup (**Enable on `<host>`**) or **Setup & Privacy → Custom Call Sites**.
 
 8. **Submit for review**
    Once approved and signed by Mozilla, the add-on publishes publicly for free on `addons.mozilla.org`.
@@ -167,7 +167,7 @@ Complete these checks once before submitting to any store:
    - Set **Pricing and Availability** to **Free ($0.00)** in your desired countries/regions.
    - Fill out the app name, subtitle, description (adapted from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md)), keywords, platform screenshots, Support URL, and live HTTPS Privacy Policy URL.
    - Complete **App Privacy** nutrition labels (**Data Not Collected**).
-   - Add **App Review Notes** explaining how to enable **GravatarV2** in **Safari → Settings → Extensions**, grant access on `https://webrtc.github.io/samples/src/content/getusermedia/gum/`, and confirm the live avatar stream. Note that built-in shaders make zero network requests and optional Custom AI uses user-provided BYOK endpoints.
+   - Add **App Review Notes** explaining how to enable **GravatarV2 / Shader Avatar** in **Safari → Settings → Extensions**, grant access on `https://webrtc.github.io/samples/src/content/getusermedia/gum/`, and confirm the live avatar stream. Note that built-in shaders make zero network requests and optional Custom AI uses user-provided BYOK endpoints.
 
 5. **Archive and upload from Xcode**
    - Select the **Shader Avatar (macOS)** scheme with destination **Any Mac (Apple Silicon, Intel)** (and **Shader Avatar (iOS)** → **Any iOS Device** if shipping iOS).
