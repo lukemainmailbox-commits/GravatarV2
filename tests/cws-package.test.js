@@ -116,21 +116,15 @@ Deno.test("extension/ passes automated Chrome Web Store security & MV3 policy au
 Deno.test("store/assets/ PNG graphics satisfy exact Chrome Web Store dimensions and color types", async () => {
   const expected = [
     { path: "store/assets/store-icon-128x128.png", width: 128, height: 128, colorType: 6 },
-    { path: "store/assets/promo-small-440x280.png", width: 440, height: 280, colorType: 2 },
-    { path: "store/assets/promo-marquee-1400x560.png", width: 1400, height: 560, colorType: 2 },
-    {
-      path: "store/assets/screenshot-1-voice-orb-1280x800.png",
-      width: 1280,
-      height: 800,
-      colorType: 2,
-    },
-    {
-      path: "store/assets/screenshot-2-singularity-1280x800.png",
-      width: 1280,
-      height: 800,
-      colorType: 2,
-    },
   ];
+
+  const releaseManifest = JSON.parse(
+    await Deno.readTextFile(new URL("dist/cws/release-manifest.json", ROOT)),
+  );
+  assert.deepEqual(
+    releaseManifest.storeAssets.map((a) => a.path),
+    expected.map((spec) => spec.path),
+  );
 
   for (const spec of expected) {
     const bytes = await Deno.readFile(new URL(spec.path, ROOT));
@@ -139,6 +133,17 @@ Deno.test("store/assets/ PNG graphics satisfy exact Chrome Web Store dimensions 
     assert.equal(ihdr.height, spec.height, `${spec.path} height mismatch`);
     assert.equal(ihdr.colorType, spec.colorType, `${spec.path} colorType mismatch`);
     assert.equal(ihdr.bitDepth, 8, `${spec.path} bitDepth must be 8`);
+  }
+
+  for (
+    const removedPath of [
+      "store/assets/promo-small-440x280.png",
+      "store/assets/promo-marquee-1400x560.png",
+      "store/assets/screenshot-1-voice-orb-1280x800.png",
+      "store/assets/screenshot-2-singularity-1280x800.png",
+    ]
+  ) {
+    await assert.rejects(() => Deno.stat(new URL(removedPath, ROOT)), Deno.errors.NotFound);
   }
 });
 

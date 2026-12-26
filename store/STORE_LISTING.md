@@ -109,8 +109,4 @@ Include these instructions in the **Testing Instructions** field on the Privacy 
 | --- | --- | --- |
 | **Package ZIP** | `dist/cws/shader-avatar-cws-v1.0.2.zip` | MV3 root `manifest.json`, policy-audited |
 | **Store Icon** | `store/assets/store-icon-128x128.png` | `128×128` PNG (96×96 artwork + 16px safe padding) |
-| **Screenshot 1** | `store/assets/screenshot-1-voice-orb-1280x800.png` | `1280×800` opaque 24-bit RGB PNG |
-| **Screenshot 2** | `store/assets/screenshot-2-singularity-1280x800.png` | `1280×800` opaque 24-bit RGB PNG |
-| **Small Promo Tile** | `store/assets/promo-small-440x280.png` | `440×280` opaque 24-bit RGB PNG |
-| **Marquee Promo Tile** | `store/assets/promo-marquee-1400x560.png` | `1400×560` opaque 24-bit RGB PNG |
 | **Privacy Policy** | `store/privacy-policy.html` (host over HTTPS) | Zero data collection, MV3 Limited Use compliant |
