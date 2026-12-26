@@ -9,8 +9,8 @@ async function readText(relPath) {
 Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HTTPS content scripts, and storage permission", async () => {
   const manifest = JSON.parse(await readText("extension/manifest.json"));
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, "1.0.1");
-  assert.equal(manifest.version_name, "1.0.1");
+  assert.equal(manifest.version, "1.0.2");
+  assert.equal(manifest.version_name, "1.0.2");
   assert.equal(
     manifest.name,
     "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",

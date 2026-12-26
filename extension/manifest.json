@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
   "short_name": "Gravatar V2",
-  "version": "1.0.1",
-  "version_name": "1.0.1",
+  "version": "1.0.2",
+  "version_name": "1.0.2",
   "description": "Audio-reactive shader avatars for Google Meet, Zoom, Slack calls, and all in-browser video call platforms (100% local WebGL2).",
   "minimum_chrome_version": "111",
   "permissions": [
