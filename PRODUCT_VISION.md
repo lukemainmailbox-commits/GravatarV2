@@ -186,7 +186,7 @@ Browsers throttle `requestAnimationFrame` to 0–1 FPS when a call tab loses foc
 - **Manifest Transform (`scripts/build-firefox.js`)**: Keeps `extension/manifest.json` CWS-compliant by generating a dedicated `dist/firefox/web-extension/manifest.json`:
   - Strips Chrome-only keys (`minimum_chrome_version`, `version_name`) and omits `web_accessible_resources` (prevents extension fingerprinting; unnecessary on Firefox `140+`).
   - Converts `background` to a non-persistent ES-module event page: `{ "scripts": ["background.js"], "type": "module" }`.
-  - Adds `browser_specific_settings.gecko`: `id: "shader-avatar@shaderavatar.app"`, `strict_min_version: "140.0"`, and `data_collection_permissions: { "required": ["none"] }`.
+  - Adds `browser_specific_settings.gecko`: `id: "shader-avatar@luke-morgan.com"`, `strict_min_version: "140.0"`, and `data_collection_permissions: { "required": ["none"] }`.
   - Retains `permissions: ["storage", "activeTab", "scripting"]`, `optional_host_permissions`, and dual-world `content_scripts` (13 built-in call-site patterns).
 - **Runtime Compatibility Fixes**:
   - **Synchronous `permissions.request()`**: Click handlers in `extension/options.js` (**Save & Grant Host Access**, **Test Connection**, **Grant Call Site Access**) invoke `permissions.request()` synchronously before any `await` so Firefox does not reject with a user-input-handler error.

@@ -68,8 +68,8 @@ Deno.test("CWS release ZIP archive exists, matches release-manifest SHA-256, and
   const releaseManifest = JSON.parse(
     await Deno.readTextFile(new URL("dist/cws/release-manifest.json", ROOT)),
   );
-  assert.equal(releaseManifest.version, "1.0.1");
-  assert.equal(releaseManifest.zipFile, "dist/cws/shader-avatar-cws-v1.0.1.zip");
+  assert.equal(releaseManifest.version, "1.0.2");
+  assert.equal(releaseManifest.zipFile, "dist/cws/shader-avatar-cws-v1.0.2.zip");
   const zipBytes = await Deno.readFile(new URL(releaseManifest.zipFile, ROOT));
 
   assert.deepEqual(
@@ -106,8 +106,8 @@ Deno.test("extension/ passes automated Chrome Web Store security & MV3 policy au
   const relFiles = releaseManifest.entries.map((e) => e.path);
   const manifest = await auditExtensionForCws(relFiles);
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, "1.0.1");
-  assert.equal(manifest.version_name, "1.0.1");
+  assert.equal(manifest.version, "1.0.2");
+  assert.equal(manifest.version_name, "1.0.2");
   assert.equal(
     manifest.name,
     "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
@@ -174,7 +174,7 @@ Deno.test("store/ documentation includes privacy policy and CWS submission guide
   assert.ok(listingMd.includes('("Gravatar V2")'));
   assert.match(listingMd, /Single Purpose Statement/i);
   assert.match(listingMd, /Reviewer Verification Instructions/i);
-  assert.match(listingMd, /dist\/cws\/shader-avatar-cws-v1\.0\.1\.zip/);
+  assert.match(listingMd, /dist\/cws\/shader-avatar-cws-v1\.0\.2\.zip/);
 });
 
 Deno.test("auditExtensionForCws rejects broad static wildcard patterns in content_scripts[].matches", async () => {

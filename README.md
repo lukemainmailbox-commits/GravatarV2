@@ -307,7 +307,7 @@ The **Voice Orb**, **Singularity**, **Sonic Horizon**, and **Custom AI** shaders
   ```bash
   deno run --allow-read --allow-write scripts/package-cws.js
   ```
-  Runs `auditExtensionForCws`, generates store graphics in `store/assets/`, and outputs [`dist/cws/shader-avatar-cws-v1.0.1.zip`](./dist/cws/shader-avatar-cws-v1.0.1.zip).
+  Runs `auditExtensionForCws`, generates store graphics in `store/assets/`, and outputs [`dist/cws/shader-avatar-cws-v1.0.2.zip`](./dist/cws/shader-avatar-cws-v1.0.2.zip).
 - **Build Safari Web Extension & Xcode Project**:
   ```bash
   deno run --allow-read --allow-write --allow-run scripts/build-safari.js

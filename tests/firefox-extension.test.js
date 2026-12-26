@@ -773,9 +773,9 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
     manifest_version: 3,
     name: "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
     short_name: "Gravatar V2",
-    version: "1.0.1",
+    version: "1.0.2",
     action: { default_title: "Gravatar V2" },
-    version_name: "1.0.1",
+    version_name: "1.0.2",
     minimum_chrome_version: "111",
     permissions: ["storage"],
     optional_host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
@@ -816,6 +816,7 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
   assert.equal(firefox.web_accessible_resources, undefined);
   assert.deepEqual(firefox.background, { scripts: ["background.js"], type: "module" });
   assert.equal(firefox.background.service_worker, undefined);
+  assert.equal(DEFAULT_GECKO_ID, "shader-avatar@luke-morgan.com");
   assert.deepEqual(firefox.browser_specific_settings?.gecko, {
     id: DEFAULT_GECKO_ID,
     strict_min_version: MIN_FIREFOX_VERSION,
@@ -855,7 +856,7 @@ Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/
     background: { scripts: ["background.js"], type: "module" },
     browser_specific_settings: {
       gecko: {
-        id: "shader-avatar@shaderavatar.app",
+        id: "shader-avatar@luke-morgan.com",
         strict_min_version: "140.0",
         data_collection_permissions: { required: ["none"] },
       },
@@ -915,7 +916,7 @@ Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/
     {
       ...validBase,
       browser_specific_settings: {
-        gecko: { id: "shader-avatar@shaderavatar.app", strict_min_version: "140.0" },
+        gecko: { id: "shader-avatar@luke-morgan.com", strict_min_version: "140.0" },
       },
     },
     {},
@@ -967,6 +968,7 @@ Deno.test("dist/firefox/ release-manifest, .xpi archive, and JS files pass integ
     await Deno.readTextFile(new URL("dist/firefox/release-manifest.json", ROOT)),
   );
   assert.equal(releaseManifest.version, "1.0.0");
+  assert.equal(releaseManifest.geckoId, "shader-avatar@luke-morgan.com");
   assert.equal(releaseManifest.xpiFile, "dist/firefox/shader-avatar-firefox-v1.0.0.xpi");
   const xpiBytes = await Deno.readFile(new URL(releaseManifest.xpiFile, ROOT));
 
