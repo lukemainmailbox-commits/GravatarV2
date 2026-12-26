@@ -232,10 +232,11 @@ Deno.test("docs.html #custom-ai keywords cover Gemini BYOK/Ollama/providers and 
       "glsl",
       "repair",
       "prompt mode",
-      "basic",
-      "detailed",
-      "creative",
-      "guided",
+      "avatar type",
+      "character",
+      "scene",
+      "background",
+      "overlay",
     ]
   ) {
     assert.ok(keywords.includes(kw), `Expected #custom-ai data-keywords to include "${kw}"`);
@@ -244,12 +245,17 @@ Deno.test("docs.html #custom-ai keywords cover Gemini BYOK/Ollama/providers and 
   const sectionBodyMatch = docsHtml.match(/<section\s+id="custom-ai"[\s\S]*?<\/section>/);
   assert.ok(sectionBodyMatch, "docs.html missing #custom-ai section body");
   assert.ok(
-    sectionBodyMatch[0].includes("Basic (Creative)"),
-    "Expected #custom-ai section to document Basic (Creative)",
+    sectionBodyMatch[0].includes("Character / Avatar"),
+    "Expected #custom-ai section to document Character / Avatar",
   );
   assert.ok(
-    sectionBodyMatch[0].includes("Detailed (Guided)"),
-    "Expected #custom-ai section to document Detailed (Guided)",
+    sectionBodyMatch[0].includes("Scene / Overlay"),
+    "Expected #custom-ai section to document Scene / Overlay",
+  );
+  assert.equal(
+    docsHtml.includes("Scene / Background"),
+    false,
+    "docs.html must not contain legacy Scene / Background label",
   );
 
   for (const match of docsHtml.matchAll(/<a\b([^>]*href="https:\/\/[^"]+"[^>]*)>/g)) {

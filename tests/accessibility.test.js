@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { STARTER_AVATAR_PROMPTS } from "../src/llm/shader-prompt.js";
 
 const ROOT_URL = new URL("../", import.meta.url);
 const html = await Deno.readTextFile(new URL("src/pwa/index.html", ROOT_URL));
@@ -335,12 +336,111 @@ Deno.test("index.html and site.css expose updated Gemini BYOK setup UI, directio
   assert.match(js, /onChange:\s*\(cfg\)\s*=>\s*\{[\s\S]*?customPanel\?\.setLlmConfig\(cfg\)/);
   assert.match(
     html,
-    /<label[^>]*for="custom-prompt-mode"[^>]*>Generation Prompt<\/label>[\s\S]*?<select[^>]*id="custom-prompt-mode"[^>]*>[\s\S]*?<option[^>]*value="basic"[^>]*>Basic \(Creative\)<\/option>[\s\S]*?<option[^>]*value="detailed"[^>]*>Detailed \(Guided\)<\/option>[\s\S]*?<\/select>/,
+    /<label[^>]*for="custom-prompt-mode"[^>]*>Avatar Type<\/label>[\s\S]*?<select[^>]*id="custom-prompt-mode"[^>]*>[\s\S]*?<option[^>]*value="character"[^>]*selected[^>]*>Character \/ Avatar<\/option>[\s\S]*?<option[^>]*value="scene"[^>]*>Scene \/ Overlay<\/option>[\s\S]*?<\/select>/,
   );
+  assert.equal(html.includes("Scene / Background"), false);
 
   assert.match(css, /\.llm-guide\s*\{/);
   assert.match(css, /\.llm-limit-banner\s*\{/);
   assert.match(css, /\.llm-limit-banner\[hidden\]\s*\{[\s\S]*?display:\s*none;/);
   assert.match(css, /@media\s*\(\s*forced-colors:\s*active\s*\)[\s\S]*?\.llm-guide/);
   assert.match(css, /@media\s*\(\s*forced-colors:\s*active\s*\)[\s\S]*?\.llm-limit-banner/);
+});
+
+function extractDivBlock(source, openTagRe) {
+  const match = openTagRe.exec(source);
+  assert.ok(match, `Expected div matching ${openTagRe}`);
+  const start = match.index;
+  const tagRe = /<\/?div\b[^>]*>/gi;
+  tagRe.lastIndex = start;
+  let depth = 0;
+  let tagMatch;
+  while ((tagMatch = tagRe.exec(source)) !== null) {
+    if (tagMatch[0].startsWith("</")) {
+      depth--;
+      if (depth === 0) {
+        return source.slice(start, tagMatch.index + tagMatch[0].length);
+      }
+    } else {
+      depth++;
+    }
+  }
+  assert.fail(`Unclosed div matching ${openTagRe}`);
+}
+
+function parseChipButtons(block) {
+  const chips = [];
+  const btnRe = /<button\b([^>]*)>([\s\S]*?)<\/button>/gi;
+  let m;
+  while ((m = btnRe.exec(block)) !== null) {
+    const [, attrs, inner] = m;
+    if (!/\bclass="[^"]*\bchip-btn\b[^"]*"/.test(attrs)) continue;
+    const promptMatch = attrs.match(/\bdata-prompt="([^"]*)"/);
+    const modeMatch = attrs.match(/\bdata-prompt-mode="([^"]*)"/);
+    chips.push({
+      label: inner.trim(),
+      prompt: promptMatch?.[1] ?? null,
+      promptMode: modeMatch?.[1] ?? null,
+    });
+  }
+  return chips;
+}
+
+Deno.test("index.html #custom-presets renders labeled Character and Scene groups matching STARTER_AVATAR_PROMPTS and site.css styles them", () => {
+  const presetsBlock = extractDivBlock(html, /<div\b[^>]*\bid="custom-presets"[^>]*>/i);
+  assert.match(
+    presetsBlock,
+    /^<div\b(?=[^>]*\bclass="preset-chips")(?=[^>]*\brole="group")(?=[^>]*\baria-label="Starter avatar ideas")[^>]*>/i,
+  );
+
+  const charGroup = extractDivBlock(
+    presetsBlock,
+    /<div\b(?=[^>]*\brole="group")(?=[^>]*\baria-labelledby="custom-presets-character-label")[^>]*>/i,
+  );
+  assert.match(
+    charGroup,
+    /<span\s+id="custom-presets-character-label"\s+class="preset-group-label">Character<\/span>/,
+  );
+  assert.deepEqual(
+    parseChipButtons(charGroup),
+    STARTER_AVATAR_PROMPTS.filter((p) => p.promptMode === "character").map((p) => ({
+      label: p.label,
+      prompt: p.prompt,
+      promptMode: p.promptMode,
+    })),
+  );
+
+  const sceneGroup = extractDivBlock(
+    presetsBlock,
+    /<div\b(?=[^>]*\brole="group")(?=[^>]*\baria-labelledby="custom-presets-scene-label")[^>]*>/i,
+  );
+  assert.match(
+    sceneGroup,
+    /<span\s+id="custom-presets-scene-label"\s+class="preset-group-label">Scene<\/span>/,
+  );
+  assert.deepEqual(
+    parseChipButtons(sceneGroup),
+    STARTER_AVATAR_PROMPTS.filter((p) => p.promptMode === "scene").map((p) => ({
+      label: p.label,
+      prompt: p.prompt,
+      promptMode: p.promptMode,
+    })),
+  );
+
+  const allChips = parseChipButtons(presetsBlock);
+  assert.equal(allChips.length, STARTER_AVATAR_PROMPTS.length);
+  assert.deepEqual(
+    allChips,
+    STARTER_AVATAR_PROMPTS.map((p) => ({
+      label: p.label,
+      prompt: p.prompt,
+      promptMode: p.promptMode,
+    })),
+  );
+
+  assert.match(css, /\.preset-group\s*\{/);
+  assert.match(css, /\.preset-group-label\s*\{/);
+  assert.match(css, /\.chip-btn\[data-prompt-mode="character"\]\s*\{/);
+  assert.match(css, /\.chip-btn\[data-prompt-mode="scene"\]\s*\{/);
+  assert.match(css, /@media\s*\(\s*forced-colors:\s*active\s*\)[\s\S]*?\.chip-btn/);
 });

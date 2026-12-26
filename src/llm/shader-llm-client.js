@@ -120,6 +120,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @typedef {Object} RefineShaderPromptParams
  * @property {unknown} config - Raw or sanitized LLM provider configuration.
  * @property {string} prompt - User avatar description to refine.
+ * @property {import("./shader-prompt.js").GenerationPromptMode} [promptMode] - Prompt mode (`"character"` or `"scene"`) applied to Stage 1 refinement.
  * @property {((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null} [onStageChange=null] - Optional stage transition callback.
  * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
@@ -144,7 +145,7 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {ShaderRepairContext | null} [repairContext=null] - Optional error context for repair mode.
  * @property {string} [refinedPrompt=""] - Optional pre-refined brief forwarded into repair mode.
  * @property {boolean} [skipRefinement=false] - Skip Stage 1 prompt refinement when true.
- * @property {import("./shader-prompt.js").GenerationPromptMode} [promptMode] - System prompt mode (`"basic"` or `"detailed"`) applied to Stage 2 generation and Stage 3 repair.
+ * @property {import("./shader-prompt.js").GenerationPromptMode} [promptMode] - Prompt mode (`"character"` or `"scene"`) applied to Stage 1 refinement, Stage 2 generation, and Stage 3 repair.
  * @property {((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null} [onStageChange=null] - Optional stage transition callback.
  * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
@@ -1128,6 +1129,7 @@ async function executeLlmRequest({
 export async function refineShaderPrompt({
   config,
   prompt,
+  promptMode = DEFAULT_GENERATION_PROMPT_MODE,
   onStageChange = null,
   signal = null,
   fetchFn = globalThis.fetch,
@@ -1145,9 +1147,10 @@ export async function refineShaderPrompt({
   }
 
   const isGemini = sanitizeLlmConfig(config).provider === "gemini";
+  const safePromptMode = sanitizeGenerationPromptMode(promptMode);
   const response = await executeLlmRequest({
     config,
-    messages: buildRefinementMessages(safePrompt),
+    messages: buildRefinementMessages(safePrompt, { promptMode: safePromptMode }),
     signal,
     fetchFn,
     timeoutMs,
@@ -1205,12 +1208,14 @@ export async function generateShader({
     };
   }
 
+  const safePromptMode = sanitizeGenerationPromptMode(promptMode);
   let effectiveRefinedPrompt = sanitizeRefinedPrompt(refinedPrompt);
 
   if (!repairContext && !skipRefinement) {
     const refineRes = await refineShaderPrompt({
       config,
       prompt: safePrompt,
+      promptMode: safePromptMode,
       onStageChange,
       signal,
       fetchFn,
@@ -1234,7 +1239,6 @@ export async function generateShader({
   }
 
   const requestStage = repairContext ? "repairing" : "generating";
-  const safePromptMode = sanitizeGenerationPromptMode(promptMode);
 
   const messages = repairContext
     ? buildRepairMessages({
