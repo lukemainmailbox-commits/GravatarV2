@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Privacy Policy — Gravatar V2 (Voice Orb, Singularity, Sonic Horizon &amp; Custom)</title>
+  <title>Privacy Policy — GravatarV2 (Voice Orb, Singularity, Sonic Horizon &amp; Custom)</title>
   <style>
     :root {
       color-scheme: dark;
@@ -14,7 +15,11 @@
       --muted: #a9b4c6;
       --accent: #38bdf8;
     }
-    * { box-sizing: border-box; }
+
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       padding: 32px 16px;
@@ -23,6 +28,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       line-height: 1.6;
     }
+
     main {
       max-width: 760px;
       margin: 0 auto;
@@ -31,66 +37,121 @@
       border-radius: 12px;
       padding: 28px;
     }
-    h1 { margin-top: 0; font-size: 1.7rem; }
-    h2 { margin-top: 1.6em; font-size: 1.15rem; color: var(--accent); }
-    p, li { color: var(--text); }
-    .meta { color: var(--muted); font-size: 0.92rem; }
+
+    h1 {
+      margin-top: 0;
+      font-size: 1.7rem;
+    }
+
+    h2 {
+      margin-top: 1.6em;
+      font-size: 1.15rem;
+      color: var(--accent);
+    }
+
+    p,
+    li {
+      color: var(--text);
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
     code {
       background: #0b0d12;
       padding: 2px 5px;
       border-radius: 4px;
       font-size: 0.9em;
     }
-    a { color: var(--accent); }
+
+    a {
+      color: var(--accent);
+    }
   </style>
 </head>
+
 <body>
   <main>
-    <h1>Privacy Policy — Gravatar V2 (Voice Orb, Singularity, Sonic Horizon &amp; Custom)</h1>
+    <h1>Privacy Policy — GravatarV2 (Voice Orb, Singularity, Sonic Horizon &amp; Custom)</h1>
     <p class="meta"><strong>Effective Date:</strong> December 23, 2026 &middot; <strong>Version:</strong> 1.0.0</p>
 
     <h2>1. Zero Data Collection</h2>
     <p>
-      <strong>Gravatar V2 — Audio-reactive real-time shader avatars for browser calls</strong> operates locally inside your browser.
+      <strong>GravatarV2: Audio-Reactive Call Avatars</strong> operates locally inside your browser.
       We do not collect, store on developer servers, sell, or share any personal data, webcam video, microphone audio,
       browsing history, page DOM contents, cookies, or usage analytics.
     </p>
 
     <h2>2. On-Device Camera &amp; Microphone Processing</h2>
     <ul>
-      <li><strong>Local GPU &amp; Audio Only:</strong> All WebGL2 shader rendering, FFT/waveform analysis, and optional camera compositing execute exclusively on your device via WebGL2 and the Web Audio API.</li>
-      <li><strong>Camera Off by Default:</strong> Your physical webcam is never opened unless you explicitly toggle <em>Enable Camera</em> on.</li>
-      <li><strong>Privacy Blur by Default:</strong> When the optional camera layer is enabled, <em>Privacy Blur</em> downsamples and blurs your feed inside an offscreen WebGL2 texture (<code>TEXTURE3</code>) into an ambient color wash before built-in or custom shaders can sample it.</li>
-      <li><strong>Immediate Track Teardown:</strong> Turning off the camera layer or leaving a call immediately stops all underlying hardware camera and microphone tracks.</li>
+      <li><strong>Local GPU &amp; Audio Only:</strong> All WebGL2 shader rendering, FFT/waveform analysis, and optional
+        camera compositing execute exclusively on your device via WebGL2 and the Web Audio API.</li>
+      <li><strong>Camera Off by Default:</strong> Your physical webcam is never opened unless you explicitly toggle
+        <em>Enable Camera</em> on.
+      </li>
+      <li><strong>Privacy Blur by Default:</strong> When the optional camera layer is enabled, <em>Privacy Blur</em>
+        downsamples and blurs your feed inside an offscreen WebGL2 texture (<code>TEXTURE3</code>) into an ambient color
+        wash before built-in or custom shaders can sample it.</li>
+      <li><strong>Immediate Track Teardown:</strong> Turning off the camera layer or leaving a call immediately stops
+        all underlying hardware camera and microphone tracks.</li>
     </ul>
 
     <h2>3. Optional Custom AI Shader Generation</h2>
     <ul>
-      <li><strong>Opt-In BYOK / Local Models:</strong> Built-in shaders make zero network calls. If you configure an optional LLM provider (Gemini, OpenAI, Anthropic, or a local Ollama/OpenAI-compatible endpoint) in <em>Setup &amp; Privacy</em>, only the text description you submit and GLSL compile error logs are sent to your chosen endpoint.</li>
-      <li><strong>Local-Only Credentials:</strong> API keys are stored exclusively in <code>chrome.storage.local</code>, never synced to <code>chrome.storage.sync</code>, never included in JSON exports, and never exposed to web pages.</li>
+      <li><strong>Opt-In BYOK / Local Models:</strong> Built-in shaders make zero network calls. If you configure an
+        optional LLM provider (Gemini, OpenAI, Anthropic, or a local Ollama/OpenAI-compatible endpoint) in <em>Setup
+          &amp; Privacy</em>, only the text description you submit and GLSL compile error logs are sent to your chosen
+        endpoint.</li>
+      <li><strong>Local-Only Credentials:</strong> API keys are stored exclusively in <code>chrome.storage.local</code>,
+        never synced to <code>chrome.storage.sync</code>, never included in JSON exports, and never exposed to web
+        pages.</li>
     </ul>
 
     <h2>4. Local Preferences &amp; Permissions</h2>
     <ul>
-      <li><code>storage</code>: Stores your shader preferences in <code>chrome.storage.sync</code> (with <code>chrome.storage.local</code> fallback), and stores compiled custom GLSL, user-approved custom call-site origins, and optional API keys strictly in <code>chrome.storage.local</code>.</li>
-      <li><code>activeTab</code>: Used only when you open the toolbar popup to detect the active tab's URL and offer <strong>Enable on &lt;host&gt;</strong> or <strong>Reload Tab</strong> on unlisted HTTPS call sites.</li>
-      <li><code>scripting</code>: Registers persistent <code>document_start</code> content scripts strictly on custom call sites you explicitly enable.</li>
-      <li><code>optional_host_permissions</code>: Requested on demand one origin at a time when you enable a custom call site or configure and save an external or local LLM endpoint.</li>
-      <li><strong>Explicit built-in content scripts</strong>: Static scripts attach automatically only on <code>meet.google.com</code>, <code>*.zoom.us</code>, <code>app.slack.com</code>, <code>teams.microsoft.com</code>, <code>teams.live.com</code>, <code>*.discord.com</code>, <code>meet.jit.si</code>, <code>app.gather.town</code>, <code>*.webex.com</code>, <code>*.whereby.com</code>, <code>webrtc.github.io</code>, <code>http://localhost/*</code>, and <code>http://127.0.0.1/*</code>. They never read page content and make zero external network requests.</li>
+      <li><code>storage</code>: Stores your shader preferences in <code>chrome.storage.sync</code> (with
+        <code>chrome.storage.local</code> fallback), and stores compiled custom GLSL, user-approved custom call-site
+        origins, and optional API keys strictly in <code>chrome.storage.local</code>.
+      </li>
+      <li><code>activeTab</code>: Used only when you open the toolbar popup to detect the active tab's URL and offer
+        <strong>Enable on &lt;host&gt;</strong> or <strong>Reload Tab</strong> on unlisted HTTPS call sites.
+      </li>
+      <li><code>scripting</code>: Registers persistent <code>document_start</code> content scripts strictly on custom
+        call sites you explicitly enable.</li>
+      <li><code>optional_host_permissions</code>: Requested on demand one origin at a time when you enable a custom call
+        site or configure and save an external or local LLM endpoint.</li>
+      <li><strong>Explicit built-in content scripts</strong>: Static scripts attach automatically only on
+        <code>meet.google.com</code>, <code>*.zoom.us</code>, <code>app.slack.com</code>,
+        <code>teams.microsoft.com</code>, <code>teams.live.com</code>, <code>*.discord.com</code>,
+        <code>meet.jit.si</code>, <code>app.gather.town</code>, <code>*.webex.com</code>, <code>*.whereby.com</code>,
+        <code>webrtc.github.io</code>, <code>http://localhost/*</code>, and <code>http://127.0.0.1/*</code>. They never
+        read page content and make zero external network requests.
+      </li>
     </ul>
 
     <h2>5. Marketplace Privacy Declarations</h2>
     <ul>
-      <li><strong>Chrome Web Store &amp; Microsoft Edge Add-ons (Limited Use):</strong> Gravatar V2 complies with the Chrome Web Store User Data Policy and Limited Use requirements. The extension developer collects no user data, and user data is never sold, shared with third parties, or used for advertising or developer model training.</li>
-      <li><strong>Firefox Add-ons (AMO):</strong> Declared with <code>data_collection_permissions: { required: ["none"] }</code>. Optional Custom AI communicates strictly with an endpoint configured by the user.</li>
-      <li><strong>Apple App Store (Safari):</strong> App Privacy nutrition label is <strong>Data Not Collected</strong>.</li>
+      <li><strong>Chrome Web Store &amp; Microsoft Edge Add-ons (Limited Use):</strong> GravatarV2 complies with the
+        Chrome Web Store User Data Policy and Limited Use requirements. The extension developer collects no user data,
+        and user data is never sold, shared with third parties, or used for advertising or developer model training.
+      </li>
+      <li><strong>Firefox Add-ons (AMO):</strong> Declared with
+        <code>data_collection_permissions: { required: ["none"] }</code>. Optional Custom AI communicates strictly with
+        an endpoint configured by the user.
+      </li>
+      <li><strong>Apple App Store (Safari):</strong> App Privacy nutrition label is <strong>Data Not Collected</strong>.
+      </li>
     </ul>
 
     <h2>6. Support &amp; Updates</h2>
     <p>
       Questions, bug reports, or privacy inquiries can be submitted via the public Support URL:
-      <a href="https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues" target="_blank" rel="noopener noreferrer">GitHub Issues Support Tracker</a>.
+      <a href="https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues" target="_blank"
+        rel="noopener noreferrer">GitHub Issues Support Tracker</a>.
     </p>
   </main>
 </body>
+
 </html>

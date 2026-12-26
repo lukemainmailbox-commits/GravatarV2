@@ -1,17 +1,17 @@
 # Installation & Local Build Guide
 
-This guide covers installing **Gravatar V2 / Shader Avatar** directly from the **Chrome Web Store** (recommended for Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi), as well as building and installing locally as an **offline Progressive Web App (PWA)** or sideloaded **Manifest V3 browser extension**.
+This guide covers installing **GravatarV2 / Shader Avatar** directly from the **Chrome Web Store** (recommended for Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi), as well as building and installing locally as an **offline Progressive Web App (PWA)** or sideloaded **Manifest V3 browser extension**.
 
 ## Chrome Web Store (Recommended — Live Install)
 
-**Gravatar V2 — Audio-reactive real-time shader avatars for browser calls** (`v1.0.0`) is live on the Chrome Web Store as of **December 25, 2026**. It supports **Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi (`111+`)** with no local build tools or Developer Mode required.
+**GravatarV2 — Audio-reactive real-time shader avatars for browser calls** (`v1.0.0`) is live on the Chrome Web Store as of **December 25, 2026**. It supports **Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi (`111+`)** with no local build tools or Developer Mode required.
 
 - **Store listing:** [https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak)
 
-1. Open the [Gravatar V2 Chrome Web Store listing](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) and click **Add to Chrome** (or your Chromium browser's install button).
-2. Confirm installation and pin **Gravatar V2** to your browser toolbar.
+1. Open the [GravatarV2 Chrome Web Store listing](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) and click **Add to Chrome** (or your Chromium browser's install button).
+2. Confirm installation and pin **GravatarV2** to your browser toolbar.
 3. Open or reload a built-in call tab (Google Meet, Zoom Web, Slack, Microsoft Teams, Discord Web, Jitsi Meet, Gather, Webex, Whereby, `webrtc.github.io`, or `localhost`). On any other HTTPS call portal, open the toolbar popup and click **Enable on `<host>`** → **Reload Tab** (or manage sites under **Setup & Privacy → Custom Call Sites**).
-4. Click the **Gravatar V2** toolbar icon to pick **Voice Orb**, **Singularity**, **Sonic Horizon**, or **Custom AI**, toggle **Pause / Resume** (live-feed freeze), or open **Setup & Privacy** (`options.html`) for first-time mic/camera permissions and optional BYOK/Ollama setup.
+4. Click the **GravatarV2** toolbar icon to pick **Voice Orb**, **Singularity**, **Sonic Horizon**, or **Custom AI**, toggle **Pause / Resume** (live-feed freeze), or open **Setup & Privacy** (`options.html`) for first-time mic/camera permissions and optional BYOK/Ollama setup.
 5. Updates are delivered automatically by the Chrome Web Store.
 
 *Continue below if you want to install the offline PWA locally, develop from source, or sideload the Firefox or Safari builds.*

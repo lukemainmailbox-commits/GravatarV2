@@ -4,6 +4,7 @@ import {
   createFirefoxManifest,
   DEFAULT_GECKO_ID,
   FIREFOX_EXTENSION_VERSION,
+  FIREFOX_MAX_NAME_LENGTH,
   MIN_FIREFOX_VERSION,
 } from "../scripts/build-firefox.js";
 import { resetLlmRequestPacer } from "../extension/lib/llm/shader-llm-client.js";
@@ -771,10 +772,10 @@ Deno.test("background.js handles async messages safely and always invokes sendRe
 Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ without mutating input", () => {
   const chromeManifest = {
     manifest_version: 3,
-    name: "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
-    short_name: "Gravatar V2",
+    name: "GravatarV2: Audio-Reactive Call Avatars",
+    short_name: "GravatarV2",
     version: "1.0.2",
-    action: { default_title: "Gravatar V2" },
+    action: { default_title: "GravatarV2" },
     version_name: "1.0.2",
     minimum_chrome_version: "111",
     permissions: ["storage"],
@@ -826,6 +827,23 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
   assert.deepEqual(firefox.optional_host_permissions, chromeManifest.optional_host_permissions);
   assert.equal(firefox.content_scripts.find((c) => c.world === "MAIN")?.js[0], "page-bridge.js");
   assert.equal(firefox.name, chromeManifest.name);
+  assert.equal(firefox.name, "GravatarV2: Audio-Reactive Call Avatars");
+  assert.ok(firefox.name.length <= FIREFOX_MAX_NAME_LENGTH);
+  assert.throws(
+    () => createFirefoxManifest({ ...chromeManifest, name: "G".repeat(46) }),
+    /Invalid Firefox extension name/,
+  );
+  assert.equal(createFirefoxManifest(chromeManifest, { name: "Custom Name" }).name, "Custom Name");
+  assert.equal(
+    createFirefoxManifest(chromeManifest, { name: "G".repeat(45) }).name,
+    "G".repeat(45),
+  );
+  for (const badName of ["", "   ", "G".repeat(46), 123]) {
+    assert.throws(
+      () => createFirefoxManifest(chromeManifest, { name: badName }),
+      /Invalid Firefox extension name/,
+    );
+  }
   assert.equal(firefox.short_name, chromeManifest.short_name);
   assert.equal(firefox.action?.default_title, chromeManifest.action.default_title);
   assert.equal(
@@ -841,12 +859,9 @@ Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/
   const relFiles = releaseManifest.entries.map((e) => e.path);
   const audited = await auditExtensionForFirefox(relFiles);
   assert.equal(audited.manifest_version, 3);
-  assert.equal(
-    audited.name,
-    "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
-  );
-  assert.equal(audited.short_name, "Gravatar V2");
-  assert.equal(audited.action?.default_title, "Gravatar V2");
+  assert.equal(audited.name, "GravatarV2: Audio-Reactive Call Avatars");
+  assert.equal(audited.short_name, "GravatarV2");
+  assert.equal(audited.action?.default_title, "GravatarV2");
 
   const validBase = {
     manifest_version: 3,
@@ -879,9 +894,21 @@ Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/
     );
   }
 
+  const boundaryFiles = {
+    "manifest.json": JSON.stringify({ ...validBase, name: "G".repeat(45) }),
+    "background.js": "export const ok = true;",
+    "content-script.js": "export const cs = true;",
+  };
+  await auditExtensionForFirefox(
+    Object.keys(boundaryFiles),
+    undefined,
+    async (rel) => boundaryFiles[rel],
+  );
+
   await expectAuditFailure({ ...validBase, manifest_version: 2 }, {}, /manifest_version/);
   await expectAuditFailure({ ...validBase, name: "" }, {}, /manifest\.name/);
-  await expectAuditFailure({ ...validBase, name: "G".repeat(76) }, {}, /manifest\.name/);
+  await expectAuditFailure({ ...validBase, name: "   " }, {}, /manifest\.name/);
+  await expectAuditFailure({ ...validBase, name: "G".repeat(46) }, {}, /manifest\.name/);
   await expectAuditFailure(
     { ...validBase, background: { service_worker: "background.js", scripts: ["background.js"] } },
     {},

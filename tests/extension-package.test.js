@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createFirefoxManifest, FIREFOX_MAX_NAME_LENGTH } from "../scripts/build-firefox.js";
+import { createSafariManifest } from "../scripts/build-safari.js";
 
 const ROOT = new URL("../", import.meta.url);
 
@@ -11,22 +13,22 @@ Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HT
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.version, "1.0.2");
   assert.equal(manifest.version_name, "1.0.2");
-  assert.equal(
-    manifest.name,
-    "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
-  );
-  assert.equal(manifest.short_name, "Gravatar V2");
+  assert.equal(manifest.name, "GravatarV2: Audio-Reactive Call Avatars");
+  assert.equal(manifest.short_name, "GravatarV2");
   assert.ok(
     manifest.short_name.length <= 12,
     `manifest.short_name exceeds 12 chars (${manifest.short_name.length})`,
   );
-  assert.equal(manifest.action?.default_title, "Gravatar V2");
+  assert.equal(manifest.action?.default_title, "GravatarV2");
+  assert.ok(
+    manifest.name.length <= FIREFOX_MAX_NAME_LENGTH,
+    `manifest.name exceeds Firefox AMO limit of ${FIREFOX_MAX_NAME_LENGTH} chars (${manifest.name.length})`,
+  );
   assert.ok(manifest.name.length <= 75, `manifest.name exceeds 75 chars (${manifest.name.length})`);
   assert.ok(
     manifest.description.length <= 132,
     `manifest.description exceeds 132 chars (${manifest.description.length})`,
   );
-  assert.match(manifest.name, /Audio-reactive/i);
   assert.match(manifest.description, /Google Meet/i);
   assert.match(manifest.description, /Zoom/i);
   assert.match(manifest.description, /Slack/i);
@@ -450,4 +452,30 @@ Deno.test("options.html exposes accessible Custom Call Sites controls", async ()
     /id="custom-sites-status"[^>]*role="status"[^>]*aria-live="polite"/,
   );
   assert.match(optionsHtml, /<ul[^>]*id="custom-sites-list"/);
+});
+
+Deno.test("extension manifest name stays identical across all distributions and within Firefox AMO's 45-character limit", async () => {
+  const manifest = JSON.parse(await readText("extension/manifest.json"));
+  assert.equal(typeof manifest.name, "string");
+  assert.ok(manifest.name.trim().length > 0, "manifest.name must not be blank");
+  assert.ok(
+    manifest.name.length <= FIREFOX_MAX_NAME_LENGTH,
+    `manifest.name "${manifest.name}" exceeds Firefox AMO limit of ${FIREFOX_MAX_NAME_LENGTH} chars (${manifest.name.length})`,
+  );
+
+  const firefoxManifest = createFirefoxManifest(manifest);
+  assert.equal(firefoxManifest.name, manifest.name);
+  assert.ok(firefoxManifest.name.length <= FIREFOX_MAX_NAME_LENGTH);
+
+  const safariManifest = createSafariManifest(manifest);
+  assert.equal(safariManifest.name, manifest.name);
+  assert.ok(safariManifest.name.length <= FIREFOX_MAX_NAME_LENGTH);
+
+  const builtFirefox = JSON.parse(await readText("dist/firefox/web-extension/manifest.json"));
+  assert.equal(builtFirefox.name, manifest.name);
+  assert.ok(builtFirefox.name.length <= FIREFOX_MAX_NAME_LENGTH);
+
+  const builtSafari = JSON.parse(await readText("dist/safari/web-extension/manifest.json"));
+  assert.equal(builtSafari.name, manifest.name);
+  assert.ok(builtSafari.name.length <= FIREFOX_MAX_NAME_LENGTH);
 });

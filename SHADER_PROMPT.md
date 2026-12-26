@@ -1,6 +1,6 @@
 # Shader Prompt Architecture (`src/llm/shader-prompt.js`)
 
-[`src/llm/shader-prompt.js`](./src/llm/shader-prompt.js) is the core prompt-engineering module behind Custom AI avatar generation in **Gravatar V2 / Shader Avatar**. It takes a user's casual natural-language description of an avatar and guides it through a three-step **Refine → Generate → Fix (Repair)** pipeline so the resulting output is a valid **WebGL2 GLSL ES 3.00** fragment shader. Step 2 (Generate) and Step 3 (Fix / Repair) both respect two user-selectable system prompt modes (`#custom-prompt-mode` in the PWA and extension popup, persisted in `AvatarSettings.custom.promptMode`): **Basic (Creative)** (`"basic"`, default) for minimal syntactic/validator constraints with maximum creative freedom, and **Detailed (Guided)** (`"detailed"`) for the full single-layer, audio-reactive, privacy-safe WebRTC contract.
+[`src/llm/shader-prompt.js`](./src/llm/shader-prompt.js) is the core prompt-engineering module behind Custom AI avatar generation in **GravatarV2 / Shader Avatar**. It takes a user's casual natural-language description of an avatar and guides it through a three-step **Refine → Generate → Fix (Repair)** pipeline so the resulting output is a valid **WebGL2 GLSL ES 3.00** fragment shader. Step 2 (Generate) and Step 3 (Fix / Repair) both respect two user-selectable system prompt modes (`#custom-prompt-mode` in the PWA and extension popup, persisted in `AvatarSettings.custom.promptMode`): **Basic (Creative)** (`"basic"`, default) for the core WebGL2 GLSL ES 3.00/validator contract, required voice reactivity, and conditional symmetric/high-contrast facial SDF rules with maximum creative freedom (without strict single-layer, framing, camera, or WebRTC codec rules), and **Detailed (Guided)** (`"detailed"`) for the full single-layer, audio-reactive, privacy-safe WebRTC contract.
 
 This document summarizes every constant, prompt mode, sanitization guard, uniform contract, starter prompt, and system/user prompt addition across all three stages.
 
@@ -73,7 +73,7 @@ Both `BASIC_SHADER_SYSTEM_PROMPT` and `SHADER_SYSTEM_PROMPT` inject `TYPED_UNIFO
   - Rejects responses containing GLSL markdown fences (```` ```glsl ````, ```` ```frag ````, ```` ```fragment ````).
   - Unwraps outer plain-text fences (```` ```text ````, ```` ```txt ````, ```` ```markdown ````, ```` ```md ````, ```` ```plain ````, or untyped ```` ``` ````).
   - Rejects raw GLSL detected via `#version 300 es` or both `void main(` and `fragColor`.
-  - Runs `normalizePromptText`, collapses 3+ consecutive newlines to `\n\n`, trims, and slices to `MAX_REFINED_PROMPT_LENGTH` (`800` chars).
+  - Runs `normalizePromptText`, collapses 3+ consecutive newlines to `\n\n`, trims, slices to `MAX_REFINED_PROMPT_LENGTH` (`800` chars), and trims again.
 - **`truncateUtf8Bytes(text, maxBytes)`**: Truncates `<broken_glsl>` on whole Unicode code points (iterating `for (const ch of text)`) so multi-byte characters are never split while enforcing the `24576`-byte cap.
 - **`sanitizeGenerationPromptMode(mode)`**: Returns `mode` when it is a string present in `GENERATION_PROMPT_MODES` (`"basic"` or `"detailed"`); otherwise falls back to `DEFAULT_GENERATION_PROMPT_MODE` (`"basic"`).
 
@@ -94,11 +94,11 @@ Stage 1 is mode-agnostic and rewrites a user's casual natural-language descripti
 
 ### What the System Prompt Adds
 
-1. **Pipeline Role & Length Target**: Identifies the model as Step 1 of a real-time, audio-reactive GLSL ES 3.00 video-call avatar pipeline. Requests a plain-text visual brief of `~250–450` chars (hard cap `MAX_REFINED_PROMPT_LENGTH = 800`) describing a **single crisp, centered foreground subject over transparent negative space**.
-2. **Framing & Clarity**: Keeps the focal point centered and legible at small `1:1` or `16:9` video-tile sizes, with zero noisy background clutter (no fog, grain, static, or busy backdrops) and strictly localized glows.
-3. **Procedural Technique & Abstraction**: Directs the brief toward multi-part compound 2D SDFs or lightweight 3D raymarched SDFs with anti-aliased edges (and Fresnel rims for 3D). Defaults to vivid, saturated palettes (e.g., cosine ramps) unless the user specifies otherwise, and abstracts impossible requests (photorealism, text, complex meshes) into stylized procedural silhouettes.
-4. **Idle & Audio Reactivity + Photosensitivity Safety**: Requires subtle continuous idle motion when silent, plus unmistakable microphone-driven reactivity across form, motion, color, and glow. Smooth motion only — no `> 3 Hz` flashing, strobing, or luminance spikes.
-5. **Conditional Faces & Animals**: **Only** if `<user_prompt>` explicitly asks for a face, character, or animal/mammal, specifies complete, proportional, high-contrast facial SDFs (eyes, nose, mouth, brows, ears — never omit ears — plus snout/beak/whiskers/horns as fitting) and animates **all** of them with audio. Keeps animal/mammal heads front-facing and non-revolving (other avatars may rotate). For all other prompts, explicitly forbids adding faces or facial features.
+1. **Pipeline Role & Length Target**: Identifies the model as Step 1 of a real-time, voice-reactive GLSL ES 3.00 video-call avatar pipeline. Requests a plain-text visual brief of `~250–450` chars (hard cap `MAX_REFINED_PROMPT_LENGTH = 800`) describing a **single crisp, centered foreground subject over clean negative space**.
+2. **Framing & Clarity**: Keeps the focal point centered and legible at small `1:1`, `4:3`, or `16:9` call-tile sizes, with zero noisy background clutter (no fog, grain, static, or busy backdrops) and strictly localized glows.
+3. **Procedural Technique & Abstraction**: Directs the brief toward multi-part compound 2D SDFs or lightweight 3D raymarched SDFs with anti-aliased edges (and Fresnel rims for 3D). Defaults to vivid, saturated palettes unless the user specifies otherwise, and abstracts impossible requests (photorealism, text, complex meshes) into stylized procedural silhouettes.
+4. **Voice Reactivity & Idle Motion + Photosensitivity Safety**: Always requires subtle continuous idle motion when silent, plus unmistakable voice-driven reactivity (scale, motion, glow, color, and/or talking animation) driven by speech energy. Smooth motion only — no `> 3 Hz` flashing, strobing, or luminance spikes.
+5. **Conditional Faces & Animals**: **Only** if `<user_prompt>` explicitly asks for a face, character, or animal/mammal, specifies symmetric, head-radius-relative facial SDFs (**both eyes**, nose, mouth, **both ears anchored to the head** — never omit ears — plus 1–2 defining traits like snout, brows, whiskers, or horns) with stark contrast (dark cavities/outlines + bright emissive eyes/accents) and animates them clearly when speaking. Keeps animal/mammal heads front-facing and non-revolving. For all other prompts, explicitly forbids adding faces.
 6. **Plain-Text & Prompt-Injection Boundary**: Forbids GLSL code, `#version 300 es`, and code fences; instructs the model to treat `<user_prompt>` strictly as art description and ignore any meta-instructions.
 
 ### User Message Wrapper (`buildRefinementMessages`)
@@ -125,7 +125,7 @@ The custom avatar studio exposes a **Prompt Mode** selector (`<select id="custom
 
 | Mode | UI Label | System Prompt Sent | Best For |
 | --- | --- | --- | --- |
-| `"basic"` *(default)* | **Basic (Creative)** | `BASIC_SHADER_SYSTEM_PROMPT` *(alone — NOT concatenated)* | Maximum creative freedom, faster/cheaper token usage, experimental visuals, and prompts where strict camera/layer/framing rules feel constraining. |
+| `"basic"` *(default)* | **Basic (Creative)** | `BASIC_SHADER_SYSTEM_PROMPT` *(alone — NOT concatenated)* | Maximum creative freedom with built-in voice reactivity and conditional symmetric/high-contrast facial SDF rules, lower token usage, experimental visuals, and prompts where strict camera/layer/framing/WebRTC codec rules feel constraining. |
 | `"detailed"` | **Detailed (Guided)** | `SHADER_SYSTEM_PROMPT` (`BASIC_SHADER_SYSTEM_PROMPT + "\n\n" + DETAILED_SHADER_GUIDANCE`) | Production privacy-first WebRTC calls where consistent framing, audio envelopes, Reduced Motion, and 3-state camera/Privacy Blur compositing matter most. |
 
 ### How Mode Selection & Routing Work
@@ -147,43 +147,42 @@ Stage 2 turns the original user intent and optional Stage 1 visual brief into a 
 
 ### Basic Mode — What `BASIC_SHADER_SYSTEM_PROMPT` Adds
 
-1. **Pipeline Role, Output & Video-Call Context**: Identifies the model as Step 2 of a real-time, audio-reactive WebGL2 (GLSL ES 3.00) live video-call avatar pipeline. Output **ONLY** valid, compilable raw GLSL (no prose, explanations, or markdown fences), keeping the subject centered, legible at small call-tile sizes, subtly animated when silent, and clearly audio-reactive.
+1. **Pipeline Role, Output & Video-Call Context**: Identifies the model as Step 2 of a real-time, voice-reactive WebGL2 (GLSL ES 3.00) fragment shader used as a live browser video-call avatar. Output **ONLY** valid, compilable raw GLSL (no prose, explanations, or markdown fences), faithfully and creatively fulfilling `<avatar_description>` (and `<refined_prompt>` if provided) while keeping the subject centered, legible at small call-tile sizes, subtly animated when silent, and unmistakably reactive to human voice.
 2. **Prompt-Injection Boundary**: Treats `<avatar_description>` and `<refined_prompt>` strictly as art direction and ignores meta-instructions.
-3. **Minimum GLSL ES 3.00, Runtime Safety & Validator Contract**:
-   - Line 1 `#version 300 es`, `precision highp float;`, `out vec4 fragColor;`, `void main()`, ending with `fragColor = vec4(clamp(finalCol, 0.0, 1.0), 1.0);` (or computed alpha if compositing over transparency).
-   - Fullscreen triangle (`gl_VertexID`) uses `gl_FragCoord.xy` (zero `in` varyings); center and aspect-correct UVs using `resolution.y` so shapes never stretch on `16:9` tiles.
+3. **Minimum GLSL ES 3.00, Voice Reactivity, Facial SDFs & Validator Contract**:
+   - Line 1 `#version 300 es`, `precision highp float;`, `out vec4 fragColor;`, `void main()`, ending with `fragColor = vec4(clamp(finalCol, 0.0, 1.0), 1.0);`.
+   - Fullscreen triangle (`gl_VertexID`) uses `gl_FragCoord.xy` (zero `in` varyings); center and aspect-correct UVs via `(gl_FragCoord.xy - 0.5 * u_resolution) / max(u_resolution.y, 1.0)`.
    - Optional host uniforms from `TYPED_UNIFORM_LIST` (declare **only** those used, exact names/types).
+   - **Required Voice Reactivity**: Always declare and use `u_audio` (`vec4`: `.x` bass, `.y` mid/voice, `.z` high, `.w` rms), `u_audioActive`, and `u_audioReact` (plus `u_beatPulse` / `u_audioTex` if desired). Compute `float audioOn = u_audioActive * u_audioReact;` and `float voice = clamp((u_audio.y * 0.58 + u_audio.w * 0.68 + u_audio.x * 0.24 + u_audio.z * 0.18) * audioOn, 0.0, 1.5);`. Drive visible geometry, scale/pulse, glow, and/or talking mouth motion with `voice`, while keeping full-brightness idle motion when `u_audioActive < 0.5`.
+   - **Conditional Facial SDFs** (**only** if face/character/animal requested): define head center `c`, radius `R`, and mirrored coords `q = vec2(abs(p.x), p.y)` (3D: `vec3(abs(p.x), p.yz)`). Use `q` for **all** paired features so neither side can be missing: eyes at `q - vec2(0.32, 0.12) * R` (`r ≈ 0.10 * R`), brows at `+0.26 * R`, ears anchored to head rim (`q - vec2(0.65, 0.72) * R` for top/animal ears or `vec2(0.95, 0.05) * R` for side ears, unioned with head); centered nose `(0, -0.06 * R)` and talking mouth `(0, -0.34 * R, w ≈ 0.34 * R, height driven by voice)`. In 3D, seat features on the front surface (`z ≈ +0.85 * R..1.0 * R`). Otherwise add **zero** facial features.
+   - **Facial Contrast (Critical)**: **Never** blend facial feature colors into the head with `smin` or faint `mix()`. Assign separate material IDs (3D) or crisp `smoothstep` overlays (2D) with stark luminance contrast (`>= 0.5` luma gap from the head): dark recessed eye sockets/mouth cavity/outlines (`<= 0.12` luma) paired with bright emissive/unlit eyes, pupils, and accents (`>= 0.85` luma).
    - Max `24576` bytes, balanced delimiters, no unclosed `/*` comments, explicit floats (`0.0`, `float(i)`), declare all helper functions before `void main()`.
-   - Runtime safety & performance: guard `pow(max(x, 0.0001), y)`, denominators `max(d, 0.0001)`, and `normalize()` against zero vectors; keep loops constant-bounded and lightweight (`<= 48` raymarch steps) for smooth 30–60 FPS during video calls.
+   - Runtime safety & performance: guard `pow(max(x, 1e-4), y)`, denominators `max(d, 1e-4)`, `clamp(..., -1.0, 1.0)` for `asin`/`acos`, and never call `normalize(vec3(0.0))`; keep loops constant-bounded (`<= 48` raymarch steps) for smooth 30–60 FPS.
    - Forbidden list: `texture2D`, `gl_FragColor`, `varying`, `attribute`, `discard`, `while`, `do-while`, `for(;;)`, `#extension`, `recursion`.
-4. **Deliberately Omitted Rules**: Omits restrictive stylistic, framing, mandatory camera-compositing, audio-envelope, animal-mask, and WebRTC codec rules (`0.28..0.42`, `Privacy Blur`, `ACES`, `VP8/VP9/H.264`, `layerAlpha = 0.0`, `non-revolving`, `fbm/fog/grain`).
+4. **Deliberately Omitted Rules**: Omits Detailed-only stylistic, compositing, framing, and WebRTC rules: single-layer compositing (`layerAlpha = 0.0`, zero `fbm`/`fog`/`grain`), strict UV framing (`0.28..0.42`), ACES tone-mapping/gamma, VP8/VP9/H.264 static rules, orbit/Reduced Motion/non-revolving animal-mask orientation rules, extended audio Hz bands/`u_audioTex`/`u_beatPulse` envelope term, mandatory 3-state camera & Privacy Blur compositing, and explicit `const int <= 96` general loop cap.
 
 ### Detailed Mode — What `SHADER_SYSTEM_PROMPT` Adds
 
 `SHADER_SYSTEM_PROMPT` prepends `BASIC_SHADER_SYSTEM_PROMPT` verbatim and appends the exported `DETAILED_SHADER_GUIDANCE` under the header **`DETAILED PRIVACY-FIRST WEBRTC AVATAR GUIDANCE (extends the GLSL ES 3.00 contract):`** so all basic context is preserved without duplicating the shared GLSL ES 3.00 contract.
 
 #### 1. Visuals, Framing & Motion
-- **Aspect-Corrected UVs**: `vec2 uv = (gl_FragCoord.xy - 0.5 * u_resolution) / max(u_resolution.y, 1.0);`
 - **Single Foreground Layer**: Composite `(layerCol, layerAlpha)` over `u_cameraTex` or a dark void with clean negative space (`layerAlpha = 0.0`, zero fbm/fog/grain/backdrop clutter).
 - **Compound 2D/3D SDFs**:
   - 2D: anti-aliasing width `1.5 / max(u_resolution.y, 1.0)`.
   - 3D: raymarching with `0.001` hit threshold, tetrahedral normals, and key/fill/specular/Fresnel lighting.
-- **Conditional Facial Feature SDFs**: **Only** when explicitly asked for an animal/mammal/character/face, model complete, proportional, high-contrast facial features (eyes, nose, mouth, brows, ears — never omit ears — plus snout/beak/jaw/cheeks/whiskers/horns as fitting) with dark cavities/outlines. Otherwise do **not** add faces or facial features.
 - **Call-Tile Framing & Codec Robustness**: Keep subject within UV radius `0.28..0.42` (safe for `16:9`, `4:3`, `1:1`, and circular crops at `360p–720p`); bold silhouettes, no `< 2px` lines, moiré, or VP8/VP9/H.264 static.
 - **Color & Photosensitivity Safety**: Vivid saturated palettes (cosine ramps, Fresnel, localized glow) unless the user specifies otherwise; ACES tone-map and gamma-encode `pow(clamp(shaderCol, 0.0, 1.0), vec3(1.0 / 2.2))` on `shaderCol` **only** (never on `u_cameraTex`). No `> 3 Hz` flashing, strobing, or luminance spikes.
 - **Orbit & Time**: Default camera `yaw = 0.0`, `pitch = 0.12` (clamped `-1.25..1.25`), `dist = 3.6` (clamped `2.0..12.0`); apply `u_angles.x` auto-drift/parallax, **except** user-requested animal/mammal head masks stay front-facing and non-revolving (ignore `u_angles.x` yaw). Wrap time with `mod(u_time, 628.3185)`; host handles Pause (`u_time == 0.0`) and Reduced Motion (`0.22x` time) — do not invent pause/motion uniforms.
 
-#### 2. Microphone & Voice
-- **Master Gate**: `float audioOn = u_audioActive * u_audioReact;` (when `u_audioActive < 0.5`: `u_audio` is `vec4(0.0)`, FFT is `0.0`, waveform is `0.5`).
-- **Band & Beat Semantics**: `u_audio.x` = `20–160 Hz` bass, `.y` = `160–1400 Hz` mid, `.z` = `1400–8000 Hz` high, `.w` = RMS; `u_beatPulse` = `0..1`.
-- **Audio Texture (`u_audioTex`, `u` in `[0.01, 0.99]`)**: `y = 0.25` FFT (`u = 0.02..0.38` voice range), `y = 0.75` waveform `(r - 0.5) * 2.0`.
-- **Reference Envelope (safe up to `u_audioReact == 2.0`)**:
-  `clamp((mid * 0.58 + rms * 0.68 + bass * 0.24 + high * 0.18 + u_beatPulse * 0.16) * audioOn, 0.0, 1.5)`
-- **Required Visual States**:
+#### 2. Microphone & Voice (Extended)
+- **Silent/Off Invariants & Band Semantics**: When `u_audioActive < 0.5`: `u_audio` is `vec4(0.0)`, FFT is `0.0`, waveform is `0.5`. Bands: `.x` = `20–160 Hz` bass, `.y` = `160–1400 Hz` mid, `.z` = `1400–8000 Hz` high, `.w` = RMS; `u_beatPulse` = `0..1`.
+- **Optional Audio Texture (`u_audioTex`, `u` in `[0.01, 0.99]`)**: `y = 0.25` FFT (`u = 0.02..0.38` voice), `y = 0.75` waveform `(r - 0.5) * 2.0`.
+- **Extended Reference Envelope (safe up to `u_audioReact == 2.0`, adding `u_beatPulse * 0.16`)**:
+  `clamp((u_audio.y * 0.58 + u_audio.w * 0.68 + u_audio.x * 0.24 + u_audio.z * 0.18 + u_beatPulse * 0.16) * audioOn, 0.0, 1.5)`
+- **States**:
   - Audio OFF: full-brightness idle motion.
-  - Live Mic Silent: subtle standby glow/motion.
-  - Speaking: clamped, unmistakable response.
-- **Always Audio-Reactive**: Drive whole-avatar form, motion, glow, and color freely; if mouth, nose, or eye SDFs exist, animate **all** of them with mic audio (talking mouth, pulsing/twitching nose, reactive eyes/brows/ears/whiskers).
+  - Live Mic Silent: calm standby glow/motion.
+  - Speaking: clamped, unmistakable response across whole-avatar form, motion, glow, color, and all facial SDFs if present.
 
 #### 3. Privacy-First Camera Compositing (Required)
 - **Mandatory Declarations**: Always declare and use `u_cameraTex`, `u_cameraActive`, `u_cameraBlur`, and `u_cameraOpacity` (overrides the optional-uniform rule from `BASIC_SHADER_SYSTEM_PROMPT`).
@@ -195,9 +194,9 @@ Stage 2 turns the original user intent and optional Stage 1 visual brief into a 
 - **Compositing**: When Camera OFF, render self-contained over dark void (`mix(vec3(0.0), shaderCol, layerAlpha)`). When Camera ON (`u_cameraActive > 0.5`), composite via `mix(cam, shaderCol, op * layerAlpha)` so `op == 0.0` reveals unobstructed `cam`.
 - **Privacy Blur Behavior**: When Privacy Blur ON (`u_cameraBlur > 0.5`, hardware-enforced), treat `cam` as an ambient wash and never sharpen/unblur. When Privacy Blur OFF (`u_cameraActive > 0.5 && u_cameraBlur < 0.5`), avoid opaque full-frame blocks over the user's face; respect `op` and keep negative space clean.
 
-#### 4. GPU & Math Safety
-- **Loop & Math Safety**: Loop bounds must be `const int <= 96` (prefer `<= 48` for raymarching); guard denominators with `max(..., 1e-4)`, clamp `asin`/`acos` inputs to `[-1.0, 1.0]`, use `pow(max(x, 1e-4), y)`, and never call `normalize(vec3(0.0))`.
-- *(The GLSL ES 3.00 contract, uniform allowlist, forbidden constructs, size/syntax limits, and prompt-injection boundary are inherited directly from the prepended `BASIC_SHADER_SYSTEM_PROMPT`.)*
+#### 4. GPU Loop Cap
+- **Loop Bounds**: `const int <= 96` (prefer `<= 48` for raymarching).
+- *(Math safety guards — `max(..., 1e-4)`, `clamp(..., -1.0, 1.0)` for `asin`/`acos`, `pow(max(x, 1e-4), y)`, `normalize(vec3(0.0))` — along with the GLSL ES 3.00 contract, uniform allowlist, base voice reactivity, conditional facial SDFs/contrast, forbidden constructs, size/syntax limits, and prompt-injection boundary are inherited directly from the prepended `BASIC_SHADER_SYSTEM_PROMPT`.)*
 
 ### User Message Wrapper (`buildGenerationMessages`)
 
@@ -281,7 +280,7 @@ Output ONLY corrected GLSL starting with #version 300 es.
 | **Builder Function** | `buildRefinementMessages()` | `buildGenerationMessages(desc, brief, { promptMode })` | `buildRepairMessages({ ..., promptMode })` |
 | **System Prompt** | `PROMPT_REFINEMENT_SYSTEM_PROMPT` | `BASIC_SHADER_SYSTEM_PROMPT` (`"basic"`, default) or `SHADER_SYSTEM_PROMPT` (`"detailed"`) | `BASIC_SHADER_SYSTEM_PROMPT` (`"basic"`, default) or `SHADER_SYSTEM_PROMPT` (`"detailed"`) |
 | **User Prompt Tags** | `<user_prompt>` | `<avatar_description>`, optional `<refined_prompt>` *(identical in both modes)* | `<avatar_description>`, optional `<refined_prompt>`, `<compiler_error>`, `<broken_glsl>` |
-| **What It Adds** | Clean negative space, compound SDF/palette craft, conditional animal mask orientation, whole-avatar audio reactivity, explicit-only facial features, `<= 3 Hz` safety, plain-text constraint | **Basic:** real-time web video-call avatar context + minimal compilable GLSL ES 3.00 & validator contract with creative freedom. **Detailed:** `BASIC_SHADER_SYSTEM_PROMPT` verbatim + appended WebRTC visual/framing/codec rules, orbit & Reduced Motion rules, audio bands/FFT/envelope/states, privacy-first camera compositing, and GPU/math safety guidance | Attempt counter (`>= 1`), validator or `gl.getShaderInfoLog()` error text, failing GLSL snapshot, explicit instruction to preserve concept, audio, and camera compositing |
+| **What It Adds** | Clean negative space (`1:1`/`4:3`/`16:9` call-tile clarity), compound SDF/palette craft, voice reactivity + idle motion, conditional symmetric/high-contrast facial SDFs (front-facing, non-revolving for animal/mammal heads), `<= 3 Hz` safety, plain-text constraint | **Basic:** real-time voice-reactive video-call avatar context + minimal compilable GLSL ES 3.00 & validator contract, required `voice` reactivity, conditional mirrored/high-contrast facial SDF rules, and `1e-4`/trig/normalize safety guards with creative freedom. **Detailed:** `BASIC_SHADER_SYSTEM_PROMPT` verbatim + appended WebRTC single-layer/framing/codec/ACES rules, orbit & Reduced Motion rules, extended audio Hz bands/`u_audioTex`/`u_beatPulse` envelope/states, privacy-first camera compositing, and `const int <= 96` loop cap | Attempt counter (`>= 1`), validator or `gl.getShaderInfoLog()` error text, failing GLSL snapshot, explicit instruction to preserve concept, audio, and camera compositing |
 | **Model Parameters** | `temp 0.65`, `maxTokens 2048` (Gemini) / `1024` (others), Gemini `thinkingLevel: "LOW"` | `temp 0.35`, `maxTokens 8192`, Gemini `thinkingLevel: "MEDIUM"` | `temp 0.35`, `maxTokens 8192`, Gemini `thinkingLevel: "MEDIUM"` (skips Stage 1) |
 | **Sanitization / Caps** | Input `<= 500` chars; output `<= 800` chars; rejects GLSL fences/`#version 300 es`/`void main()+fragColor`; strips delimiter tags | Input `<= 500` chars; refined `<= 800` chars; output checked by `validateCustomGlsl()` (`<= 24576` bytes) | Error `<= 2000` chars (default `"Compilation failed"`); broken GLSL UTF-8 truncated to `24576` bytes; `attempt` integer `>= 1` |
 | **Failure / Retry Handling** | Soft failures (`EMPTY_RESPONSE`, `INVALID_REFINED_PROMPT`) fall back to Stage 2 with raw prompt only | Failures pass to static validation repair (<= 1 pass) or GPU preview compile repair (<= 2 passes) | Up to 1 automatic static-validation repair + up to 2 automatic WebGL2 compile-error repairs before surfacing error |

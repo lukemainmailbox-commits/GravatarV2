@@ -6,6 +6,7 @@ const ROOT_URL = new URL("../", import.meta.url);
 export const DEFAULT_GECKO_ID = "shader-avatar@luke-morgan.com";
 export const MIN_FIREFOX_VERSION = "140.0";
 export const FIREFOX_EXTENSION_VERSION = "1.0.0";
+export const FIREFOX_MAX_NAME_LENGTH = 45;
 
 const GECKO_EMAIL_ID_RE = /^[a-zA-Z0-9\-._]+@[a-zA-Z0-9\-._]+\.[a-zA-Z0-9\-._]+$/;
 const GECKO_UUID_ID_RE =
@@ -28,7 +29,7 @@ async function sha256Hex(bytes) {
  * using a non-persistent event page (`background.scripts`) and Gecko metadata.
  *
  * @param {Record<string, any>} chromeManifest
- * @param {{ geckoId?: string, minVersion?: string, version?: string }} [options={}]
+ * @param {{ geckoId?: string, minVersion?: string, version?: string, name?: string }} [options={}]
  * @returns {Record<string, any>}
  */
 export function createFirefoxManifest(chromeManifest, options = {}) {
@@ -42,6 +43,16 @@ export function createFirefoxManifest(chromeManifest, options = {}) {
     throw new Error(`Invalid Firefox extension version "${version}".`);
   }
   firefoxManifest.version = version;
+
+  const name = options.name ?? firefoxManifest.name;
+  if (
+    typeof name !== "string" || name.trim().length === 0 || name.length > FIREFOX_MAX_NAME_LENGTH
+  ) {
+    throw new Error(
+      `Invalid Firefox extension name "${name}" (must be 1..${FIREFOX_MAX_NAME_LENGTH} characters).`,
+    );
+  }
+  firefoxManifest.name = name;
 
   const bg = firefoxManifest.background ?? {};
   const bgEntry = typeof bg.service_worker === "string" && bg.service_worker
@@ -110,9 +121,13 @@ export async function auditExtensionForFirefox(
     throw new Error("Firefox Audit: manifest_version must be 3.");
   }
   if (
-    typeof manifest.name !== "string" || manifest.name.length === 0 || manifest.name.length > 75
+    typeof manifest.name !== "string" ||
+    manifest.name.trim().length === 0 ||
+    manifest.name.length > FIREFOX_MAX_NAME_LENGTH
   ) {
-    throw new Error("Firefox Audit: manifest.name must be 1..75 characters.");
+    throw new Error(
+      `Firefox Audit: manifest.name must be 1..${FIREFOX_MAX_NAME_LENGTH} characters.`,
+    );
   }
   if (
     typeof manifest.description !== "string" ||
@@ -242,7 +257,7 @@ export async function auditExtensionForFirefox(
  * Builds `dist/firefox/web-extension/`, audits it for Firefox/AMO compliance,
  * packages a deterministic `.xpi` archive, and writes SHA-256 metadata.
  *
- * @param {{ geckoId?: string, minVersion?: string, version?: string }} [options={}]
+ * @param {{ geckoId?: string, minVersion?: string, version?: string, name?: string }} [options={}]
  * @returns {Promise<{ version: string, xpiFile: string, entryCount: number }>}
  */
 export async function buildFirefoxExtension(options = {}) {

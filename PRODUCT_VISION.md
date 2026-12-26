@@ -37,7 +37,7 @@ A zero-build, browser-native suite of **4 interactive WebGL2 (GLSL ES 3.00) shad
 - **Sandbox Self-Interception Bypass**: `src/pwa/index.html` declares `data-shader-avatar-app="true"` and `<meta name="shader-avatar-sandbox" content="true" />`, allowing `avatar-media-bridge.js` to bypass extension interception on Shader Avatar's own pages while `camera-capture.js` and `audio-capture.js` filter out virtual avatar devices so shaders never double-layer.
 
 ### Personal Video-Call Browser Extension (`extension/`)
-Manifest V3 extensions — published as **Gravatar V2 — Audio-reactive real-time shader avatars for browser calls** on the [Chrome Web Store](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) (December 25, 2026) — inject **4 avatar modes** directly into outgoing browser WebRTC streams:
+Manifest V3 extensions — published as **GravatarV2 — Audio-reactive real-time shader avatars for browser calls** on the [Chrome Web Store](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) (December 25, 2026) — inject **4 avatar modes** directly into outgoing browser WebRTC streams:
 - **Voice Orb**: Speech-reactive liquid glass sphere with silence dimming and 4 studio palettes.
 - **Singularity**: Lensed black hole with FFT accretion filaments, waveform photon ring, and 4 cosmic palettes.
 - **Sonic Horizon**: Raymarched wireframe canyon with 5 palettes (including **Midnight Moon (Night)**), Speed/Peaks sliders, drag steering with idle spring-back, and altitude zoom.
@@ -99,7 +99,7 @@ flowchart LR
 ### Tier 2 — Cross-Browser Manifest V3 Virtual Avatar Extensions *(Chrome Web Store Live; Firefox & Safari Built)*
 - **Best for**: Direct outgoing camera and microphone injection into browser-based video calls with zero OS drivers or admin privileges.
 - **Targets**:
-  - **Chrome / Edge / Brave / Arc (Published — Dec 25, 2026)**: **Gravatar V2 v1.0.0** is live on the [Chrome Web Store](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) (`status: "live"` in `src/pwa/site-config.js`).
+  - **Chrome / Edge / Brave / Arc (Published — Dec 25, 2026)**: **GravatarV2 v1.0.0** is live on the [Chrome Web Store](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak) (`status: "live"` in `src/pwa/site-config.js`).
   - **Firefox `140+` (`dist/firefox/`)**: AMO-audited `.xpi` packaged and staged (`coming-soon`).
   - **Safari `16.4+` / `18+` (`dist/safari/` -> `safari/Shader Avatar/`)**: Web Extension & Xcode project packaged and staged (`coming-soon`).
 
@@ -109,7 +109,7 @@ flowchart LR
 - **Permissions & Alternative**: Activating a macOS `CMIOExtension` requires Apple Developer code signing, notarization, and administrator approval (`su localadmin` on standard accounts). Until signing is set up, Tier 1 clean-feed capture with **OBS Virtual Camera** (macOS/Windows/Linux) provides an immediate zero-admin alternative.
 
 ### Recent Shipped Milestones
-- **December 25, 2026 — Chrome Web Store v1.0.0 Launch**: Published **Gravatar V2 — Audio-reactive real-time shader avatars for browser calls** to the Chrome Web Store at [https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak), with narrowed static host permissions (13 explicit built-in call-site patterns) and `activeTab` + `scripting` on-demand **Custom Call Sites**.
+- **December 25, 2026 — Chrome Web Store v1.0.0 Launch**: Published **GravatarV2 — Audio-reactive real-time shader avatars for browser calls** to the Chrome Web Store at [https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak), with narrowed static host permissions (13 explicit built-in call-site patterns) and `activeTab` + `scripting` on-demand **Custom Call Sites**.
 - **December 23–25, 2026 — Prompt Refinement, Single-Layer Safety, Fast-Lite Defaults & Quality Gates**: Shipped Stage 1→Stage 2 pre-generate prompt refinement with ~50% boilerplate reduction, proportional facial feature SDF rules (explicit requests only) and front-facing non-revolving animal/mammal head masks with talking mouths, single-shader-layer enforcement (FBO clearing, `gl.disable(gl.BLEND)`, `discard;` rejection, sandbox bypass), fast-lite default LLM models and `1500ms` request pacing, live-feed pause/freeze ("Dropped Connection" mode), MIT open-source release, `deno.json` + `./format.sh` + `./test.sh` + `.githooks/pre-push` + macOS `.github/workflows/pr-checks.yml`, and untracking of generated build artifacts.
 - **December 19–23, 2026 — Offline PWA, Docs Hub & Cross-Browser Extensions**: Shipped the three-page offline PWA / docs / privacy hub (`src/pwa/index.html`, `src/pwa/docs.html`, `src/pwa/privacy.html`), ported the shared **Custom** AI studio and JSON export/import to the web app, added Firefox `140+` MV3 `.xpi` builds, display-site parity controls, and automated GitHub Pages deployment.
 
