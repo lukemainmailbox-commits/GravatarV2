@@ -912,7 +912,7 @@ export function createCustomShaderPanel(options) {
     showError,
     onAfterSync = null,
     configuredIdleText =
-      "Using starter crystal shader. Describe an avatar above and click Generate Avatar.",
+      "Using starter fox mask shader. Describe an avatar above and click Generate Avatar.",
     unconfiguredIdleText =
       "Start with a free Google Gemini API key (BYOK) or local Ollama in Setup & Privacy to generate custom avatars.",
     unconfiguredErrorText =

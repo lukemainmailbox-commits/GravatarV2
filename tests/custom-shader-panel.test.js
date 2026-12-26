@@ -1818,3 +1818,11 @@ Deno.test("createCustomShaderPanel manages promptModeEl binding, busy locking, f
   defaultEnv.panel.syncUI();
   defaultEnv.panel.destroy();
 });
+
+Deno.test("createCustomShaderPanel defaults to starter fox mask shader and idle copy when configured with empty record", () => {
+  const env = createPanelEnv();
+  assert.equal(env.elements.glslEditorEl.value, DEFAULT_CUSTOM_FRAGMENT_SHADER);
+  assert.match(env.elements.genStatusEl.textContent, /starter fox mask shader/i);
+  assert.doesNotMatch(env.elements.genStatusEl.textContent, /crystal/i);
+  env.panel.destroy();
+});

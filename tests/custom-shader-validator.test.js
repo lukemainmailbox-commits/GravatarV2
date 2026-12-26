@@ -24,7 +24,30 @@ Deno.test("DEFAULT_CUSTOM_FRAGMENT_SHADER passes validateCustomGlsl", () => {
   if (res.ok) {
     assert.match(res.glsl, /^#version 300 es/);
     assert.match(res.glsl, /out vec4 fragColor;/);
+    assert.match(res.glsl, /\bfloat\s+sdTriangle\s*\(/);
   }
+
+  const uniformNames = Array.from(
+    DEFAULT_CUSTOM_FRAGMENT_SHADER.matchAll(/uniform\s+\w+\s+(\w+)\s*;/g),
+    (m) => m[1],
+  );
+  assert.deepEqual(uniformNames, [
+    "u_resolution",
+    "u_time",
+    "u_audio",
+    "u_beatPulse",
+    "u_audioActive",
+    "u_audioReact",
+  ]);
+  for (const name of uniformNames) {
+    assert.ok(CUSTOM_SHADER_UNIFORMS.includes(name), `Unexpected uniform ${name}`);
+  }
+
+  const withoutVersion = DEFAULT_CUSTOM_FRAGMENT_SHADER.replace("#version 300 es\n", "");
+  assert.equal(validateCustomGlsl(withoutVersion).ok, false);
+
+  const withDiscard = DEFAULT_CUSTOM_FRAGMENT_SHADER.replace("fragColor =", "discard; fragColor =");
+  assert.equal(validateCustomGlsl(withDiscard).ok, false);
 });
 
 Deno.test("extractGlslFromResponse extracts GLSL from markdown fences and strips surrounding prose", () => {
