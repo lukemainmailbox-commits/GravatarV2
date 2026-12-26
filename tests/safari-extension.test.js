@@ -17,12 +17,12 @@ async function sha256Hex(bytes) {
 Deno.test("createSafariManifest strips Chrome-only keys and adds Safari 16.4+ settings, Retina icons, and web_accessible_resources", () => {
   const chromeManifest = {
     manifest_version: 3,
-    name: "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
-    short_name: "Gravatar V2",
+    name: "GravatarV2: Audio-Reactive Call Avatars",
+    short_name: "GravatarV2",
     version: "1.0.2",
     version_name: "1.0.2",
     minimum_chrome_version: "111",
-    action: { default_title: "Gravatar V2" },
+    action: { default_title: "GravatarV2" },
     icons: { "16": "icons/icon-16.png", "128": "icons/icon-128.png" },
   };
   const snapshot = structuredClone(chromeManifest);
@@ -65,12 +65,9 @@ Deno.test("dist/safari/web-extension/ and release-manifest.json are complete and
   assert.equal(releaseManifest.version, "1.0.0");
   assert.equal(manifest.version, "1.0.0");
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(
-    manifest.name,
-    "Gravatar V2 — Audio-reactive real-time shader avatars for browser calls",
-  );
-  assert.equal(manifest.short_name, "Gravatar V2");
-  assert.equal(manifest.action?.default_title, "Gravatar V2");
+  assert.equal(manifest.name, "GravatarV2: Audio-Reactive Call Avatars");
+  assert.equal(manifest.short_name, "GravatarV2");
+  assert.equal(manifest.action?.default_title, "GravatarV2");
   assert.equal(manifest.minimum_chrome_version, undefined);
   assert.equal(manifest.browser_specific_settings?.safari?.strict_min_version, "16.4");
   assert.equal(releaseManifest.entryCount, releaseManifest.entries.length);
