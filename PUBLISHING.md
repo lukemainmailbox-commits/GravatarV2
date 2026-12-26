@@ -8,10 +8,10 @@
 
 | Marketplace | Browsers Covered | Build Command | Release Artifact | Developer Account Fee | Price to Users | Required Public URLs / IDs |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Chrome Web Store** | Chrome, Brave, Arc, Opera, Vivaldi | `./build-extension.sh cws` | `dist/cws/shader-avatar-cws-v1.0.2.zip` | $5 one-time registration | Free | HTTPS Privacy Policy URL |
+| **Chrome Web Store** | Chrome, Brave, Arc, Opera, Vivaldi | `./build-extension.sh cws` | `dist/cws/shader-avatar-cws-v1.0.3.zip` | $5 one-time registration | Free | HTTPS Privacy Policy URL |
 | **Firefox Add-ons (AMO)** | Firefox `140.0+` | `./build-extension.sh firefox --lint` | `dist/firefox/shader-avatar-firefox-v1.0.0.xpi` | Free ($0) | Free | Permanent `gecko.id`, HTTPS Privacy Policy URL, source archive |
 | **Apple App Store (Safari)** | Safari `16.4+` (macOS & optionally iOS/iPadOS) | `SAFARI_BUNDLE_ID=... ./build-extension.sh safari` | `safari/Shader Avatar/Shader Avatar.xcodeproj` (built from `dist/safari/web-extension/`) | $99/year (Apple Developer Program) | Free ($0.00 tier) | Unique Bundle ID, HTTPS Privacy Policy & Support URLs |
-| **Microsoft Edge Add-ons *(Optional)*** | Microsoft Edge | `./build-extension.sh cws` (reuses CWS ZIP) | `dist/cws/shader-avatar-cws-v1.0.2.zip` | Free ($0) | Free | HTTPS Privacy Policy URL |
+| **Microsoft Edge Add-ons *(Optional)*** | Microsoft Edge | `./build-extension.sh cws` (reuses CWS ZIP) | `dist/cws/shader-avatar-cws-v1.0.3.zip` | Free ($0) | Free | HTTPS Privacy Policy URL |
 
 ---
 
@@ -28,9 +28,9 @@ Complete these checks once before submitting to any store:
 
 2. **Check manifest version and metadata**
    Inspect [`extension/manifest.json`](./extension/manifest.json) and verify:
-   - `version` and `version_name`: currently `1.0.2`
-   - `name`: currently `"GravatarV2: Audio-Reactive Call Avatars"` (39 / 45 characters — within Firefox AMO's 45-character limit and shared across Chrome, Firefox, and Safari; `short_name` and `action.default_title`: `"GravatarV2"`)
-   - `description`: currently 126 / 132 characters (CWS limit)
+   - `version` and `version_name`: currently `1.0.3`
+   - `name`: currently `"GravatarV2: Real-time Video Avatar"` (34 / 45 characters — within Firefox AMO's 45-character limit and shared across Chrome, Firefox, and Safari; `short_name` and `action.default_title`: `"GravatarV2"`)
+   - `description`: currently 129 / 132 characters (CWS limit)
 
 3. **Host the Privacy Policy over HTTPS**
    - The standalone public privacy policy page is now built directly into the offline PWA bundle at [`src/pwa/privacy.html`](./src/pwa/privacy.html) (`dist/pwa/privacy.html`), synced with [`store/privacy-policy.html`](./store/privacy-policy.html) and [`store/PRIVACY_POLICY.md`](./store/PRIVACY_POLICY.md). All three files consistently name all four avatar modes (**Voice Orb, Singularity, Sonic Horizon & Custom**) and cover Chrome Web Store Limited Use, Firefox `data_collection_permissions`, Apple App Privacy (`Data Not Collected`), and the public Support URL.
@@ -59,13 +59,13 @@ Complete these checks once before submitting to any store:
    ```bash
    ./build-extension.sh cws
    ```
-   This runs `auditExtensionForCws()`, builds `dist/cws/shader-avatar-cws-v1.0.2.zip`, and generates the store icon in `store/assets/`:
+   This runs `auditExtensionForCws()`, builds `dist/cws/shader-avatar-cws-v1.0.3.zip`, and generates the store icon in `store/assets/`:
    - `store/assets/store-icon-128x128.png` (`128×128`)
 
    *(Optional)* You can also capture and add live `1280×800` screenshots showing **Sonic Horizon** (including Midnight Moon) and the **Custom AI** tab.
 
 3. **Upload the ZIP**
-   In the Developer Dashboard, click **Items → New Item** and upload `dist/cws/shader-avatar-cws-v1.0.2.zip`.
+   In the Developer Dashboard, click **Items → New Item** and upload `dist/cws/shader-avatar-cws-v1.0.3.zip`.
 
 4. **Complete the Store Listing tab**
    Copy the item name, short description, category (`Communication`), language (`English`), full description, and image assets from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md).
@@ -183,10 +183,10 @@ Complete these checks once before submitting to any store:
 
 ## 4. Microsoft Edge Add-ons *(Optional Free Bonus)*
 
-Edge users can already install directly from the Chrome Web Store, or you can publish natively on **Microsoft Edge Add-ons** for **$0** using the exact same `dist/cws/shader-avatar-cws-v1.0.2.zip` package:
+Edge users can already install directly from the Chrome Web Store, or you can publish natively on **Microsoft Edge Add-ons** for **$0** using the exact same `dist/cws/shader-avatar-cws-v1.0.3.zip` package:
 
 1. Sign up for a free **Microsoft Partner Center** account and enroll in the Microsoft Edge program.
-2. Create a new extension and upload `dist/cws/shader-avatar-cws-v1.0.2.zip`.
+2. Create a new extension and upload `dist/cws/shader-avatar-cws-v1.0.3.zip`.
 3. Reuse the listing copy, `store/assets/*` graphics, hosted HTTPS Privacy Policy URL, and Testing Instructions from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md).
 4. Set visibility to **Public** (free) and submit for review.
 
